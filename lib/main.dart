@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'crash.dart';
 import 'store.dart';
 import 'ui/lock.dart';
 import 'ui/more.dart';
 import 'ui/op_form.dart';
 import 'ui/tabs.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Crash.install();
+  lastCrash = await Crash.takeLast();
   runApp(const KassaApp());
 }
+
+/// Текст прошлого падения: показываем один раз при запуске.
+String? lastCrash;
 
 ThemeData _theme(Brightness b) {
   final dark = b == Brightness.dark;
@@ -116,6 +122,8 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: store,
         builder: (c, _) {
+          final crash = lastCrash;
+          if (crash != null) return CrashScreen(text: crash, onContinue: () => setState(() => lastCrash = null));
           if (!store.loaded) return const Scaffold(body: SizedBox());
           if (!unlocked) {
             return PinScreen(

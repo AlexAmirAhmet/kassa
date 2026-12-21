@@ -20,3 +20,5 @@ else
   grep -q desugar_jdk_libs "$G" || printf "\nandroid { compileOptions { coreLibraryDesugaringEnabled true } }\ndependencies { coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5' }\n" >> "$G"
 fi
 tail -3 "$G"
+# Ловушка падений в MainActivity.
+cp ci/MainActivity.kt android/app/src/main/kotlin/com/amirahmet/kassa/MainActivity.kt
