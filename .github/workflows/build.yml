@@ -1,0 +1,90 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      BUILD: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Android-проект
+        run: |
+          flutter --version
+          flutter create --project-name kassa --org com.amirahmet --platforms android .
+          bash ci/prepare_android.sh
+
+      - run: flutter pub get
+      - run: flutter test
+
+      - name: Доступ к серверу
+        id: srv
+        env:
+          DEPLOY: ${{ secrets.DEPLOY }}
+        run: |
+          if [ -z "$DEPLOY" ]; then
+            echo "ok=0" >> "$GITHUB_OUTPUT"
+            echo "Секрет DEPLOY не задан: только сборка и тесты, без выкладки."
+            exit 0
+          fi
+          printf '%s' "$DEPLOY" | base64 -d > /tmp/d.txt
+          HOST=$(sed -n 1p /tmp/d.txt); PORT=$(sed -n 2p /tmp/d.txt)
+          echo "::add-mask::$HOST"
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          sed -n 3p /tmp/d.txt > ~/.ssh/known_hosts
+          sed -n '4,$p' /tmp/d.txt > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          rm -f /tmp/d.txt
+          echo "HOST=$HOST" >> "$GITHUB_ENV"
+          echo "PORT=$PORT" >> "$GITHUB_ENV"
+          scp -P "$PORT" -q "deploy@$HOST:keystore/test.p12" "deploy@$HOST:keystore/pass" /tmp/
+          echo "ok=1" >> "$GITHUB_OUTPUT"
+
+      - name: Сборка APK
+        run: |
+          ARGS="--release --target-platform android-arm64 --build-number $BUILD --build-name 0.1.$BUILD --dart-define=BUILD=$BUILD --dart-define=VERSION_NAME=0.1.$BUILD"
+          if [ "${{ steps.srv.outputs.ok }}" = "1" ]; then ARGS="$ARGS --dart-define=UPDATE_URL=http://$HOST:8088"; fi
+          flutter build apk $ARGS
+
+      - name: Подпись, выкладка, релиз
+        if: steps.srv.outputs.ok == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          APK="kassa-$BUILD.apk"
+          "$BT/apksigner" sign --ks /tmp/test.p12 --ks-type PKCS12 --ks-key-alias kassa \
+            --ks-pass file:/tmp/pass --key-pass file:/tmp/pass \
+            --out "$APK" build/app/outputs/flutter-apk/app-release.apk
+          "$BT/apksigner" verify "$APK"
+          rm -f /tmp/test.p12 /tmp/pass
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          export SHA APK NOTES="$(git log -1 --pretty=%s)"
+          python3 -c 'import json,os; json.dump({"build":int(os.environ["BUILD"]),"name":"0.1."+os.environ["BUILD"],"apk":os.environ["APK"],"sha256":os.environ["SHA"],"notes":os.environ["NOTES"]},open("version.json","w"),ensure_ascii=False)'
+          scp -P "$PORT" -q "$APK" "deploy@$HOST:updates/"
+          scp -P "$PORT" -q version.json "deploy@$HOST:updates/"
+          ssh -p "$PORT" "deploy@$HOST" 'cd updates && ls -t kassa-*.apk | tail -n +4 | xargs -r rm -f'
+          gh release create "build-$BUILD" "$APK" --prerelease --title "Сборка $BUILD" \
+            --notes "$NOTES"$'\n\n'"sha256 (16): ${SHA:0:16}"
+          echo "### Сборка $BUILD · sha256 ${SHA:0:16}" >> "$GITHUB_STEP_SUMMARY"
