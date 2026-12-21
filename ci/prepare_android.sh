@@ -11,3 +11,12 @@ sed -i 's/android:label="kassa"/android:label="Касса"/' "$M"
 grep -n 'INTERNET\|Cleartext\|android:label' "$M"
 # flutter create добавляет шаблонный тест, он нам не нужен.
 rm -f test/widget_test.dart
+# Модулю обновлений нужен core library desugaring.
+G=android/app/build.gradle.kts
+if [ -f "$G" ]; then
+  grep -q desugar_jdk_libs "$G" || printf '\nandroid { compileOptions { isCoreLibraryDesugaringEnabled = true } }\ndependencies { coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5") }\n' >> "$G"
+else
+  G=android/app/build.gradle
+  grep -q desugar_jdk_libs "$G" || printf "\nandroid { compileOptions { coreLibraryDesugaringEnabled true } }\ndependencies { coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5' }\n" >> "$G"
+fi
+tail -3 "$G"
