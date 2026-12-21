@@ -74,8 +74,9 @@ jobs:
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           APK="kassa-$BUILD.apk"
+          KP=$(cat /tmp/pass); export KP
           "$BT/apksigner" sign --ks /tmp/test.p12 --ks-type PKCS12 --ks-key-alias kassa \
-            --ks-pass file:/tmp/pass --key-pass file:/tmp/pass \
+            --ks-pass env:KP --key-pass env:KP \
             --out "$APK" build/app/outputs/flutter-apk/app-release.apk
           "$BT/apksigner" verify "$APK"
           rm -f /tmp/test.p12 /tmp/pass
