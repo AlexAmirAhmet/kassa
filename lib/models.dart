@@ -1,0 +1,426 @@
+// Данные и расчёты кассы. Без Flutter, чтобы легко тестировать.
+
+const curLabels = {'TMT': 'ман', 'USD': r'$', 'RUB': '₽'};
+String cl(String c) => curLabels[c] ?? c;
+
+String fmtNum(double v) {
+  final r = (v.abs() * 100).round();
+  final ip = r ~/ 100;
+  final frac = r % 100;
+  final s = ip.toString();
+  final b = StringBuffer();
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) b.write('\u00A0');
+    b.write(s[i]);
+  }
+  if (frac != 0) b.write(',${frac.toString().padLeft(2, '0')}');
+  return b.toString();
+}
+
+String money(double a, String c, {bool sign = false}) {
+  final pre = a < -0.004 ? '−' : (sign && a > 0.004 ? '+' : '');
+  return '$pre${fmtNum(a)} ${cl(c)}';
+}
+
+double? parseNum(String s) {
+  final t = s.replaceAll(RegExp(r'\s'), '').replaceAll(',', '.');
+  if (t.isEmpty) return null;
+  return double.tryParse(t);
+}
+
+bool nz(Map<String, double> m) => m.values.any((v) => v.abs() > 0.004);
+
+String debtTxt(Map<String, double> m) => m.entries
+    .where((e) => e.value.abs() > 0.004)
+    .map((e) => money(e.value, e.key))
+    .join(' · ');
+
+void _add(Map<String, double> m, String c, double a) => m[c] = (m[c] ?? 0) + a;
+
+class Amt {
+  final String c;
+  final double a;
+  const Amt(this.c, this.a);
+  Map<String, dynamic> toJson() => {'c': c, 'a': a};
+  static Amt fromJson(Map m) => Amt(m['c'] as String, (m['a'] as num).toDouble());
+}
+
+/// Типы операций.
+class T {
+  static const open = 'open'; // стартовый остаток
+  static const take = 'take'; // взял
+  static const put = 'put'; // положил
+  static const ret = 'ret'; // вернул личный долг
+  static const rep = 'rep'; // отчёт по подотчёту
+  static const exch = 'exch'; // обмен
+  static const xfer = 'xfer'; // приём от Айлары
+  static const ceo = 'ceo'; // движение Азиза
+  static const sal = 'sal'; // зарплата / аванс
+  static const names = {
+    take: 'Взял',
+    put: 'Положил',
+    exch: 'Обмен',
+    xfer: 'От Айлары',
+    ret: 'Возврат долга',
+    rep: 'Отчёт по чеку',
+    ceo: 'Азиз',
+    sal: 'Зарплата',
+  };
+  static const titles = {
+    take: 'Взял из сейфа',
+    put: 'Положил в сейф',
+    ret: 'Возврат долга',
+    rep: 'Отчёт по подотчёту',
+    exch: 'Обмен валюты',
+    xfer: 'Приём от Айлары',
+    ceo: 'Движение Азиза',
+    sal: 'Зарплата или аванс',
+  };
+  static const hints = {
+    take: 'личное, подотчёт, расход компании',
+    put: 'выручка, возврат, прочее',
+    exch: 'валюта у доллариста',
+    xfer: 'передача из её сейфа',
+    ret: 'личного займа',
+    rep: 'по подотчётным деньгам',
+    ceo: 'дал или забрал',
+    sal: 'из сейфа или лично Азизом',
+  };
+}
+
+const purposes = ['Личное', 'Подотчёт', 'Расход компании'];
+const directions = ['Мойка', 'Вулканизация', 'Кофейня', 'Столовая', 'Магазин масла', 'Замена масла', 'ВЭД', 'Агентство'];
+const months = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+const statusNames = {'ok': 'подтверждено', 'self': 'самоподтверждение', 'cancelled': 'отменено'};
+
+class Op {
+  String id;
+  int t;
+  String by;
+  String who;
+  String type;
+  List<Amt> amt;
+  String note;
+  String st;
+  String? pur;
+  int? due;
+  String? src;
+  String? dirn;
+  String? dealer;
+  String? dir; // in / out
+  String? kind;
+  String? month;
+  String? pay; // safe / ceo
+  Amt? spent;
+  Amt? pa;
+  bool ceoDebt;
+  String? photo;
+  List<List<dynamic>> log;
+
+  Op({
+    required this.id,
+    required this.t,
+    required this.by,
+    required this.who,
+    required this.type,
+    this.amt = const [],
+    this.note = '',
+    this.st = 'ok',
+    this.pur,
+    this.due,
+    this.src,
+    this.dirn,
+    this.dealer,
+    this.dir,
+    this.kind,
+    this.month,
+    this.pay,
+    this.spent,
+    this.pa,
+    this.ceoDebt = false,
+    this.photo,
+    List<List<dynamic>>? log,
+  }) : log = log ?? [];
+
+  bool get active => st != 'cancelled';
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        't': t,
+        'by': by,
+        'who': who,
+        'type': type,
+        'amt': amt.map((e) => e.toJson()).toList(),
+        'note': note,
+        'st': st,
+        if (pur != null) 'pur': pur,
+        if (due != null) 'due': due,
+        if (src != null) 'src': src,
+        if (dirn != null) 'dirn': dirn,
+        if (dealer != null) 'dealer': dealer,
+        if (dir != null) 'dir': dir,
+        if (kind != null) 'kind': kind,
+        if (month != null) 'month': month,
+        if (pay != null) 'pay': pay,
+        if (spent != null) 'spent': spent!.toJson(),
+        if (pa != null) 'pa': pa!.toJson(),
+        if (ceoDebt) 'ceoDebt': true,
+        if (photo != null) 'photo': photo,
+        'log': log,
+      };
+
+  static Op fromJson(Map m) => Op(
+        id: m['id'] as String,
+        t: (m['t'] as num).toInt(),
+        by: m['by'] as String,
+        who: m['who'] as String,
+        type: m['type'] as String,
+        amt: ((m['amt'] as List?) ?? []).map((e) => Amt.fromJson(e as Map)).toList(),
+        note: (m['note'] ?? '') as String,
+        st: (m['st'] ?? 'ok') as String,
+        pur: m['pur'] as String?,
+        due: (m['due'] as num?)?.toInt(),
+        src: m['src'] as String?,
+        dirn: m['dirn'] as String?,
+        dealer: m['dealer'] as String?,
+        dir: m['dir'] as String?,
+        kind: m['kind'] as String?,
+        month: m['month'] as String?,
+        pay: m['pay'] as String?,
+        spent: m['spent'] == null ? null : Amt.fromJson(m['spent'] as Map),
+        pa: m['pa'] == null ? null : Amt.fromJson(m['pa'] as Map),
+        ceoDebt: m['ceoDebt'] == true,
+        photo: m['photo'] as String?,
+        log: ((m['log'] as List?) ?? []).map((e) => List<dynamic>.from(e as List)).toList(),
+      );
+}
+
+class Person {
+  String id;
+  String n;
+  String r;
+  String st; // on / off
+  Map<String, double>? lim;
+  Person({required this.id, required this.n, required this.r, this.st = 'on', this.lim});
+  Map<String, dynamic> toJson() => {'id': id, 'n': n, 'r': r, 'st': st, if (lim != null) 'lim': lim};
+  static Person fromJson(Map m) => Person(
+        id: m['id'] as String,
+        n: m['n'] as String,
+        r: (m['r'] ?? '') as String,
+        st: (m['st'] ?? 'on') as String,
+        lim: m['lim'] == null ? null : (m['lim'] as Map).map((k, v) => MapEntry(k as String, (v as num).toDouble())),
+      );
+}
+
+class Recount {
+  int t;
+  Map<String, double> fact;
+  Map<String, double> calc;
+  Recount(this.t, this.fact, this.calc);
+  Map<String, dynamic> toJson() => {'t': t, 'fact': fact, 'calc': calc};
+  static Map<String, double> _m(dynamic v) =>
+      ((v as Map?) ?? {}).map((k, x) => MapEntry(k as String, (x as num).toDouble()));
+  static Recount fromJson(Map m) => Recount((m['t'] as num).toInt(), _m(m['fact']), _m(m['calc']));
+  Map<String, double> get diff {
+    final d = <String, double>{};
+    for (final c in fact.keys) {
+      final x = fact[c]! - (calc[c] ?? 0);
+      if (x.abs() > 0.004) d[c] = x;
+    }
+    return d;
+  }
+}
+
+class PStat {
+  final Map<String, double> d; // личный долг
+  final Map<String, double> v; // подотчёт без отчёта
+  final bool over;
+  PStat(this.d, this.v, this.over);
+}
+
+List<Person> defaultPeople() => [
+      Person(id: 'aziz', n: 'Азиз', r: 'CEO'),
+      Person(id: 'serdar', n: 'Сердар', r: 'Администратор', lim: {'USD': 500, 'TMT': 5000}),
+      Person(id: 'azamat', n: 'Азамат', r: 'Руководитель', lim: {'USD': 500, 'TMT': 5000}),
+      Person(id: 'achil', n: 'Ачил', r: 'Руководитель · Узбекистан', lim: {'USD': 500, 'TMT': 5000}),
+      Person(id: 'merdan', n: 'Мердан', r: 'Казначей'),
+      Person(id: 'mekan', n: 'Мекан', r: 'Специалист по разным вопросам', lim: {'USD': 300, 'TMT': 3000}),
+      Person(id: 'vepa', n: 'Вепа', r: 'Шофёр, курьер, переводы', lim: {'USD': 300, 'TMT': 3000}),
+    ];
+
+class AppData {
+  List<Person> people;
+  List<Op> ops;
+  List<Recount> rc;
+  String? pin;
+  AppData({List<Person>? people, List<Op>? ops, List<Recount>? rc, this.pin})
+      : people = people ?? defaultPeople(),
+        ops = ops ?? [],
+        rc = rc ?? [];
+
+  Map<String, dynamic> toJson() => {
+        'v': 1,
+        'people': people.map((e) => e.toJson()).toList(),
+        'ops': ops.map((e) => e.toJson()).toList(),
+        'rc': rc.map((e) => e.toJson()).toList(),
+        if (pin != null) 'pin': pin,
+      };
+
+  static AppData fromJson(Map m) => AppData(
+        people: ((m['people'] as List?) ?? []).map((e) => Person.fromJson(e as Map)).toList(),
+        ops: ((m['ops'] as List?) ?? []).map((e) => Op.fromJson(e as Map)).toList(),
+        rc: ((m['rc'] as List?) ?? []).map((e) => Recount.fromJson(e as Map)).toList(),
+        pin: m['pin'] as String?,
+      );
+
+  Iterable<Op> get act => ops.where((o) => o.active);
+
+  List<Op> sorted() => ops.toList()..sort((a, b) => b.t.compareTo(a.t));
+
+  String nm(String id) {
+    if (id == 'aylara') return 'Айлара';
+    for (final p in people) {
+      if (p.id == id) return p.n;
+    }
+    return id;
+  }
+
+  Person? person(String id) {
+    for (final p in people) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  Map<String, double> balance({int? until}) {
+    final b = <String, double>{};
+    for (final o in act) {
+      if (until != null && o.t > until) continue;
+      for (final x in o.amt) {
+        _add(b, x.c, x.a);
+      }
+    }
+    return b;
+  }
+
+  PStat pstat(String id, {int? now}) {
+    final d = <String, double>{}, v = <String, double>{};
+    var overdue = false;
+    final n = now ?? DateTime.now().millisecondsSinceEpoch;
+    for (final o in act.where((o) => o.who == id)) {
+      if (o.type == T.take && o.pur == 'Личное') {
+        for (final x in o.amt) {
+          _add(d, x.c, -x.a);
+        }
+        if (o.due != null && o.due! < n) overdue = true;
+      }
+      if (o.type == T.ret) {
+        for (final x in o.amt) {
+          _add(d, x.c, -x.a);
+        }
+      }
+      if (o.type == T.take && o.pur == 'Подотчёт') {
+        for (final x in o.amt) {
+          _add(v, x.c, -x.a);
+        }
+      }
+      if (o.type == T.rep) {
+        for (final x in o.amt) {
+          _add(v, x.c, -x.a);
+        }
+        if (o.spent != null) _add(v, o.spent!.c, -o.spent!.a);
+      }
+    }
+    final over = overdue && d.values.any((a) => a > 0.004);
+    return PStat(d, v, over);
+  }
+
+  /// Сколько компания должна Азизу.
+  Map<String, double> oweCeo() {
+    final w = <String, double>{};
+    for (final o in act) {
+      if (o.type == T.ceo && (o.kind == 'Долг' || o.kind == 'Возврат долга')) {
+        for (final x in o.amt) {
+          _add(w, x.c, x.a);
+        }
+      }
+      if (o.type == T.sal && o.pay == 'ceo' && o.ceoDebt && o.pa != null) _add(w, o.pa!.c, o.pa!.a);
+    }
+    return w;
+  }
+
+  List<String> dealers() {
+    final s = <String>{};
+    for (final o in ops) {
+      if (o.dealer != null && o.dealer!.isNotEmpty && o.dealer != 'без имени') s.add(o.dealer!);
+    }
+    return s.toList();
+  }
+
+  String title(Op o) {
+    final w = nm(o.who);
+    switch (o.type) {
+      case T.open:
+        return 'Стартовый остаток';
+      case T.take:
+        return '$w взял · ${o.pur}';
+      case T.put:
+        return '$w положил · ${o.src}${o.dirn != null ? ' · ${o.dirn}' : ''}';
+      case T.ret:
+        return '$w вернул долг';
+      case T.rep:
+        return '$w · отчёт по подотчёту';
+      case T.exch:
+        return 'Обмен у ${o.dealer} · ${rateTxt(o.amt[0], o.amt[1])}';
+      case T.xfer:
+        return 'Передача от Айлары';
+      case T.ceo:
+        return '${o.dir == 'in' ? 'Азиз дал' : 'Азиз забрал'} · ${o.kind}';
+      case T.sal:
+        return '$w · ${(o.kind ?? '').toLowerCase()} за ${(o.month ?? '').toLowerCase()}${o.pay == 'ceo' ? ' · лично от Азиза' : ''}';
+    }
+    return o.type;
+  }
+
+  /// Сводка за период для отчёта.
+  Summary summary(int s, int e) {
+    final st = <String, double>{}, inn = <String, double>{}, out = <String, double>{}, end = <String, double>{};
+    for (final o in act) {
+      if (o.t > e) continue;
+      for (final x in o.amt) {
+        _add(end, x.c, x.a);
+        if (o.t < s || o.type == T.open) {
+          _add(st, x.c, x.a);
+        } else if (o.type != T.exch) {
+          if (x.a > 0) {
+            _add(inn, x.c, x.a);
+          } else {
+            _add(out, x.c, x.a);
+          }
+        }
+      }
+    }
+    final list = act.where((o) => o.t >= s && o.t <= e && o.type != T.open).toList()..sort((a, b) => b.t.compareTo(a.t));
+    final took = <String, Map<String, double>>{};
+    for (final o in list.where((o) => o.type == T.take || o.type == T.sal)) {
+      for (final x in o.amt) {
+        _add(took.putIfAbsent(o.who, () => {}), x.c, -x.a);
+      }
+    }
+    return Summary(st, inn, out, end, list, took);
+  }
+}
+
+String rateTxt(Amt g, Amt r) {
+  final k = r.a / g.a.abs();
+  final v = k >= 1 ? k : 1 / k;
+  final s = ((v * 1000).round() / 1000).toString().replaceAll('.', ',');
+  return k >= 1 ? '1 ${cl(g.c)} = $s ${cl(r.c)}' : '1 ${cl(r.c)} = $s ${cl(g.c)}';
+}
+
+class Summary {
+  final Map<String, double> st, inn, out, end;
+  final List<Op> ops;
+  final Map<String, Map<String, double>> took;
+  Summary(this.st, this.inn, this.out, this.end, this.ops, this.took);
+}

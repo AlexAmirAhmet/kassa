@@ -1,0 +1,417 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../models.dart';
+import '../store.dart';
+import 'common.dart';
+
+const _curs = ['TMT', 'USD', 'RUB', 'Другая'];
+String _cl(String c) => c == 'Другая' ? 'Другая' : cl(c);
+
+/// Выбор типа операции, потом форма.
+Future<void> openOpForm(BuildContext context, {String? type, String? who}) async {
+  var t = type;
+  t ??= await sheet<String>(
+    context,
+    (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Новая операция', style: TextStyle(fontSize: 22)),
+      const SizedBox(height: 12),
+      GridView.count(
+        crossAxisCount: 2,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+        childAspectRatio: 2.1,
+        children: [
+          for (final e in T.names.entries)
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                alignment: Alignment.centerLeft,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              onPressed: () => Navigator.pop(c, e.key),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                Text(e.value, style: const TextStyle(fontWeight: FontWeight.w500)),
+                Text(T.hints[e.key]!, maxLines: 2, style: TextStyle(fontSize: 12, color: muted(c))),
+              ]),
+            ),
+        ],
+      ),
+    ]),
+  );
+  if (t == null || !context.mounted) return;
+  final tt = t;
+  await sheet(context, (c) => OpForm(type: tt, who: who));
+}
+
+class OpForm extends StatefulWidget {
+  final String type;
+  final String? who;
+  const OpForm({super.key, required this.type, this.who});
+  @override
+  State<OpForm> createState() => _OpFormState();
+}
+
+class _OpFormState extends State<OpForm> {
+  final a = TextEditingController(), r = TextEditingController(), ga = TextEditingController(), ra = TextEditingController();
+  final dealer = TextEditingController(), note = TextEditingController(), cx = TextEditingController();
+  late String who = widget.who ?? 'merdan';
+  String c = 'TMT', gc = 'USD', rc = 'TMT';
+  String pur = 'Личное', src = 'Выручка', dirn = 'Мойка', dir = 'Дал', kind = '', pay = 'Сейф';
+  String month = months[DateTime.now().month - 1];
+  bool ceoDebt = false;
+  DateTime due = DateTime.now().add(const Duration(days: 7));
+  DateTime at = DateTime.now();
+  bool atEdited = false;
+  String? photo;
+  String err = '';
+  bool saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    kind = widget.type == T.ceo ? 'Вклад' : 'Зарплата';
+    for (final x in [a, r, ga, ra, cx]) {
+      x.addListener(() => setState(() {}));
+    }
+  }
+
+  String cur(String v) => v == 'Другая' ? cx.text.trim().toUpperCase() : v;
+
+  Widget _who() {
+    final ps = store.data.people.where((p) => p.st == 'on').toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const FieldLabel('Кто'),
+      DropdownButtonFormField<String>(
+        initialValue: ps.any((p) => p.id == who) ? who : ps.first.id,
+        items: [for (final p in ps) DropdownMenuItem(value: p.id, child: Text(p.n))],
+        onChanged: (v) => setState(() => who = v ?? who),
+        decoration: const InputDecoration(),
+      ),
+    ]);
+  }
+
+  Widget _amount(TextEditingController ctl, String curVal, ValueChanged<String> onCur, String label) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        FieldLabel(label),
+        TextField(
+          controller: ctl,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300),
+          decoration: const InputDecoration(hintText: '0'),
+        ),
+        Chips(opts: _curs, value: curVal, onSel: (v) => setState(() => onCur(v)), label: _cl),
+        if (curVal == 'Другая')
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: TextField(
+              controller: cx,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(hintText: 'Код валюты, например EUR'),
+            ),
+          ),
+      ]);
+
+  Widget _note([String label = 'Комментарий', String hint = 'Пара слов контекста']) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        FieldLabel(label),
+        TextField(controller: note, decoration: InputDecoration(hintText: hint), textCapitalization: TextCapitalization.sentences),
+      ]);
+
+  Future<void> _pickDue() async {
+    final d = await showDatePicker(
+      context: context,
+      initialDate: due,
+      firstDate: DateTime.now().subtract(const Duration(days: 1)),
+      lastDate: DateTime.now().add(const Duration(days: 730)),
+    );
+    if (d != null) setState(() => due = d);
+  }
+
+  Future<void> _pickAt() async {
+    final d = await showDatePicker(
+      context: context,
+      initialDate: at,
+      firstDate: DateTime.now().subtract(const Duration(days: 365)),
+      lastDate: DateTime.now(),
+    );
+    if (d == null || !mounted) return;
+    final tm = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(at));
+    if (!mounted) return;
+    setState(() {
+      at = DateTime(d.year, d.month, d.day, tm?.hour ?? at.hour, tm?.minute ?? at.minute);
+      atEdited = true;
+    });
+  }
+
+  Future<void> _pickPhoto() async {
+    final src = await showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('Сфотографировать'), onTap: () => Navigator.pop(c, ImageSource.camera)),
+          ListTile(leading: const Icon(Icons.photo_outlined), title: const Text('Выбрать из галереи'), onTap: () => Navigator.pop(c, ImageSource.gallery)),
+        ]),
+      ),
+    );
+    if (src == null) return;
+    try {
+      final f = await ImagePicker().pickImage(source: src, imageQuality: 70, maxWidth: 1600);
+      if (f != null) setState(() => photo = f.path);
+    } catch (_) {
+      setState(() => err = 'Не удалось получить фото');
+    }
+  }
+
+  Future<void> _save() async {
+    final n = parseNum(a.text) ?? 0;
+    final cc = cur(c);
+    final t = atEdited ? at.millisecondsSinceEpoch : now();
+    final type = widget.type;
+    void fail(String m) => setState(() => err = m);
+    if (type != T.exch) {
+      if (n <= 0) return fail('Введите сумму');
+      if (cc.isEmpty) return fail('Укажите код валюты');
+    }
+    final o = Op(id: store.newId(), t: t, by: 'merdan', who: who, type: type, note: note.text.trim());
+    switch (type) {
+      case T.take:
+        o.amt = [Amt(cc, -n)];
+        o.pur = pur;
+        if (pur == 'Личное') o.due = DateTime(due.year, due.month, due.day, 23, 59).millisecondsSinceEpoch;
+        break;
+      case T.put:
+        o.amt = [Amt(cc, n)];
+        o.src = src;
+        if (src == 'Выручка') o.dirn = dirn;
+        break;
+      case T.ret:
+        o.amt = [Amt(cc, n)];
+        break;
+      case T.rep:
+        if (photo == null) return fail('Для отчёта нужно фото чека');
+        o.spent = Amt(cc, n);
+        final back = parseNum(r.text) ?? 0;
+        if (back > 0) o.amt = [Amt(cc, back)];
+        break;
+      case T.exch:
+        final g = parseNum(ga.text) ?? 0, rr = parseNum(ra.text) ?? 0;
+        final gcc = cur(gc), rcc = cur(rc);
+        if (g <= 0 || rr <= 0) return fail('Введите обе суммы');
+        if (gcc.isEmpty || rcc.isEmpty) return fail('Укажите код валюты');
+        if (gcc == rcc) return fail('Валюты должны отличаться');
+        o.amt = [Amt(gcc, -g), Amt(rcc, rr)];
+        o.dealer = dealer.text.trim().isEmpty ? 'без имени' : dealer.text.trim();
+        o.who = 'merdan';
+        break;
+      case T.xfer:
+        o.who = 'aylara';
+        o.amt = [Amt(cc, n)];
+        break;
+      case T.ceo:
+        o.who = 'aziz';
+        o.dir = dir == 'Дал' ? 'in' : 'out';
+        o.kind = kind;
+        o.amt = [Amt(cc, o.dir == 'in' ? n : -n)];
+        break;
+      case T.sal:
+        o.kind = kind;
+        o.month = month;
+        o.pay = pay == 'Азиз лично' ? 'ceo' : 'safe';
+        if (o.pay == 'safe') {
+          o.amt = [Amt(cc, -n)];
+        } else {
+          o.pa = Amt(cc, n);
+          o.ceoDebt = ceoDebt;
+        }
+        break;
+    }
+    o.st = o.who == 'merdan' ? 'self' : 'ok';
+    final ts = now();
+    if (type == T.xfer) o.log.add([ts, 'Айлара: отдала']);
+    o.log.add([ts, 'Записал: Мердан${atEdited ? ' (время операции указано вручную)' : ''}']);
+    o.log.add([ts, o.st == 'self' ? 'Самоподтверждение' : (type == T.xfer ? 'Мердан: получил' : 'Подтвердил: Мердан')]);
+    setState(() => saving = true);
+    try {
+      await store.addOp(o, photoTmp: photo);
+    } catch (e) {
+      setState(() {
+        saving = false;
+        err = 'Не удалось сохранить: $e';
+      });
+      return;
+    }
+    if (!mounted) return;
+    final m = ScaffoldMessenger.of(context);
+    Navigator.pop(context);
+    m.showSnackBar(const SnackBar(content: Text('Записано'), behavior: SnackBarBehavior.floating));
+  }
+
+  String? _limitWarn() {
+    if (widget.type != T.take) return null;
+    final p = store.data.person(who);
+    final l = p?.lim?[cur(c)];
+    final n = parseNum(a.text) ?? 0;
+    if (l == null || n <= l) return null;
+    return 'Сверх лимита: у ${p!.n} лимит ${money(l, cur(c))}. Нужно согласие казначея.';
+  }
+
+  String? _rate() {
+    final g = parseNum(ga.text) ?? 0, rr = parseNum(ra.text) ?? 0;
+    if (g <= 0 || rr <= 0 || cur(gc) == cur(rc)) return null;
+    return 'Курс: ${rateTxt(Amt(cur(gc), -g), Amt(cur(rc), rr))}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final type = widget.type;
+    final f = <Widget>[];
+    switch (type) {
+      case T.take:
+        f.addAll([
+          _who(),
+          _amount(a, c, (v) => c = v, 'Сумма'),
+          if (_limitWarn() != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_limitWarn()!, style: TextStyle(color: warnC(context)))),
+          const FieldLabel('Цель'),
+          Chips(opts: purposes, value: pur, onSel: (v) => setState(() => pur = v)),
+          _note('На что', 'Например: закупка химии для мойки'),
+          if (pur == 'Личное') ...[
+            const FieldLabel('Вернуть до'),
+            OutlinedButton(onPressed: _pickDue, child: Text('${due.day}.${two(due.month)}.${due.year}')),
+          ],
+          if (pur == 'Подотчёт') const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Потом нужен отчёт: сколько потратил по чеку и сколько вернул.')),
+        ]);
+        break;
+      case T.put:
+        f.addAll([
+          _who(),
+          _amount(a, c, (v) => c = v, 'Сумма'),
+          const FieldLabel('Источник'),
+          Chips(opts: const ['Выручка', 'Возврат', 'Прочее'], value: src, onSel: (v) => setState(() => src = v)),
+          if (src == 'Выручка') ...[
+            const FieldLabel('Направление'),
+            Chips(opts: directions, value: dirn, onSel: (v) => setState(() => dirn = v)),
+          ],
+          _note(),
+        ]);
+        break;
+      case T.ret:
+        f.addAll([_who(), _amount(a, c, (v) => c = v, 'Сколько вернул'), _note()]);
+        break;
+      case T.rep:
+        f.addAll([
+          _who(),
+          _amount(a, c, (v) => c = v, 'Потратил по чеку'),
+          const FieldLabel('Вернул остаток в сейф, в той же валюте'),
+          TextField(controller: r, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: const InputDecoration(hintText: '0')),
+          const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Без фото чека отчёт не сохранится.')),
+          _note(),
+        ]);
+        break;
+      case T.exch:
+        f.addAll([
+          _amount(ga, gc, (v) => gc = v, 'Отдали'),
+          _amount(ra, rc, (v) => rc = v, 'Получили'),
+          if (_rate() != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_rate()!, style: TextStyle(color: muted(context)))),
+          const FieldLabel('У кого меняли'),
+          Autocomplete<String>(
+            optionsBuilder: (v) => store.data.dealers().where((d) => d.toLowerCase().contains(v.text.toLowerCase())),
+            onSelected: (v) => dealer.text = v,
+            fieldViewBuilder: (c, ctl, fn, onSub) => TextField(
+              controller: ctl,
+              focusNode: fn,
+              onChanged: (v) => dealer.text = v,
+              decoration: const InputDecoration(hintText: 'Имя доллариста'),
+              textCapitalization: TextCapitalization.words,
+            ),
+          ),
+          _note(),
+        ]);
+        break;
+      case T.xfer:
+        f.addAll([
+          _amount(a, c, (v) => c = v, 'Сколько принял от Айлары'),
+          const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Когда подключим сервер, Айлара будет отмечать «отдала» у себя, а вы здесь — «получил».')),
+          _note(),
+        ]);
+        break;
+      case T.ceo:
+        f.addAll([
+          const FieldLabel('Азиз'),
+          Chips(opts: const ['Дал', 'Забрал'], value: dir, onSel: (v) => setState(() {
+                dir = v;
+                kind = v == 'Дал' ? 'Вклад' : 'Без возврата';
+              })),
+          const FieldLabel('Вид'),
+          Chips(opts: dir == 'Дал' ? const ['Вклад', 'Инвестиция', 'Долг'] : const ['Без возврата', 'Возврат долга'], value: kind, onSel: (v) => setState(() => kind = v)),
+          _amount(a, c, (v) => c = v, 'Сумма'),
+          _note(),
+        ]);
+        break;
+      case T.sal:
+        f.addAll([
+          _who(),
+          const FieldLabel('Что'),
+          Chips(opts: const ['Зарплата', 'Аванс'], value: kind, onSel: (v) => setState(() => kind = v)),
+          const FieldLabel('За месяц'),
+          DropdownButtonFormField<String>(
+            initialValue: month,
+            items: [for (final m in months) DropdownMenuItem(value: m, child: Text(m))],
+            onChanged: (v) => setState(() => month = v ?? month),
+          ),
+          const FieldLabel('Кто выдал'),
+          Chips(opts: const ['Сейф', 'Азиз лично'], value: pay, onSel: (v) => setState(() => pay = v)),
+          if (pay == 'Азиз лично') ...[
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: ceoDebt,
+              onChanged: (v) => setState(() => ceoDebt = v ?? false),
+              title: const Text('Это долг компании перед Азизом'),
+            ),
+            const Muted('Без галочки считается вкладом Азиза. Остаток сейфа не меняется.'),
+          ],
+          _amount(a, c, (v) => c = v, 'Сумма'),
+          _note(),
+        ]);
+        break;
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(T.titles[type] ?? type, style: const TextStyle(fontSize: 22)),
+      ...f,
+      const FieldLabel('Когда'),
+      OutlinedButton.icon(
+        onPressed: _pickAt,
+        icon: const Icon(Icons.schedule, size: 18),
+        label: Text(atEdited ? '${at.day}.${two(at.month)}.${at.year} ${two(at.hour)}:${two(at.minute)}' : 'Сейчас · изменить, если запись с бумажки'),
+      ),
+      const SizedBox(height: 14),
+      Row(children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: _pickPhoto,
+            icon: const Icon(Icons.receipt_long_outlined, size: 18),
+            label: Text(photo == null ? 'Фото чека' : 'Фото добавлено'),
+          ),
+        ),
+      ]),
+      if (photo != null) ...[
+        const SizedBox(height: 10),
+        ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.file(File(photo!), height: 180, width: double.infinity, fit: BoxFit.cover)),
+      ],
+      if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(err, style: TextStyle(color: errC(context)))),
+      const SizedBox(height: 16),
+      FilledButton(
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+        onPressed: saving ? null : _save,
+        child: Text(saving ? 'Сохраняю…' : 'Записать'),
+      ),
+    ]);
+  }
+}

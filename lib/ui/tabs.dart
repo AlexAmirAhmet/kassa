@@ -1,0 +1,226 @@
+import 'package:flutter/material.dart';
+
+import '../models.dart';
+import '../store.dart';
+import '../update.dart';
+import 'common.dart';
+import 'more.dart';
+import 'op_form.dart';
+
+/// Найденное обновление (проверка при запуске).
+final updateAvail = ValueNotifier<UpdateInfo?>(null);
+
+// ---------------- Главная ----------------
+class HomeTab extends StatelessWidget {
+  final void Function(int) goTab;
+  const HomeTab({super.key, required this.goTab});
+
+  @override
+  Widget build(BuildContext context) {
+    final d = store.data;
+    final b = d.balance();
+    final over = d.people.where((p) => d.pstat(p.id).over).toList();
+    final adv = d.people.where((p) => nz(d.pstat(p.id).v)).toList();
+    final w = d.oweCeo();
+    final last = d.sorted().take(5).toList();
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
+      ValueListenableBuilder<UpdateInfo?>(
+        valueListenable: updateAvail,
+        builder: (c, u, _) => u == null
+            ? const SizedBox.shrink()
+            : Card(
+                margin: const EdgeInsets.only(bottom: 12),
+                child: ListTile(
+                  title: Text('Доступна версия ${u.name}'),
+                  subtitle: u.notes.isEmpty ? null : Text(u.notes),
+                  trailing: const Icon(Icons.system_update_alt),
+                  onTap: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const UpdateScreen())),
+                ),
+              ),
+      ),
+      if (d.ops.isEmpty) ...[
+        const H1('Начнём'),
+        const Muted('Пересчитайте наличные в сейфе и введите, сколько сейчас лежит по каждой валюте. С этого начнётся учёт.', size: 15),
+        const SizedBox(height: 14),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RecountScreen(start: true))),
+          child: const Text('Ввести остаток в сейфе'),
+        ),
+      ] else ...[
+        const Muted('В сейфе сейчас'),
+        for (final e in b.entries.where((e) => e.value.abs() > 0.004))
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: lineC(context)))),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+              Text('${e.value < 0 ? '−' : ''}${fmtNum(e.value)}', style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w300, height: 1.2)),
+              const SizedBox(width: 10),
+              Text(cl(e.key), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w300, color: muted(context))),
+            ]),
+          ),
+      ],
+      const H2('Быстро записать'),
+      GridView.count(
+        crossAxisCount: 4,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 8,
+        crossAxisSpacing: 8,
+        childAspectRatio: 1.25,
+        children: [
+          for (final e in T.names.entries)
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.all(4),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              onPressed: d.ops.isEmpty ? null : () => openOpForm(context, type: e.key),
+              child: Text(e.value, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, height: 1.2)),
+            ),
+        ],
+      ),
+      if (d.ops.isNotEmpty) ...[
+        const H2('Внимание'),
+        for (final p in over)
+          LineRow(
+            onTap: () => showPersonSheet(context, p),
+            left: Text('${p.n}: просрочен возврат'),
+            right: Text(debtTxt(d.pstat(p.id).d), style: TextStyle(color: errC(context))),
+          ),
+        for (final p in adv)
+          LineRow(
+            onTap: () => showPersonSheet(context, p),
+            left: Text('${p.n}: подотчёт без отчёта'),
+            right: Text(debtTxt(d.pstat(p.id).v), style: TextStyle(color: warnC(context))),
+          ),
+        if (d.rc.isNotEmpty)
+          LineRow(
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RecountScreen())),
+            left: Text('Последний пересчёт · ${when(d.rc.last.t)}'),
+            right: d.rc.last.diff.isEmpty
+                ? Muted('совпало')
+                : Text(d.rc.last.diff.entries.map((e) => money(e.value, e.key, sign: true)).join(', '), style: TextStyle(color: errC(context))),
+          ),
+        LineRow(left: const Text('Компания должна Азизу'), right: debtTxt(w).isEmpty ? const Muted('ничего') : Text(debtTxt(w))),
+        const H2('Последние операции'),
+        for (final o in last) OpTile(o),
+        TextButton(onPressed: () => goTab(3), child: const Text('Весь журнал')),
+      ],
+    ]);
+  }
+}
+
+// ---------------- Заявки ----------------
+class RequestsTab extends StatelessWidget {
+  const RequestsTab({super.key});
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: const [
+        H1('Заявки'),
+        Muted('Заявки от сотрудников появятся, когда подключим сервер. Сейчас все операции вносит казначей, и они сразу подтверждены.', size: 15),
+      ]);
+}
+
+// ---------------- Люди ----------------
+class PeopleTab extends StatelessWidget {
+  const PeopleTab({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final d = store.data;
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
+      const H1('Люди'),
+      const Muted('Кто сколько должен сейфу'),
+      const SizedBox(height: 8),
+      for (final p in d.people)
+        Builder(builder: (c) {
+          final s = d.pstat(p.id);
+          return LineRow(
+            onTap: () => showPersonSheet(c, p),
+            left: TwoLine('${p.n}${p.st == 'off' ? ' · отключён' : ''}', p.r),
+            right: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              if (s.over) statusDot(c, 'просрочено', errC(c)),
+              if (nz(s.d)) Text('долг ${debtTxt(s.d)}'),
+              if (nz(s.v)) Text('подотчёт ${debtTxt(s.v)}'),
+              if (!nz(s.d) && !nz(s.v)) const Muted('нет долга'),
+            ]),
+          );
+        }),
+    ]);
+  }
+}
+
+void showPersonSheet(BuildContext context, Person p) {
+  sheet(context, (c) {
+    final d = store.data;
+    final s = d.pstat(p.id);
+    final list = d.sorted().where((o) => o.who == p.id).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(p.n, style: const TextStyle(fontSize: 22)),
+      Muted('${p.r}${p.lim != null ? ' · лимит ${p.lim!.entries.map((e) => money(e.value, e.key)).join(', ')}' : ''}'),
+      const SizedBox(height: 12),
+      KV('Личный долг', debtTxt(s.d).isEmpty ? 'нет' : debtTxt(s.d)),
+      KV('Подотчёт', debtTxt(s.v).isEmpty ? 'нет' : debtTxt(s.v)),
+      if (s.over) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Просрочен возврат личного долга', style: TextStyle(color: errC(c)))),
+      if (p.st == 'on') ...[
+        const SizedBox(height: 14),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          FilledButton(onPressed: () { Navigator.pop(c); openOpForm(context, type: T.ret, who: p.id); }, child: const Text('Записать возврат')),
+          OutlinedButton(onPressed: () { Navigator.pop(c); openOpForm(context, type: T.take, who: p.id); }, child: const Text('Выдать')),
+          OutlinedButton(onPressed: () { Navigator.pop(c); openOpForm(context, type: T.rep, who: p.id); }, child: const Text('Отчёт по чеку')),
+        ]),
+      ],
+      const H2('Операции'),
+      if (list.isEmpty) const Muted('Операций пока нет'),
+      for (final o in list) OpTile(o),
+    ]);
+  });
+}
+
+// ---------------- Журнал ----------------
+class JournalTab extends StatefulWidget {
+  const JournalTab({super.key});
+  @override
+  State<JournalTab> createState() => _JournalTabState();
+}
+
+class _JournalTabState extends State<JournalTab> {
+  String q = '';
+  String ty = 'Все';
+  static final _f = <String, bool Function(Op)>{
+    'Все': (o) => true,
+    'Выдачи': (o) => o.type == T.take || o.type == T.sal,
+    'Поступления': (o) => [T.put, T.xfer, T.ret, T.rep, T.open].contains(o.type),
+    'Обмен': (o) => o.type == T.exch,
+    'Азиз': (o) => o.type == T.ceo || o.pay == 'ceo',
+    'Отменённые': (o) => !o.active,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final d = store.data;
+    final ql = q.toLowerCase();
+    final list = d.sorted().where(_f[ty]!).where((o) => ql.isEmpty || '${d.title(o)} ${o.note} ${d.nm(o.who)}'.toLowerCase().contains(ql)).toList();
+    final rows = <Widget>[];
+    String? last;
+    for (final o in list) {
+      final l = dayLabel(o.t);
+      if (l != last) {
+        rows.add(H2(l));
+        last = l;
+      }
+      rows.add(OpTile(o));
+    }
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
+      const H1('Журнал'),
+      TextField(
+        onChanged: (v) => setState(() => q = v),
+        decoration: const InputDecoration(hintText: 'Поиск: имя, цель, комментарий', prefixIcon: Icon(Icons.search)),
+      ),
+      Chips(opts: _f.keys.toList(), value: ty, onSel: (v) => setState(() => ty = v)),
+      if (rows.isEmpty) const Padding(padding: EdgeInsets.only(top: 28), child: Center(child: Muted('Ничего не найдено'))),
+      ...rows,
+      const SizedBox(height: 16),
+      const Muted('Записи не удаляются. Отменённые остаются в журнале и не влияют на остаток.', size: 13),
+    ]);
+  }
+}

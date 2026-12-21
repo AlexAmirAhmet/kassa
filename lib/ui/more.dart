@@ -1,0 +1,542 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:ota_update/ota_update.dart';
+
+import '../models.dart';
+import '../store.dart';
+import '../update.dart';
+import 'common.dart';
+import 'lock.dart';
+import 'tabs.dart';
+
+class MoreTab extends StatelessWidget {
+  const MoreTab({super.key});
+
+  void _go(BuildContext c, Widget w) => Navigator.push(c, MaterialPageRoute(builder: (_) => w));
+
+  @override
+  Widget build(BuildContext context) {
+    Widget item(String t, String s, Widget w) => LineRow(
+          onTap: () => _go(context, w),
+          left: TwoLine(t, s),
+          right: Icon(Icons.chevron_right, color: muted(context)),
+        );
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
+      const H1('Ещё'),
+      item('Отчёт CEO', 'Сводка за период', const ReportScreen()),
+      item('Пересчёт сейфа', 'Ввести факт и сверить с расчётом', const RecountScreen()),
+      item('Пользователи', 'Добавить, отключить', const UsersScreen()),
+      item('Мои операции', 'Личные операции казначея', const MineScreen()),
+      item('Лимиты', 'Сколько можно взять без согласия', const LimitsScreen()),
+      item('Сменить PIN', 'Код входа в приложение', const PinScreen(mode: PinMode.change)),
+      item('Обновления', 'Версия $kVersionName · сборка $kBuild', const UpdateScreen()),
+      const LineRow(left: TwoLine('Язык', 'Русский · туркменский добавим позже')),
+      const SizedBox(height: 24),
+      const _ResetHold(),
+      const SizedBox(height: 10),
+      const Muted('Пробная версия. Данные хранятся только в этом телефоне.', size: 13),
+    ]);
+  }
+}
+
+/// Сброс тестовых данных: держать 3 секунды, потом подтвердить.
+class _ResetHold extends StatefulWidget {
+  const _ResetHold();
+  @override
+  State<_ResetHold> createState() => _ResetHoldState();
+}
+
+class _ResetHoldState extends State<_ResetHold> {
+  Timer? _t;
+  double _p = 0;
+
+  void _down() {
+    _p = 0;
+    _t?.cancel();
+    _t = Timer.periodic(const Duration(milliseconds: 50), (t) {
+      setState(() => _p += 50 / 3000);
+      if (_p >= 1) {
+        t.cancel();
+        _p = 0;
+        _confirm();
+      }
+    });
+  }
+
+  void _up() {
+    _t?.cancel();
+    setState(() => _p = 0);
+  }
+
+  Future<void> _confirm() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Сбросить тестовые данные?'),
+        content: const Text('Удалятся все операции, пересчёты и фото чеков. PIN и список людей останутся. Вернуть данные будет нельзя.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Отмена')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: errC(c)),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Сбросить'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await store.resetTest();
+      if (mounted) toast(context, 'Тестовые данные сброшены');
+    }
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        onPointerDown: (_) => _down(),
+        onPointerUp: (_) => _up(),
+        onPointerCancel: (_) => _up(),
+        child: Container(
+          height: 48,
+          decoration: BoxDecoration(border: Border.all(color: lineC(context)), borderRadius: BorderRadius.circular(12)),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(children: [
+            FractionallySizedBox(widthFactor: _p.clamp(0, 1), child: Container(color: errC(context).withValues(alpha: 0.25))),
+            Center(child: Text(_p > 0 ? 'Держите…' : 'Сбросить тестовые данные · удерживать 3 с', style: TextStyle(color: errC(context), fontSize: 14))),
+          ]),
+        ),
+      );
+}
+
+Scaffold _page(BuildContext c, String title, List<Widget> Function() children) => Scaffold(
+      appBar: AppBar(title: Text(title)),
+      body: AnimatedBuilder(
+        animation: store,
+        builder: (_, __) => ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 40), children: children()),
+      ),
+    );
+
+// ---------------- Отчёт CEO ----------------
+class ReportScreen extends StatefulWidget {
+  const ReportScreen({super.key});
+  @override
+  State<ReportScreen> createState() => _ReportScreenState();
+}
+
+class _ReportScreenState extends State<ReportScreen> {
+  String per = 'Неделя';
+
+  (int, int) _range() {
+    final n = DateTime.now();
+    final e = n.millisecondsSinceEpoch;
+    switch (per) {
+      case 'Сегодня':
+        return (DateTime(n.year, n.month, n.day).millisecondsSinceEpoch, e);
+      case 'Неделя':
+        return (n.subtract(const Duration(days: 7)).millisecondsSinceEpoch, e);
+      case 'Месяц':
+        return (DateTime(n.year, n.month, 1).millisecondsSinceEpoch, e);
+      case 'Квартал':
+        return (DateTime(n.year, ((n.month - 1) ~/ 3) * 3 + 1, 1).millisecondsSinceEpoch, e);
+      default:
+        return (DateTime(n.year, 1, 1).millisecondsSinceEpoch, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Отчёт CEO')),
+      body: AnimatedBuilder(
+        animation: store,
+        builder: (c, _) {
+          final d = store.data;
+          final (s, e) = _range();
+          final sm = d.summary(s, e);
+          var mx = 1.0;
+          for (final k in sm.end.keys) {
+            mx = [mx, sm.inn[k] ?? 0, -(sm.out[k] ?? 0)].reduce((a, b) => a > b ? a : b);
+          }
+          final ceo = sm.ops.where((o) => o.type == T.ceo || o.pay == 'ceo').toList();
+          final ex = sm.ops.where((o) => o.type == T.exch).toList();
+          final debts = d.people.where((p) => nz(d.pstat(p.id).d) || nz(d.pstat(p.id).v)).toList();
+          final rcs = d.rc.where((r) => r.t >= s && r.diff.isNotEmpty).length;
+          Widget bar(double v, Color col) => Container(
+                height: 6,
+                margin: const EdgeInsets.only(top: 6),
+                decoration: BoxDecoration(color: lineC(c), borderRadius: BorderRadius.circular(3)),
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(widthFactor: (v / mx).clamp(0, 1), child: Container(decoration: BoxDecoration(color: col, borderRadius: BorderRadius.circular(3)))),
+              );
+          return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 40), children: [
+            const Muted('Собирается сам из операций.'),
+            Chips(opts: const ['Сегодня', 'Неделя', 'Месяц', 'Квартал', 'Год'], value: per, onSel: (v) => setState(() => per = v)),
+            const SizedBox(height: 8),
+            Muted('${day(s)} — ${day(e)}'),
+            for (final k in sm.end.keys.where((k) => (sm.end[k] ?? 0).abs() > 0.004 || (sm.st[k] ?? 0).abs() > 0.004))
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: lineC(c)))),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Text(cl(k), style: const TextStyle(fontWeight: FontWeight.w500)),
+                    const Spacer(),
+                    Text('${fmtNum(sm.st[k] ?? 0)} → ', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w300)),
+                    Text(fmtNum(sm.end[k] ?? 0), style: const TextStyle(fontSize: 18)),
+                  ]),
+                  bar(sm.inn[k] ?? 0, accent(c)),
+                  Row(children: [const Muted('Пришло', size: 13), const Spacer(), Text((sm.inn[k] ?? 0) > 0 ? '+${fmtNum(sm.inn[k]!)}' : '0', style: TextStyle(color: accent(c), fontSize: 13))]),
+                  bar(-(sm.out[k] ?? 0), muted(c)),
+                  Row(children: [const Muted('Ушло', size: 13), const Spacer(), Muted((sm.out[k] ?? 0) < 0 ? '−${fmtNum(sm.out[k]!)}' : '0', size: 13)]),
+                ]),
+              ),
+            const SizedBox(height: 6),
+            const Muted('Было → стало. Обмены считаются отдельно, ниже.', size: 13),
+            const H2('Движения Азиза'),
+            if (ceo.isEmpty) const Muted('не было'),
+            for (final o in ceo) OpTile(o),
+            const H2('Обмены'),
+            if (ex.isEmpty) const Muted('не было'),
+            for (final o in ex) OpTile(o),
+            const H2('Кто сколько взял'),
+            if (sm.took.isEmpty) const Muted('никто'),
+            for (final en in sm.took.entries) LineRow(left: Text(d.nm(en.key)), right: Text(debtTxt(en.value))),
+            const H2('Долги и подотчёт сейчас'),
+            if (debts.isEmpty) const Muted('долгов нет'),
+            for (final p in debts)
+              LineRow(
+                left: Text('${p.n}${d.pstat(p.id).over ? ' · просрочено' : ''}'),
+                right: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  if (nz(d.pstat(p.id).d)) Text('долг ${debtTxt(d.pstat(p.id).d)}'),
+                  if (nz(d.pstat(p.id).v)) Text('подотчёт ${debtTxt(d.pstat(p.id).v)}'),
+                ]),
+              ),
+            const H2('Требует внимания'),
+            LineRow(left: const Text('Просроченные возвраты'), right: Text(d.people.where((p) => d.pstat(p.id).over).map((p) => p.n).join(', ').ifEmpty('нет'))),
+            LineRow(left: const Text('Расхождения при пересчёте'), right: Text(rcs == 0 ? 'нет' : '$rcs')),
+            const SizedBox(height: 16),
+            const Muted('Отправка отчёта Азизу и архив Excel появятся в следующих сборках.', size: 13),
+          ]);
+        },
+      ),
+    );
+  }
+}
+
+extension on String {
+  String ifEmpty(String v) => isEmpty ? v : this;
+}
+
+// ---------------- Пересчёт ----------------
+class RecountScreen extends StatefulWidget {
+  final bool start;
+  const RecountScreen({super.key, this.start = false});
+  @override
+  State<RecountScreen> createState() => _RecountScreenState();
+}
+
+class _RecountScreenState extends State<RecountScreen> {
+  final ctl = <String, TextEditingController>{};
+  final otherCode = TextEditingController(), otherAmt = TextEditingController();
+
+  List<String> _curs() {
+    final s = <String>{'TMT', 'USD', 'RUB'};
+    if (!widget.start) s.addAll(store.data.balance().keys);
+    return s.toList();
+  }
+
+  TextEditingController _c(String k) => ctl.putIfAbsent(k, () => TextEditingController()..addListener(() => setState(() {})));
+
+  Future<void> _save() async {
+    final b = store.data.balance();
+    final fact = <String, double>{};
+    for (final k in _curs()) {
+      final v = parseNum(_c(k).text);
+      if (widget.start) {
+        if (v != null && v > 0) fact[k] = v;
+      } else {
+        fact[k] = v ?? (b[k] ?? 0);
+      }
+    }
+    final oc = otherCode.text.trim().toUpperCase(), oa = parseNum(otherAmt.text);
+    if (oc.isNotEmpty && oa != null) fact[oc] = oa;
+    if (widget.start) {
+      if (fact.isEmpty) {
+        toast(context, 'Введите хотя бы одну сумму');
+        return;
+      }
+      await store.start(fact);
+    } else {
+      await store.addRecount(fact);
+    }
+    if (!mounted) return;
+    final diff = store.data.rc.last.diff;
+    Navigator.pop(context);
+    toast(context, widget.start ? 'Учёт начат' : (diff.isEmpty ? 'Пересчёт сохранён. Всё совпало' : 'Пересчёт сохранён. Есть расхождение'));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = store.data.balance();
+    return _page(context, widget.start ? 'Остаток в сейфе' : 'Пересчёт сейфа', () => [
+      Muted(widget.start
+          ? 'Пересчитайте наличные и введите, сколько лежит по каждой валюте. Пустое поле — валюты нет.'
+          : 'Пересчитайте наличные и введите, сколько реально лежит. Пустое поле — значит совпало.'),
+      for (final k in _curs()) ...[
+        FieldLabel(widget.start ? cl(k) : '${cl(k)} · по расчёту ${fmtNum(b[k] ?? 0)}'),
+        TextField(
+          controller: _c(k),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300),
+          decoration: InputDecoration(hintText: widget.start ? '0' : fmtNum(b[k] ?? 0)),
+        ),
+        if (!widget.start && parseNum(_c(k).text) != null)
+          Builder(builder: (c) {
+            final df = parseNum(_c(k).text)! - (b[k] ?? 0);
+            return Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: df.abs() < 0.005 ? const Muted('Совпадает') : Text('Расхождение ${money(df, k, sign: true)}', style: TextStyle(color: errC(c))),
+            );
+          }),
+      ],
+      const FieldLabel('Другая валюта'),
+      Row(children: [
+        SizedBox(width: 110, child: TextField(controller: otherCode, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(hintText: 'EUR'))),
+        const SizedBox(width: 10),
+        Expanded(child: TextField(controller: otherAmt, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(hintText: 'Сумма'))),
+      ]),
+      const SizedBox(height: 20),
+      FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), onPressed: _save, child: Text(widget.start ? 'Начать учёт' : 'Сохранить пересчёт')),
+      if (!widget.start) ...[
+        const H2('История пересчётов'),
+        for (final r in store.data.rc.reversed)
+          LineRow(
+            left: Text(when(r.t)),
+            right: r.diff.isEmpty ? const Muted('совпало') : Text(r.diff.entries.map((e) => money(e.value, e.key, sign: true)).join(', '), style: TextStyle(color: errC(context))),
+          ),
+      ],
+    ]);
+  }
+}
+
+// ---------------- Пользователи ----------------
+class UsersScreen extends StatelessWidget {
+  const UsersScreen({super.key});
+
+  Future<void> _add(BuildContext c) async {
+    final n = TextEditingController();
+    var role = 'Сотрудник';
+    final ok = await showDialog<bool>(
+      context: c,
+      builder: (dc) => StatefulBuilder(
+        builder: (dc, set) => AlertDialog(
+          title: const Text('Новый пользователь'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: n, autofocus: true, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Имя')),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: role,
+              items: [for (final r in const ['Сотрудник', 'Руководитель', 'Курьер', 'Специалист']) DropdownMenuItem(value: r, child: Text(r))],
+              onChanged: (v) => set(() => role = v ?? role),
+              decoration: const InputDecoration(labelText: 'Роль'),
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('Отмена')),
+            FilledButton(onPressed: () => Navigator.pop(dc, true), child: const Text('Добавить')),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && n.text.trim().isNotEmpty) await store.addPerson(n.text.trim(), role);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Пользователи')),
+        floatingActionButton: FloatingActionButton.extended(onPressed: () => _add(context), icon: const Icon(Icons.add), label: const Text('Добавить')),
+        body: AnimatedBuilder(
+          animation: store,
+          builder: (c, _) => ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 100), children: [
+            for (final p in store.data.people)
+              LineRow(
+                left: TwoLine(p.n, '${p.r} · ${p.st == 'on' ? 'активен' : 'отключён'}'),
+                right: p.id == 'merdan' || p.id == 'aziz'
+                    ? null
+                    : TextButton(
+                        onPressed: () => store.setPersonSt(p, p.st == 'on' ? 'off' : 'on'),
+                        child: Text(p.st == 'on' ? 'Отключить' : 'Включить'),
+                      ),
+              ),
+            const SizedBox(height: 14),
+            const Muted('Отключённый не попадает в списки выбора, но вся его история и долги остаются. Утверждение новых людей Азизом заработает с сервером.', size: 13),
+          ]),
+        ),
+      );
+}
+
+// ---------------- Мои операции ----------------
+class MineScreen extends StatelessWidget {
+  const MineScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return _page(context, 'Мои операции', () {
+      final d = store.data;
+      final s = d.pstat('merdan');
+      return [
+      KV('Мой долг', debtTxt(s.d).isEmpty ? 'нет' : debtTxt(s.d)),
+      KV('Подотчёт', debtTxt(s.v).isEmpty ? 'нет' : debtTxt(s.v)),
+      const SizedBox(height: 8),
+      for (final o in d.sorted().where((o) => o.who == 'merdan')) OpTile(o),
+      const SizedBox(height: 14),
+      const Muted('Свои операции казначей подтверждает сам. Они помечены «самоподтверждение».', size: 13),
+    ];
+    });
+  }
+}
+
+// ---------------- Лимиты ----------------
+class LimitsScreen extends StatelessWidget {
+  const LimitsScreen({super.key});
+  @override
+  Widget build(BuildContext context) => _page(context, 'Лимиты', () => [
+        const Muted('Сколько человек может взять без предварительного согласия. Задаёт Азиз; изменение лимитов появится в его панели.'),
+        const SizedBox(height: 8),
+        for (final p in store.data.people.where((p) => p.st == 'on'))
+          LineRow(
+            left: TwoLine(p.n, p.r),
+            right: p.lim == null ? const Muted('без лимита') : Text(p.lim!.entries.map((e) => money(e.value, e.key)).join('\n'), textAlign: TextAlign.end),
+          ),
+      ]);
+}
+
+// ---------------- Обновления ----------------
+Future<void> checkUpdateSilently() async {
+  if (kUpdateUrl.isEmpty) return;
+  try {
+    final i = await fetchUpdateInfo(kUpdateUrl);
+    updateAvail.value = i.isNewerThan(kBuild) ? i : null;
+  } catch (_) {}
+}
+
+class UpdateScreen extends StatefulWidget {
+  const UpdateScreen({super.key});
+  @override
+  State<UpdateScreen> createState() => _UpdateScreenState();
+}
+
+class _UpdateScreenState extends State<UpdateScreen> {
+  UpdateInfo? _info;
+  String _status = '';
+  bool _busy = false;
+  double? _progress;
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  Future<void> _check() async {
+    if (kUpdateUrl.isEmpty) {
+      setState(() => _status = 'Сервер обновлений не настроен в этой сборке.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _status = 'Проверяю обновления…';
+    });
+    try {
+      final i = await fetchUpdateInfo(kUpdateUrl);
+      updateAvail.value = i.isNewerThan(kBuild) ? i : null;
+      if (!mounted) return;
+      setState(() {
+        _info = updateAvail.value;
+        _status = _info == null ? 'У вас последняя версия.' : '';
+      });
+    } catch (_) {
+      if (mounted) setState(() => _status = 'Не удалось проверить обновления. Проверьте интернет.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _update() {
+    final i = _info;
+    if (i == null) return;
+    setState(() {
+      _busy = true;
+      _progress = 0;
+      _status = 'Скачиваю…';
+    });
+    OtaUpdate()
+        .execute(i.apkUrl(kUpdateUrl), destinationFilename: 'kassa-update.apk', sha256checksum: i.sha256.isEmpty ? null : i.sha256)
+        .listen((e) {
+      if (!mounted) return;
+      final s = e.status.name;
+      setState(() {
+        if (s == 'DOWNLOADING') {
+          final p = double.tryParse(e.value ?? '');
+          _progress = p == null ? null : p / 100;
+          _status = 'Скачиваю… ${e.value ?? ''}%';
+        } else if (s.startsWith('INSTALL')) {
+          _progress = 1;
+          _status = 'Файл проверен. Подтвердите установку.';
+          _busy = false;
+        } else if (s == 'CHECKSUM_ERROR') {
+          _status = 'Файл повреждён при скачивании. Попробуйте ещё раз.';
+          _busy = false;
+        } else if (s == 'PERMISSION_NOT_GRANTED_ERROR') {
+          _status = 'Разрешите приложению устанавливать обновления и нажмите ещё раз.';
+          _busy = false;
+        } else if (s.endsWith('ERROR') || s == 'CANCELED') {
+          _status = 'Не получилось обновить ($s). Попробуйте ещё раз.';
+          _busy = false;
+        }
+      });
+    }, onError: (_) {
+      if (mounted) {
+        setState(() {
+          _status = 'Не получилось обновить. Попробуйте ещё раз.';
+          _busy = false;
+        });
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final i = _info;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Обновления')),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Версия $kVersionName · сборка $kBuild', style: const TextStyle(fontSize: 18)),
+          const SizedBox(height: 20),
+          if (i != null) ...[
+            Text('Доступна версия ${i.name}', style: const TextStyle(fontSize: 20)),
+            if (i.notes.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Muted(i.notes, size: 15)),
+            const SizedBox(height: 16),
+          ],
+          if (_progress != null && _busy) ...[LinearProgressIndicator(value: _progress), const SizedBox(height: 12)],
+          if (_status.isNotEmpty) Muted(_status, size: 15),
+          const Spacer(),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: i != null
+                ? FilledButton(onPressed: _busy ? null : _update, child: const Text('Обновить'))
+                : OutlinedButton(onPressed: _busy ? null : _check, child: const Text('Проверить обновления')),
+          ),
+        ]),
+      ),
+    );
+  }
+}

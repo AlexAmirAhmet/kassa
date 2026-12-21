@@ -1,0 +1,272 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import '../models.dart';
+import '../store.dart';
+
+Color muted(BuildContext c) => Theme.of(c).colorScheme.onSurface.withValues(alpha: 0.6);
+Color lineC(BuildContext c) => Theme.of(c).colorScheme.onSurface.withValues(alpha: 0.12);
+Color accent(BuildContext c) => Theme.of(c).colorScheme.primary;
+Color errC(BuildContext c) => Theme.of(c).colorScheme.error;
+Color warnC(BuildContext c) =>
+    Theme.of(c).brightness == Brightness.dark ? const Color(0xFFE2B65C) : const Color(0xFFA86A12);
+
+const _mon = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+String two(int n) => n.toString().padLeft(2, '0');
+DateTime dt(int t) => DateTime.fromMillisecondsSinceEpoch(t);
+String hm(int t) => '${two(dt(t).hour)}:${two(dt(t).minute)}';
+String day(int t) => '${dt(t).day} ${_mon[dt(t).month - 1]}';
+bool sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+String when(int t) {
+  final n = DateTime.now();
+  if (sameDay(dt(t), n)) return 'сегодня ${hm(t)}';
+  if (sameDay(dt(t), n.subtract(const Duration(days: 1)))) return 'вчера ${hm(t)}';
+  return '${day(t)} ${hm(t)}';
+}
+
+String dayLabel(int t) {
+  final n = DateTime.now();
+  if (sameDay(dt(t), n)) return 'Сегодня';
+  if (sameDay(dt(t), n.subtract(const Duration(days: 1)))) return 'Вчера';
+  return day(t);
+}
+
+int now() => DateTime.now().millisecondsSinceEpoch;
+
+void toast(BuildContext c, String m) {
+  ScaffoldMessenger.of(c)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(m), behavior: SnackBarBehavior.floating));
+}
+
+class H2 extends StatelessWidget {
+  final String text;
+  const H2(this.text, {super.key});
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 26, bottom: 8),
+        child: Text(text, style: TextStyle(color: muted(context), fontSize: 15, fontWeight: FontWeight.w500)),
+      );
+}
+
+class H1 extends StatelessWidget {
+  final String text;
+  const H1(this.text, {super.key});
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 4, bottom: 12),
+        child: Text(text, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w300, height: 1.1)),
+      );
+}
+
+class Muted extends StatelessWidget {
+  final String text;
+  final double size;
+  const Muted(this.text, {super.key, this.size = 14});
+  @override
+  Widget build(BuildContext context) => Text(text, style: TextStyle(color: muted(context), fontSize: size));
+}
+
+/// Строка списка с линией снизу.
+class LineRow extends StatelessWidget {
+  final Widget left;
+  final Widget? right;
+  final VoidCallback? onTap;
+  const LineRow({super.key, required this.left, this.right, this.onTap});
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: lineC(context)))),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+            Expanded(child: left),
+            if (right != null) ...[const SizedBox(width: 12), right!],
+          ]),
+        ),
+      );
+}
+
+class TwoLine extends StatelessWidget {
+  final String title;
+  final String? sub;
+  const TwoLine(this.title, [this.sub, Key? key]) : super(key: key);
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, height: 1.35)),
+        if (sub != null && sub!.isNotEmpty) Text(sub!, style: TextStyle(color: muted(context), fontSize: 13)),
+      ]);
+}
+
+List<Widget> amtTexts(BuildContext c, Op o, {double size = 15}) {
+  final s = TextStyle(fontSize: size, fontWeight: size > 20 ? FontWeight.w300 : FontWeight.w400);
+  if (o.amt.isNotEmpty) {
+    return o.amt
+        .map((x) => Text(money(x.a, x.c, sign: true), style: s.copyWith(color: x.a > 0 ? accent(c) : null)))
+        .toList();
+  }
+  if (o.spent != null) return [Text('чек ${money(o.spent!.a, o.spent!.c)}', style: s)];
+  if (o.pa != null) return [Text('${money(o.pa!.a, o.pa!.c)} мимо сейфа', style: s)];
+  return [];
+}
+
+Widget statusDot(BuildContext c, String text, Color color) => Row(mainAxisSize: MainAxisSize.min, children: [
+      Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+      const SizedBox(width: 5),
+      Text(text, style: TextStyle(color: color, fontSize: 13)),
+    ]);
+
+Widget opStatus(BuildContext c, Op o) {
+  final color = o.st == 'cancelled' ? errC(c) : (o.st == 'self' ? accent(c) : muted(c));
+  return statusDot(c, statusNames[o.st] ?? o.st, color);
+}
+
+class OpTile extends StatelessWidget {
+  final Op o;
+  const OpTile(this.o, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final d = store.data;
+    final cancelled = !o.active;
+    return Opacity(
+      opacity: cancelled ? 0.55 : 1,
+      child: LineRow(
+        onTap: () => showOpSheet(context, o),
+        left: TwoLine(d.title(o), '${when(o.t)}${o.note.isNotEmpty ? ' · ${o.note}' : ''}'),
+        right: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          ...amtTexts(context, o),
+          opStatus(context, o),
+        ]),
+      ),
+    );
+  }
+}
+
+class Chips extends StatelessWidget {
+  final List<String> opts;
+  final String value;
+  final ValueChanged<String> onSel;
+  final String Function(String)? label;
+  const Chips({super.key, required this.opts, required this.value, required this.onSel, this.label});
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final o in opts)
+            ChoiceChip(
+              label: Text(label?.call(o) ?? o),
+              selected: o == value,
+              showCheckmark: false,
+              onSelected: (_) => onSel(o),
+            ),
+        ]),
+      );
+}
+
+class FieldLabel extends StatelessWidget {
+  final String text;
+  const FieldLabel(this.text, {super.key});
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 18, bottom: 6),
+        child: Text(text, style: TextStyle(color: muted(context), fontSize: 13)),
+      );
+}
+
+Future<T?> sheet<T>(BuildContext context, Widget Function(BuildContext) b) => showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (c) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(c).viewInsets.bottom),
+        child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 28), child: b(c)),
+      ),
+    );
+
+class KV extends StatelessWidget {
+  final String k;
+  final String v;
+  const KV(this.k, this.v, {super.key});
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(width: 120, child: Text(k, style: TextStyle(color: muted(context), fontSize: 15))),
+          Expanded(child: Text(v, style: const TextStyle(fontSize: 15))),
+        ]),
+      );
+}
+
+void showOpSheet(BuildContext context, Op o) {
+  final d = store.data;
+  sheet(context, (c) {
+    final photo = o.photo != null && File(o.photo!).existsSync() ? File(o.photo!) : null;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(d.title(o), style: const TextStyle(fontSize: 22, height: 1.2)),
+      const SizedBox(height: 6),
+      opStatus(c, o),
+      const SizedBox(height: 8),
+      ...amtTexts(c, o, size: 30),
+      const SizedBox(height: 10),
+      KV('Кто', d.nm(o.who)),
+      KV('Записал', d.nm(o.by)),
+      KV('Когда', when(o.t)),
+      if (o.note.isNotEmpty) KV('Комментарий', o.note),
+      if (o.due != null) KV('Вернуть до', day(o.due!)),
+      if (o.spent != null) KV('Потратил', '${money(o.spent!.a, o.spent!.c)} по чеку'),
+      if (o.pa != null) KV('Выдано', '${money(o.pa!.a, o.pa!.c)} лично Азизом, ${o.ceoDebt ? 'в долг' : 'как вклад'}'),
+      if (o.dealer != null) KV('Долларист', o.dealer!),
+      if (photo != null) ...[
+        const SizedBox(height: 12),
+        ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.file(photo)),
+      ],
+      const H2('История'),
+      for (final l in o.log)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Muted(when((l[0] as num).toInt()), size: 13),
+            Text('${l[1]}', style: const TextStyle(fontSize: 14)),
+          ]),
+        ),
+      if (o.active && o.type != T.open) ...[
+        const SizedBox(height: 12),
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48), foregroundColor: errC(c)),
+          onPressed: () => _cancelDialog(c, o),
+          child: const Text('Отменить операцию'),
+        ),
+        const SizedBox(height: 6),
+        const Muted('Запись не удаляется: она остаётся в журнале с пометкой «отменено» и перестаёт влиять на остаток.', size: 13),
+      ],
+    ]);
+  });
+}
+
+Future<void> _cancelDialog(BuildContext c, Op o) async {
+  final ctl = TextEditingController();
+  final ok = await showDialog<bool>(
+    context: c,
+    builder: (dc) => AlertDialog(
+      title: const Text('Отменить операцию?'),
+      content: TextField(
+        controller: ctl,
+        autofocus: true,
+        decoration: const InputDecoration(labelText: 'Причина', hintText: 'Например: ошибся в сумме'),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('Назад')),
+        FilledButton(onPressed: () => Navigator.pop(dc, true), child: const Text('Отменить')),
+      ],
+    ),
+  );
+  if (ok == true) {
+    await store.cancelOp(o, ctl.text.trim().isEmpty ? 'без причины' : ctl.text.trim());
+    if (c.mounted) {
+      Navigator.pop(c);
+      toast(c, 'Операция отменена');
+    }
+  }
+}
