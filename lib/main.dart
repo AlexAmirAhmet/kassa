@@ -141,7 +141,7 @@ class _HomeScreenState extends State<HomeScreen> {
               Text('Версия $kVersionName · сборка $kBuild',
                   style: TextStyle(color: muted)),
               const SizedBox(height: 4),
-              Text('Пробная сборка: проверяем обновления.',
+              Text('Обновление через сервер работает.',
                   style: TextStyle(color: muted)),
               const Spacer(),
               if (info != null) ...[
