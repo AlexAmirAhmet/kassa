@@ -9,3 +9,5 @@ grep -q 'android.permission.INTERNET' "$M" || sed -i '0,/<application/s//<uses-p
 # Имя приложения на телефоне.
 sed -i 's/android:label="kassa"/android:label="Касса"/' "$M"
 grep -n 'INTERNET\|Cleartext\|android:label' "$M"
+# flutter create добавляет шаблонный тест, он нам не нужен.
+rm -f test/widget_test.dart
