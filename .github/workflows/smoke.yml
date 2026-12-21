@@ -1,0 +1,61 @@
+name: smoke
+
+# Запуск приложения на эмуляторе Android: ловим падения до выдачи сборки.
+on:
+  push:
+    branches: [main, 'fix-*']
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 35]
+    steps:
+      - name: Место на диске для эмулятора
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/node_modules /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/boost /usr/local/share/powershell /usr/local/share/chromium
+          sudo docker image prune -af > /dev/null 2>&1 || true
+          df -h /
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Android-проект
+        run: |
+          flutter create --project-name kassa --org com.amirahmet --platforms android .
+          bash ci/prepare_android.sh
+      - run: flutter pub get
+      - name: Сборка x64 для эмулятора
+        run: flutter build apk --release --target-platform android-x64 --dart-define=BUILD=0 --dart-define=VERSION_NAME=smoke --dart-define=UPDATE_URL=http://127.0.0.1:9
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Запуск на эмуляторе
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash ci/smoke_run.sh
+      - name: Итог
+        if: always()
+        run: |
+          echo "===== ПАДЕНИЯ ====="
+          grep -E 'FATAL|AndroidRuntime|Caused by|Exception|DEBUG  :|backtrace|Abort|flutter' smoke/logcat.txt | grep -v 'W/' | head -120 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-${{ matrix.api }}
+          path: smoke/
