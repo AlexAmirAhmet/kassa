@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../store.dart';
 import '../sync.dart';
@@ -16,11 +17,24 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final login = TextEditingController(), code = TextEditingController();
   bool busy = false;
+  bool show = false;
   String err = '';
 
+  @override
+  void initState() {
+    super.initState();
+    code.addListener(() => setState(() {}));
+  }
+
   Future<void> _go() async {
-    if (login.text.trim().isEmpty || code.text.trim().isEmpty) {
-      setState(() => err = 'Введите логин и код');
+    final l = login.text.replaceAll(RegExp(r'\s'), '').toLowerCase();
+    final k = code.text.replaceAll(RegExp(r'[^0-9]'), '');
+    if (l.isEmpty) {
+      setState(() => err = 'Введите логин');
+      return;
+    }
+    if (k.length != 6) {
+      setState(() => err = 'Код — ровно 6 цифр, сейчас ${k.length}');
       return;
     }
     setState(() {
@@ -28,7 +42,7 @@ class _LoginScreenState extends State<LoginScreen> {
       err = '';
     });
     try {
-      await store.login(login.text, code.text);
+      await store.login(l, k);
       if (!mounted) return;
       final m = ScaffoldMessenger.of(context);
       if (widget.onDone != null) {
@@ -56,7 +70,20 @@ class _LoginScreenState extends State<LoginScreen> {
             const FieldLabel('Логин'),
             TextField(controller: login, autocorrect: false, enableSuggestions: false, decoration: const InputDecoration(hintText: 'например, merdan')),
             const FieldLabel('Код'),
-            TextField(controller: code, obscureText: true, keyboardType: TextInputType.number, decoration: const InputDecoration(hintText: '6 цифр')),
+            TextField(
+              controller: code,
+              obscureText: !show,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+              decoration: InputDecoration(
+                hintText: '6 цифр',
+                suffixIcon: IconButton(
+                  icon: Icon(show ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                  onPressed: () => setState(() => show = !show),
+                ),
+              ),
+            ),
+            Padding(padding: const EdgeInsets.only(top: 6), child: Muted('Введено цифр: ${code.text.length} из 6', size: 13)),
             if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(err, style: TextStyle(color: errC(context)))),
             const SizedBox(height: 20),
             FilledButton(

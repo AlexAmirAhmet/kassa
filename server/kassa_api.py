@@ -120,7 +120,9 @@ def api_login(c, body, ip):
             _fails[ip] = [1, time.time()]
         else:
             f[0] += 1
-        audit(c, login or '?', 'login_fail', ip)
+        known = 'есть' if row else 'нет такого'
+        audit(c, login or '?', 'login_fail', f'{ip} логин:{known} символов:{len(pin)} цифры:{pin.isdigit()}')
+        c.commit()  # запись о неудаче сохраняем, хотя запрос отклонён
         raise ApiError(403, 'Неверный логин или код')
     _fails.pop(ip, None)
     tok = secrets.token_urlsafe(32)
