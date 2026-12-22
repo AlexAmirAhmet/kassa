@@ -32,7 +32,9 @@ Future<Map<String, dynamic>> apiPost(String path, Map<String, dynamic> body, {St
     final req = await c.postUrl(Uri.parse('$kApiUrl$path'));
     req.headers.contentType = ContentType.json;
     if (token != null) req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
-    req.add(utf8.encode(jsonEncode(body)));
+    final bytes = utf8.encode(jsonEncode(body));
+    req.contentLength = bytes.length; // без этого тело уходит частями и сервер видит пустой запрос
+    req.add(bytes);
     final res = await req.close().timeout(const Duration(seconds: 40));
     final text = await res.transform(utf8.decoder).join();
     Map<String, dynamic> j;

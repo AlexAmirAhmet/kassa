@@ -43,7 +43,16 @@ jobs:
           echo "$D"
           grep -rl "class OtaUpdateFileProvider" "$D/android" || { echo "НЕТ класса OtaUpdateFileProvider"; exit 1; }
           grep -rn "provider\|FILE_PROVIDER" "$D/android/src/main/AndroidManifest.xml" || true
-      - run: flutter test
+      - name: Тестовый сервер учёта
+        run: |
+          mkdir -p /tmp/kt/tls
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout /tmp/kt/tls/key.pem -out /tmp/kt/tls/cert.pem -subj "/CN=localhost" 2>/dev/null
+          KASSA_DATA=/tmp/kt python3 server/kassa_api.py adduser test "Тест" treasurer merdan > /tmp/kt/u.txt
+          (KASSA_DATA=/tmp/kt KASSA_PORT=18443 nohup python3 server/kassa_api.py serve > /tmp/kt/log 2>&1 &)
+          sleep 2
+          echo "TEST_PIN=$(awk '{print $5}' /tmp/kt/u.txt)" >> "$GITHUB_ENV"
+          echo "TEST_SHA=$(openssl x509 -in /tmp/kt/tls/cert.pem -outform der | sha256sum | cut -d' ' -f1)" >> "$GITHUB_ENV"
+      - run: flutter test --dart-define=API_URL=https://localhost:18443 --dart-define=CERT_SHA256=$TEST_SHA --dart-define=TEST_PIN=$TEST_PIN
 
       - name: Доступ к серверу
         id: srv

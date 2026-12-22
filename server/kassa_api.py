@@ -170,6 +170,26 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _read_body(self):
+        """Тело запроса: и с Content-Length, и частями (chunked)."""
+        if 'chunked' in self.headers.get('Transfer-Encoding', '').lower():
+            out = b''
+            while True:
+                line = self.rfile.readline(100)
+                size = int(line.split(b';')[0].strip() or b'0', 16)
+                if size == 0:
+                    self.rfile.readline(100)
+                    break
+                out += self.rfile.read(size)
+                self.rfile.readline(100)
+                if len(out) > MAX_BODY:
+                    raise ApiError(413, 'Слишком большой запрос')
+            return out
+        n = int(self.headers.get('Content-Length', '0') or 0)
+        if n > MAX_BODY:
+            raise ApiError(413, 'Слишком большой запрос')
+        return self.rfile.read(n) if n else b''
+
     def do_GET(self):
         if self.path == '/api/health':
             return self._send(200, {'ok': True, 'time': now_ms()})
@@ -177,10 +197,8 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
-            n = int(self.headers.get('Content-Length', '0'))
-            if n > MAX_BODY:
-                raise ApiError(413, 'Слишком большой запрос')
-            body = json.loads(self.rfile.read(n) or b'{}') if n else {}
+            raw = self._read_body()
+            body = json.loads(raw) if raw.strip() else {}
             with _lock, db() as c:
                 if self.path == '/api/login':
                     res = api_login(c, body, self.client_address[0])
