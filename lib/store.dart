@@ -26,6 +26,13 @@ class Store extends ChangeNotifier {
   Directory get photos => Directory('${dir.path}/photos');
   bool get loggedIn => sync.token != null;
 
+  /// Кто я и мои права. Без сервера телефон работает как терминал казначея.
+  String get me => loggedIn ? (sync.person ?? 'merdan') : 'merdan';
+  String get role => loggedIn ? (sync.role ?? 'treasurer') : 'treasurer';
+  bool get isTreasurer => role == 'treasurer';
+  String get myName => data.nm(me);
+  int now() => DateTime.now().millisecondsSinceEpoch;
+
   Future<void> load() async {
     dir = await getApplicationDocumentsDirectory();
     if (await _file.exists()) {
@@ -91,10 +98,123 @@ class Store extends ChangeNotifier {
       final dst = '${photos.path}/${o.id}.jpg';
       await File(photoTmp).copy(dst);
       o.photo = dst;
+      if (loggedIn) sync.photosUp.add(o.id);
     }
     data.ops.add(o);
     _mark('op', o.id);
     await commit();
+  }
+
+  // ---------- заявки ----------
+  Future<void> confirmOp(Op o) async {
+    o.st = 'ok';
+    o.q = null;
+    o.log.add([now(), o.type == T.xfer ? '$myName: получил' : 'Подтвердил: $myName']);
+    _mark('op', o.id);
+    await commit();
+  }
+
+  Future<void> queryOp(Op o, String text) async {
+    o.st = 'query';
+    o.q = text;
+    o.log.add([now(), 'На уточнении: $text']);
+    _mark('op', o.id);
+    await commit();
+  }
+
+  Future<void> fixOp(Op o, double v, String note) async {
+    final useAmt = o.amt.isNotEmpty;
+    final x = useAmt ? o.amt[0] : o.spent!;
+    final old = x.a.abs();
+    final nx = Amt(x.c, x.a < 0 ? -v : v);
+    if (useAmt) {
+      o.amt = [nx, ...o.amt.skip(1)];
+    } else {
+      o.spent = nx;
+    }
+    o.st = 'pend';
+    o.q = null;
+    o.log.add([now(), '${data.nm(o.who)}: исправил${old != v ? ', было ${money(old, x.c)}, стало ${money(v, x.c)}' : ''}${note.isNotEmpty ? ' — $note' : ''}']);
+    _mark('op', o.id);
+    await commit();
+  }
+
+  // ---------- обращения ----------
+  Future<void> addTicket(String topic, String urg, String text) async {
+    final t = Ticket(id: 't${DateTime.now().microsecondsSinceEpoch}', t: now(), who: me, topic: topic, urg: urg, text: text, log: [
+      [now(), 'Отправлено Сердару']
+    ]);
+    data.tickets.add(t);
+    _mark('ticket', t.id);
+    await commit();
+  }
+
+  Future<void> setTicket(Ticket t, String st, String reply) async {
+    t.st = st;
+    if (reply.isNotEmpty) t.reply = reply;
+    t.log.add([now(), '$myName: ${st.toLowerCase()}${reply.isNotEmpty ? ' — $reply' : ''}']);
+    _mark('ticket', t.id);
+    await commit();
+  }
+
+  // ---------- отчёты CEO ----------
+  Future<void> sendReport(String per, int s, int e, String c) async {
+    final r = Report(id: 'r${DateTime.now().microsecondsSinceEpoch}', t: now(), per: per, s: s, e: e, c: c);
+    data.reports.add(r);
+    _mark('report', r.id);
+    await commit();
+  }
+
+  Future<void> readReport(Report r) async {
+    r.st = 'Азиз прочитал';
+    r.rt = now();
+    _mark('report', r.id);
+    await commit();
+  }
+
+  // ---------- люди ----------
+  Future<void> approvePerson(Person p, bool ok) async {
+    p.st = ok ? 'on' : 'rejected';
+    if (ok) p.lim ??= {'USD': 300, 'TMT': 3000};
+    _mark('person', p.id);
+    await commit();
+  }
+
+  Future<void> setLimit(Person p, Map<String, double>? lim) async {
+    p.lim = lim;
+    _mark('person', p.id);
+    await commit();
+  }
+
+  Future<void> editPerson(Person p, {String? pos, String? rights, String? st}) async {
+    if (pos != null && pos.isNotEmpty) p.r = pos;
+    if (rights != null) p.rights = rights;
+    if (st != null && p.st != 'wait') p.st = st;
+    _mark('person', p.id);
+    await commit();
+  }
+
+  /// Администратор выдаёт вход: сервер возвращает код один раз.
+  Future<Map<String, dynamic>> createLogin(String person, String login) =>
+      apiPost('/api/adduser', {'person': person, 'login': login}, token: sync.token);
+
+  Future<List<Map<String, dynamic>>> serverUsers() async {
+    final j = await apiPost('/api/users', {}, token: sync.token);
+    return ((j['users'] as List?) ?? []).cast<Map<String, dynamic>>();
+  }
+
+  /// Фото чека с сервера, если на этом телефоне его нет.
+  Future<String?> fetchPhoto(Op o) async {
+    final dst = File('${photos.path}/${o.id}.jpg');
+    if (await dst.exists()) return dst.path;
+    if (!loggedIn) return null;
+    final j = await apiPost('/api/photo/get', {'id': o.id}, token: sync.token);
+    await photos.create(recursive: true);
+    await dst.writeAsBytes(base64Decode(j['data'] as String), flush: true);
+    o.photo = dst.path;
+    await _write(_file, data.toJson());
+    notifyListeners();
+    return dst.path;
   }
 
   Future<void> cancelOp(Op o, String reason) async {
@@ -133,8 +253,8 @@ class Store extends ChangeNotifier {
     await commit();
   }
 
-  Future<void> addPerson(String n, String r) async {
-    final p = Person(id: 'u${DateTime.now().millisecondsSinceEpoch}', n: n, r: r, lim: {'USD': 300, 'TMT': 3000});
+  Future<void> addPerson(String n, String r, {String rights = 'employee'}) async {
+    final p = Person(id: 'u${DateTime.now().millisecondsSinceEpoch}', n: n, r: r, st: loggedIn ? 'wait' : 'on', rights: rights, lim: {'USD': 300, 'TMT': 3000});
     data.people.add(p);
     _mark('person', p.id);
     await commit();
@@ -161,7 +281,22 @@ class Store extends ChangeNotifier {
   Future<void> login(String login, String pin) async {
     final j = await apiPost('/api/login', {'login': login.trim().toLowerCase(), 'pin': pin.trim()});
     final u = j['user'] as Map;
+    final newLogin = u['login'] as String?;
+    if (sync.lastLogin != null && sync.lastLogin != newLogin) {
+      // На этом телефоне работал другой человек: его данные не показываем.
+      data.ops.clear();
+      data.rc.clear();
+      data.tickets.clear();
+      data.reports.clear();
+      data.people = defaultPeople();
+      sync.dirty.clear();
+      sync.photosUp.clear();
+      _gen.clear();
+      if (await photos.exists()) await photos.delete(recursive: true);
+    }
     sync
+      ..lastLogin = newLogin
+      ..person = u['person'] as String?
       ..token = j['token'] as String
       ..login = u['login'] as String?
       ..name = u['name'] as String?
@@ -185,9 +320,10 @@ class Store extends ChangeNotifier {
       final kind = d['kind'], body = d['body'] as Map;
       if (kind == 'op') {
         final o = Op.fromJson(body);
+        final local = '${photos.path}/${o.id}.jpg';
+        if (File(local).existsSync()) o.photo = local;
         final i = data.ops.indexWhere((x) => x.id == o.id);
         if (i >= 0) {
-          o.photo ??= data.ops[i].photo;
           data.ops[i] = o;
         } else {
           data.ops.add(o);
@@ -199,6 +335,22 @@ class Store extends ChangeNotifier {
           data.people[i] = p;
         } else {
           data.people.add(p);
+        }
+      } else if (kind == 'ticket') {
+        final t = Ticket.fromJson(body);
+        final i = data.tickets.indexWhere((x) => x.id == t.id);
+        if (i >= 0) {
+          data.tickets[i] = t;
+        } else {
+          data.tickets.add(t);
+        }
+      } else if (kind == 'report') {
+        final r = Report.fromJson(body);
+        final i = data.reports.indexWhere((x) => x.id == r.id);
+        if (i >= 0) {
+          data.reports[i] = r;
+        } else {
+          data.reports.add(r);
         }
       } else if (kind == 'recount') {
         final r = Recount.fromJson(body);
@@ -232,6 +384,16 @@ class Store extends ChangeNotifier {
           if (r.id == id) return {'kind': kind, 'id': id, 'body': r.toJson()};
         }
         break;
+      case 'ticket':
+        for (final t in data.tickets) {
+          if (t.id == id) return {'kind': kind, 'id': id, 'body': t.toJson()};
+        }
+        break;
+      case 'report':
+        for (final r in data.reports) {
+          if (r.id == id) return {'kind': kind, 'id': id, 'body': r.toJson()};
+        }
+        break;
     }
     return null;
   }
@@ -247,6 +409,12 @@ class Store extends ChangeNotifier {
     }
     for (final r in data.rc) {
       if (!have.contains('recount:${r.id}')) _mark('recount', r.id);
+    }
+    for (final t in data.tickets) {
+      if (!have.contains('ticket:${t.id}')) _mark('ticket', t.id);
+    }
+    for (final r in data.reports) {
+      if (!have.contains('report:${r.id}')) _mark('report', r.id);
     }
     if (!serverHasPeople) {
       for (final p in data.people) {
@@ -294,13 +462,53 @@ class Store extends ChangeNotifier {
           ..epoch = epoch
           ..seq = (all['seq'] as num).toInt();
       } else {
-        _apply((j['docs'] as List?) ?? []);
+        final docs = (j['docs'] as List?) ?? [];
+        _apply(docs);
+        final back = docs.map((d) => '${d['kind']}:${d['id']}').toSet();
+        for (final rj in (j['rejected'] as List?) ?? []) {
+          final k = '${rj['kind']}:${rj['id']}';
+          if (back.contains(k)) continue;
+          // Сервер не принял и своей версии нет — убираем у себя.
+          final id = rj['id'];
+          switch (rj['kind']) {
+            case 'op':
+              data.ops.removeWhere((x) => x.id == id);
+            case 'person':
+              data.people.removeWhere((x) => x.id == id);
+            case 'ticket':
+              data.tickets.removeWhere((x) => x.id == id);
+            case 'report':
+              data.reports.removeWhere((x) => x.id == id);
+            case 'recount':
+              data.rc.removeWhere((x) => x.id == id);
+          }
+        }
+        final u = j['user'] as Map?;
+        if (u != null) {
+          sync
+            ..role = u['role'] as String? ?? sync.role
+            ..name = u['name'] as String? ?? sync.name
+            ..person = u['person'] as String? ?? sync.person;
+        }
         for (final e in sent.entries) {
           if ((_gen[e.key] ?? 0) == e.value) sync.dirty.remove(e.key);
         }
         sync
           ..epoch = epoch ?? sync.epoch
           ..seq = (j['seq'] as num).toInt();
+      }
+      for (final id in sync.photosUp.toList()) {
+        final f = File('${photos.path}/$id.jpg');
+        if (!await f.exists()) {
+          sync.photosUp.remove(id);
+          continue;
+        }
+        try {
+          await apiPost('/api/photo/put', {'id': id, 'data': base64Encode(await f.readAsBytes())}, token: sync.token);
+          sync.photosUp.remove(id);
+        } on ApiException catch (e) {
+          if (e.code == 400 || e.code == 403 || e.code == 413) sync.photosUp.remove(id);
+        }
       }
       sync.lastOk = DateTime.now().millisecondsSinceEpoch;
       online = true;

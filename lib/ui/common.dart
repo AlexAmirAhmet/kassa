@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../store.dart';
+import 'roles.dart';
 
 Color muted(BuildContext c) => Theme.of(c).colorScheme.onSurface.withValues(alpha: 0.6);
 Color lineC(BuildContext c) => Theme.of(c).colorScheme.onSurface.withValues(alpha: 0.12);
@@ -118,7 +119,7 @@ Widget statusDot(BuildContext c, String text, Color color) => Row(mainAxisSize: 
     ]);
 
 Widget opStatus(BuildContext c, Op o) {
-  final color = o.st == 'cancelled' ? errC(c) : (o.st == 'self' ? accent(c) : muted(c));
+  final color = o.st == 'cancelled' || o.st == 'query' ? errC(c) : (o.st == 'pend' ? warnC(c) : (o.st == 'self' ? accent(c) : muted(c)));
   return statusDot(c, statusNames[o.st] ?? o.st, color);
 }
 
@@ -203,6 +204,7 @@ void showOpSheet(BuildContext context, Op o) {
   final d = store.data;
   sheet(context, (c) {
     final photo = o.photo != null && File(o.photo!).existsSync() ? File(o.photo!) : null;
+    final remote = o.photo != null && photo == null && store.loggedIn;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(d.title(o), style: const TextStyle(fontSize: 22, height: 1.2)),
       const SizedBox(height: 6),
@@ -222,6 +224,32 @@ void showOpSheet(BuildContext context, Op o) {
         const SizedBox(height: 12),
         ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.file(photo)),
       ],
+      if (remote)
+        FutureBuilder<File?>(
+          future: photoFile(o),
+          builder: (c, snap) => Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: snap.connectionState != ConnectionState.done
+                ? const Muted('Загружаю фото чека…')
+                : snap.data == null
+                    ? Muted(snap.hasError ? 'Фото пока не загружено на сервер' : 'Фото недоступно')
+                    : ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.file(snap.data!)),
+          ),
+        ),
+      if (o.q != null && o.st == 'query') Padding(padding: const EdgeInsets.only(top: 10), child: Text('Мердан: ${o.q}', style: TextStyle(color: errC(c)))),
+      if (store.isTreasurer && (o.st == 'pend' || o.st == 'query'))
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Wrap(spacing: 8, children: [
+            FilledButton(onPressed: () async { await store.confirmOp(o); if (c.mounted) Navigator.pop(c); }, child: Text(o.type == T.xfer ? 'Получил' : 'Подтвердить')),
+            if (o.st == 'pend') OutlinedButton(onPressed: () async { await queryDialog(c, o); if (c.mounted) Navigator.pop(c); }, child: const Text('На уточнение')),
+          ]),
+        ),
+      if (!store.isTreasurer && o.who == store.me && o.st == 'query')
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: FilledButton(onPressed: () { Navigator.pop(c); fixSheet(context, o); }, child: const Text('Исправить')),
+        ),
       const H2('История'),
       for (final l in o.log)
         Padding(
@@ -231,7 +259,7 @@ void showOpSheet(BuildContext context, Op o) {
             Text('${l[1]}', style: const TextStyle(fontSize: 14)),
           ]),
         ),
-      if (o.active && o.type != T.open) ...[
+      if (o.active && o.type != T.open && store.isTreasurer) ...[
         const SizedBox(height: 12),
         OutlinedButton(
           style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48), foregroundColor: errC(c)),

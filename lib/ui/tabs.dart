@@ -6,6 +6,7 @@ import '../update.dart';
 import 'common.dart';
 import 'more.dart';
 import 'op_form.dart';
+import 'roles.dart';
 
 /// Найденное обновление (проверка при запуске).
 final updateAvail = ValueNotifier<UpdateInfo?>(null);
@@ -112,13 +113,29 @@ class HomeTab extends StatelessWidget {
 }
 
 // ---------------- Заявки ----------------
-class RequestsTab extends StatelessWidget {
+class RequestsTab extends StatefulWidget {
   const RequestsTab({super.key});
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: const [
-        H1('Заявки'),
-        Muted('Заявки от сотрудников появятся, когда подключим сервер. Сейчас все операции вносит казначей, и они сразу подтверждены.', size: 15),
-      ]);
+  State<RequestsTab> createState() => _RequestsTabState();
+}
+
+class _RequestsTabState extends State<RequestsTab> {
+  String tab = 'Все';
+  @override
+  Widget build(BuildContext context) {
+    var list = store.data.sorted().where((o) => o.st == 'pend' || o.st == 'query').toList();
+    if (tab == 'Сотрудники') list = list.where((o) => o.type != T.ceo && o.st == 'pend').toList();
+    if (tab == 'Азиз') list = list.where((o) => o.type == T.ceo).toList();
+    if (tab == 'На уточнении') list = list.where((o) => o.st == 'query').toList();
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
+      const H1('Заявки'),
+      Chips(opts: const ['Все', 'Сотрудники', 'Азиз', 'На уточнении'], value: tab, onSel: (v) => setState(() => tab = v)),
+      const SizedBox(height: 12),
+      if (!store.loggedIn) const Muted('Заявки от сотрудников приходят через сервер. Войдите: Ещё → Сервер.', size: 15),
+      if (store.loggedIn && list.isEmpty) const Padding(padding: EdgeInsets.only(top: 24), child: Center(child: Muted('Всё подтверждено. Новых заявок нет.'))),
+      for (final o in list) ReqCard(o),
+    ]);
+  }
 }
 
 // ---------------- Люди ----------------
@@ -131,7 +148,7 @@ class PeopleTab extends StatelessWidget {
       const H1('Люди'),
       const Muted('Кто сколько должен сейфу'),
       const SizedBox(height: 8),
-      for (final p in d.people)
+      for (final p in d.people.where((p) => p.st != 'rejected'))
         Builder(builder: (c) {
           final s = d.pstat(p.id);
           return LineRow(
@@ -161,7 +178,7 @@ void showPersonSheet(BuildContext context, Person p) {
       KV('Личный долг', debtTxt(s.d).isEmpty ? 'нет' : debtTxt(s.d)),
       KV('Подотчёт', debtTxt(s.v).isEmpty ? 'нет' : debtTxt(s.v)),
       if (s.over) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Просрочен возврат личного долга', style: TextStyle(color: errC(c)))),
-      if (p.st == 'on') ...[
+      if (p.st == 'on' && store.isTreasurer) ...[
         const SizedBox(height: 14),
         Wrap(spacing: 8, runSpacing: 8, children: [
           FilledButton(onPressed: () { Navigator.pop(c); openOpForm(context, type: T.ret, who: p.id); }, child: const Text('Записать возврат')),

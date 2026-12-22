@@ -34,6 +34,9 @@ jobs:
           flutter create --project-name kassa --org com.amirahmet --platforms android .
           bash ci/prepare_android.sh
       - run: flutter pub get
+      - name: Права сервера
+        run: python3 server/test_api.py
+      - run: flutter test
       - name: Проверка модуля обновлений
         run: |
           D=$(ls -d "$PUB_CACHE"/hosted/pub.dev/ota_update-* | sort -V | tail -1)

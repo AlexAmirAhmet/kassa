@@ -10,7 +10,9 @@
 Резервная копия:  python3 kassa_api.py backup
 Сброс тестовых:   python3 kassa_api.py reset
 """
+import base64
 import hashlib
+import re
 import hmac
 import json
 import os
@@ -28,9 +30,9 @@ DB = os.path.join(DATA, 'kassa.db')
 CERT = os.path.join(DATA, 'tls', 'cert.pem')
 KEY = os.path.join(DATA, 'tls', 'key.pem')
 PORT = int(os.environ.get('KASSA_PORT', '8443'))
-KINDS = ('op', 'person', 'recount')
+KINDS = ('op', 'person', 'recount', 'ticket', 'report')
 ROLES = ('treasurer', 'ceo', 'admin', 'employee')
-MAX_BODY = 2_000_000
+MAX_BODY = 4_000_000
 
 _lock = threading.Lock()
 _fails = {}  # ip -> [count, first_time]
@@ -104,6 +106,8 @@ def user_by_token(c, auth):
     row = c.execute('SELECT u.login,u.name,u.role,u.person,u.active FROM tokens t JOIN users u ON u.login=t.login WHERE t.hash=?', (h,)).fetchone()
     if not row or not row[4]:
         raise ApiError(401, 'Вход устарел, войдите снова')
+    if (get_doc(c, 'person', row[3]) or {}).get('st') in ('off', 'rejected'):
+        raise ApiError(401, 'Вход отключён')
     c.execute('UPDATE tokens SET last=? WHERE hash=?', (now_ms(), h))
     return {'login': row[0], 'name': row[1], 'role': row[2], 'person': row[3]}
 
@@ -125,10 +129,97 @@ def api_login(c, body, ip):
         c.commit()  # запись о неудаче сохраняем, хотя запрос отклонён
         raise ApiError(403, 'Неверный логин или код')
     _fails.pop(ip, None)
+    st = (get_doc(c, 'person', row[5]) or {}).get('st', 'on')
+    if st == 'wait':
+        raise ApiError(403, 'Вход ещё не утверждён Азизом')
+    if st in ('off', 'rejected'):
+        raise ApiError(403, 'Вход отключён')
     tok = secrets.token_urlsafe(32)
     c.execute('INSERT INTO tokens VALUES(?,?,?,?)', (tok_hash(tok), login, now_ms(), now_ms()))
     audit(c, login, 'login', ip)
     return {'token': tok, 'user': {'login': login, 'name': row[3], 'role': row[4], 'person': row[5]}}
+
+
+def get_doc(c, kind, did):
+    r = c.execute('SELECT body FROM docs WHERE kind=? AND id=?', (kind, did)).fetchone()
+    return json.loads(r[0]) if r else None
+
+
+DONE = ('ok', 'self', 'cancelled')
+
+
+def allow(c, u, kind, did, b):
+    """Что этот пользователь может записать. Возвращает тело для записи или None."""
+    role, me = u['role'], u['person']
+    old = get_doc(c, kind, did)
+    if role == 'treasurer' and kind in ('op', 'recount'):
+        return b
+    if kind == 'op':
+        if b.get('who') != me or (old and old.get('who') != me):
+            return None
+        if old and old.get('st') in DONE:
+            return None  # подтверждённое меняет только казначей
+        b['st'] = 'pend'
+        b['by'] = (old or {}).get('by', me)
+        return b
+    if kind == 'person':
+        if role == 'admin':
+            if b.get('rights') in ROLES:
+                c.execute('UPDATE users SET role=? WHERE person=?', (b['rights'], did))
+            return b
+        if not old:
+            if role == 'treasurer':  # новый человек — ждёт утверждения
+                b.update(st='wait', rights='employee')
+                return b
+            return None
+        nb = dict(old)
+        if role == 'ceo':
+            if b.get('st') in ('on', 'off', 'rejected'):
+                nb['st'] = b['st']
+            nb['lim'] = b.get('lim')
+            return nb
+        if role == 'treasurer':
+            if old.get('st') in ('on', 'off') and b.get('st') in ('on', 'off'):
+                nb['st'] = b['st']
+            return nb
+        return None
+    if kind == 'ticket':
+        if role == 'admin':
+            return b
+        if b.get('who') != me or (old and old.get('who') != me):
+            return None
+        if old:  # автор не меняет статус и ответ
+            b.update(st=old.get('st'), reply=old.get('reply'), log=old.get('log', b.get('log')))
+        else:
+            b['st'] = 'Отправлено'
+        return b
+    if kind == 'report':
+        if role == 'treasurer':
+            return b
+        if role == 'ceo' and old:
+            nb = dict(old)
+            if b.get('st') == 'Азиз прочитал':
+                nb.update(st=b['st'], rt=b.get('rt'))
+            return nb
+        return None
+    return None
+
+
+def visible(u, kind, b):
+    role, me = u['role'], u['person']
+    if role in ('treasurer', 'ceo', 'admin'):
+        return True
+    if kind == 'person':
+        return True
+    if kind in ('op', 'ticket'):
+        return b.get('who') == me
+    return False
+
+
+def put_doc(c, u, kind, did, b):
+    s = next_seq(c)
+    c.execute('INSERT INTO docs VALUES(?,?,?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET body=excluded.body, seq=excluded.seq, by=excluded.by, at=excluded.at',
+              (kind, did, json.dumps(b, ensure_ascii=False), s, u['login'], now_ms()))
 
 
 def api_sync(c, u, body):
@@ -136,23 +227,112 @@ def api_sync(c, u, body):
     docs = body.get('docs') or []
     if not isinstance(docs, list) or len(docs) > 5000:
         raise ApiError(400, 'Неверные данные')
-    accepted = 0
+    accepted, rejected = 0, []
     for d in docs:
         kind, did, b = d.get('kind'), d.get('id'), d.get('body')
         if kind not in KINDS or not isinstance(did, str) or not did or not isinstance(b, dict):
             continue
-        if kind == 'person' and u['role'] not in ('treasurer', 'ceo', 'admin'):
+        nb = allow(c, u, kind, did, b)
+        if nb is None:
+            rejected.append({'kind': kind, 'id': did})
             continue
-        s = next_seq(c)
-        c.execute('INSERT INTO docs VALUES(?,?,?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET body=excluded.body, seq=excluded.seq, by=excluded.by, at=excluded.at',
-                  (kind, did, json.dumps(b, ensure_ascii=False), s, u['login'], now_ms()))
+        if nb != b or get_doc(c, kind, did) != nb:
+            put_doc(c, u, kind, did, nb)
         accepted += 1
-    if accepted:
-        audit(c, u['login'], 'sync', f'{accepted} docs')
+    if accepted or rejected:
+        audit(c, u['login'], 'sync', f'{accepted} приняты, {len(rejected)} отклонены')
     rows = c.execute('SELECT kind,id,body,seq FROM docs WHERE seq>? ORDER BY seq LIMIT 20000', (since,)).fetchall()
+    out = [{'kind': r[0], 'id': r[1], 'body': json.loads(r[2]), 'seq': r[3]} for r in rows]
+    have = {(d['kind'], d['id']) for d in out}
+    for rj in rejected:  # вернуть серверную версию, чтобы телефон откатил своё
+        if (rj['kind'], rj['id']) not in have:
+            b = get_doc(c, rj['kind'], rj['id'])
+            if b is not None:
+                out.append({'kind': rj['kind'], 'id': rj['id'], 'body': b, 'seq': 0})
+    out = [d for d in out if visible(u, d['kind'], d['body'])]
     seq = int(c.execute("SELECT v FROM meta WHERE k='seq'").fetchone()[0])
     epoch = c.execute("SELECT v FROM meta WHERE k='epoch'").fetchone()[0]
-    return {'seq': seq, 'epoch': epoch, 'accepted': accepted, 'docs': [{'kind': r[0], 'id': r[1], 'body': json.loads(r[2]), 'seq': r[3]} for r in rows]}
+    return {'seq': seq, 'epoch': epoch, 'accepted': accepted, 'rejected': rejected, 'user': u, 'docs': out}
+
+
+PHOTO_ID = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
+
+
+def photo_path(did):
+    if not PHOTO_ID.match(did or ''):
+        raise ApiError(400, 'Неверный номер фото')
+    d = os.path.join(DATA, 'photos')
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, did + '.jpg')
+
+
+def photo_allowed(c, u, did):
+    if u['role'] in ('treasurer', 'ceo', 'admin'):
+        return True
+    o = get_doc(c, 'op', did) or get_doc(c, 'ticket', did)
+    return bool(o) and o.get('who') == u['person']
+
+
+def api_photo_put(c, u, body):
+    did = body.get('id')
+    path = photo_path(did)
+    if not photo_allowed(c, u, did):
+        raise ApiError(403, 'Нет доступа')
+    data = base64.b64decode(body.get('data') or '', validate=True)
+    if not data or len(data) > 3_000_000:
+        raise ApiError(400, 'Неверное фото')
+    with open(path + '.tmp', 'wb') as f:
+        f.write(data)
+    os.replace(path + '.tmp', path)
+    return {'ok': True}
+
+
+def api_photo_get(c, u, body):
+    did = body.get('id')
+    path = photo_path(did)
+    if not photo_allowed(c, u, did):
+        raise ApiError(403, 'Нет доступа')
+    if not os.path.exists(path):
+        raise ApiError(404, 'Фото ещё не загружено')
+    with open(path, 'rb') as f:
+        return {'data': base64.b64encode(f.read()).decode()}
+
+
+def new_code():
+    return f'{secrets.randbelow(10**6):06d}'
+
+
+def set_user(c, login, name, role, person):
+    pin, salt = new_code(), secrets.token_hex(16)
+    c.execute('INSERT INTO users VALUES(?,?,?,?,?,?,1,?) ON CONFLICT(login) DO UPDATE SET name=excluded.name, role=excluded.role, person=excluded.person, salt=excluded.salt, hash=excluded.hash, active=1',
+              (login, name, role, person, salt, pin_hash(pin, salt), now_ms()))
+    c.execute('DELETE FROM tokens WHERE login=?', (login,))
+    return pin
+
+
+def api_adduser(c, u, body):
+    """Администратор выдаёт вход (или новый код) человеку из списка."""
+    if u['role'] != 'admin':
+        raise ApiError(403, 'Только администратор')
+    person = str(body.get('person', ''))
+    login = re.sub(r'[^a-z0-9_]', '', str(body.get('login', '')).strip().lower())
+    p = get_doc(c, 'person', person)
+    if not p or not login:
+        raise ApiError(400, 'Нужны человек и логин')
+    other = c.execute('SELECT person FROM users WHERE login=?', (login,)).fetchone()
+    if other and other[0] != person:
+        raise ApiError(409, 'Такой логин уже занят')
+    role = p.get('rights') if p.get('rights') in ROLES else 'employee'
+    pin = set_user(c, login, p.get('n', login), role, person)
+    audit(c, u['login'], 'adduser', login)
+    return {'login': login, 'code': pin}
+
+
+def api_users(c, u):
+    if u['role'] not in ('admin', 'ceo'):
+        raise ApiError(403, 'Нет доступа')
+    rows = c.execute('SELECT login,person,role,active FROM users ORDER BY login').fetchall()
+    return {'users': [{'login': r[0], 'person': r[1], 'role': r[2], 'active': bool(r[3])} for r in rows]}
 
 
 class H(BaseHTTPRequestHandler):
@@ -206,6 +386,16 @@ class H(BaseHTTPRequestHandler):
                     res = api_sync(c, user_by_token(c, self.headers.get('Authorization')), body)
                 elif self.path == '/api/me':
                     res = {'user': user_by_token(c, self.headers.get('Authorization'))}
+                elif self.path in ('/api/photo/put', '/api/photo/get', '/api/adduser', '/api/users'):
+                    u = user_by_token(c, self.headers.get('Authorization'))
+                    if self.path == '/api/photo/put':
+                        res = api_photo_put(c, u, body)
+                    elif self.path == '/api/photo/get':
+                        res = api_photo_get(c, u, body)
+                    elif self.path == '/api/adduser':
+                        res = api_adduser(c, u, body)
+                    else:
+                        res = api_users(c, u)
                 else:
                     raise ApiError(404, 'Нет такого адреса')
             self._send(200, res)
@@ -259,12 +449,8 @@ def adduser(login, name, role, person):
     init()
     if role not in ROLES:
         sys.exit(f'Роль должна быть одной из: {", ".join(ROLES)}')
-    pin = f'{secrets.randbelow(10**6):06d}'
-    salt = secrets.token_hex(16)
     with db() as c:
-        c.execute('INSERT INTO users VALUES(?,?,?,?,?,?,1,?) ON CONFLICT(login) DO UPDATE SET name=excluded.name, role=excluded.role, person=excluded.person, salt=excluded.salt, hash=excluded.hash, active=1',
-                  (login.lower(), name, role, person, salt, pin_hash(pin, salt), now_ms()))
-        c.execute('DELETE FROM tokens WHERE login=?', (login.lower(),))
+        pin = set_user(c, login.lower(), name, role, person)
         audit(c, 'server', 'adduser', login)
     print(f'ВХОД: логин {login.lower()}  код {pin}')
 
@@ -281,6 +467,8 @@ def reset():
     backup()
     with db() as c:
         c.execute('DELETE FROM docs')
+        import shutil
+        shutil.rmtree(os.path.join(DATA, 'photos'), ignore_errors=True)
         c.execute("UPDATE meta SET v=? WHERE k='epoch'", (secrets.token_hex(8),))
         audit(c, 'server', 'reset')
     print('reset ok')

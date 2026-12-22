@@ -43,6 +43,8 @@ jobs:
           echo "$D"
           grep -rl "class OtaUpdateFileProvider" "$D/android" || { echo "НЕТ класса OtaUpdateFileProvider"; exit 1; }
           grep -rn "provider\|FILE_PROVIDER" "$D/android/src/main/AndroidManifest.xml" || true
+      - name: Права сервера
+        run: python3 server/test_api.py
       - name: Тестовый сервер учёта
         run: |
           mkdir -p /tmp/kt/tls

@@ -56,17 +56,23 @@ class SyncState {
   String? login;
   String? name;
   String? role;
+  String? person;
+  String? lastLogin;
   String? epoch;
   int seq = 0;
   int lastOk = 0;
   Set<String> dirty = {};
+  Set<String> photosUp = {}; // фото чеков, которые ещё не ушли на сервер
 
   Map<String, dynamic> toJson() => {
         'token': token,
         'login': login,
         'name': name,
         'role': role,
+        'person': person,
+        'lastLogin': lastLogin,
         'epoch': epoch,
+        'photosUp': photosUp.toList(),
         'seq': seq,
         'lastOk': lastOk,
         'dirty': dirty.toList(),
@@ -77,6 +83,9 @@ class SyncState {
     ..login = m['login'] as String?
     ..name = m['name'] as String?
     ..role = m['role'] as String?
+    ..person = m['person'] as String?
+    ..lastLogin = m['lastLogin'] as String?
+    ..photosUp = ((m['photosUp'] as List?) ?? []).map((e) => e.toString()).toSet()
     ..epoch = m['epoch'] as String?
     ..seq = (m['seq'] as num?)?.toInt() ?? 0
     ..lastOk = (m['lastOk'] as num?)?.toInt() ?? 0

@@ -91,7 +91,9 @@ class T {
 const purposes = ['Личное', 'Подотчёт', 'Расход компании'];
 const directions = ['Мойка', 'Вулканизация', 'Кофейня', 'Столовая', 'Магазин масла', 'Замена масла', 'ВЭД', 'Агентство'];
 const months = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
-const statusNames = {'ok': 'подтверждено', 'self': 'самоподтверждение', 'cancelled': 'отменено'};
+const statusNames = {'ok': 'подтверждено', 'self': 'самоподтверждение', 'cancelled': 'отменено', 'pend': 'ждёт Мердана', 'query': 'на уточнении'};
+const rightsNames = {'employee': 'сотрудник', 'treasurer': 'казначей', 'ceo': 'CEO', 'admin': 'администратор'};
+const defaultRights = {'aziz': 'ceo', 'serdar': 'admin', 'merdan': 'treasurer'};
 
 class Op {
   String id;
@@ -115,6 +117,7 @@ class Op {
   Amt? pa;
   bool ceoDebt;
   String? photo;
+  String? q; // комментарий казначея «на уточнении»
   List<List<dynamic>> log;
 
   Op({
@@ -139,6 +142,7 @@ class Op {
     this.pa,
     this.ceoDebt = false,
     this.photo,
+    this.q,
     List<List<dynamic>>? log,
   }) : log = log ?? [];
 
@@ -166,6 +170,7 @@ class Op {
         if (pa != null) 'pa': pa!.toJson(),
         if (ceoDebt) 'ceoDebt': true,
         if (photo != null) 'photo': photo,
+        if (q != null) 'q': q,
         'log': log,
       };
 
@@ -191,6 +196,7 @@ class Op {
         pa: m['pa'] == null ? null : Amt.fromJson(m['pa'] as Map),
         ceoDebt: m['ceoDebt'] == true,
         photo: m['photo'] as String?,
+        q: m['q'] as String?,
         log: ((m['log'] as List?) ?? []).map((e) => List<dynamic>.from(e as List)).toList(),
       );
 }
@@ -199,15 +205,18 @@ class Person {
   String id;
   String n;
   String r;
-  String st; // on / off
+  String st; // on / off / wait / rejected
+  String rights;
   Map<String, double>? lim;
-  Person({required this.id, required this.n, required this.r, this.st = 'on', this.lim});
-  Map<String, dynamic> toJson() => {'id': id, 'n': n, 'r': r, 'st': st, if (lim != null) 'lim': lim};
+  Person({required this.id, required this.n, required this.r, this.st = 'on', this.lim, String? rights})
+      : rights = rights ?? defaultRights[id] ?? 'employee';
+  Map<String, dynamic> toJson() => {'id': id, 'n': n, 'r': r, 'st': st, 'rights': rights, if (lim != null) 'lim': lim};
   static Person fromJson(Map m) => Person(
         id: m['id'] as String,
         n: m['n'] as String,
         r: (m['r'] ?? '') as String,
         st: (m['st'] ?? 'on') as String,
+        rights: m['rights'] as String?,
         lim: m['lim'] == null ? null : (m['lim'] as Map).map((k, v) => MapEntry(k as String, (v as num).toDouble())),
       );
 }
@@ -232,6 +241,46 @@ class Recount {
   }
 }
 
+class Ticket {
+  String id, who, topic, urg, text, st;
+  int t;
+  String? reply;
+  List<List<dynamic>> log;
+  Ticket({required this.id, required this.t, required this.who, required this.topic, this.urg = 'Обычно', this.text = '', this.st = 'Отправлено', this.reply, List<List<dynamic>>? log})
+      : log = log ?? [];
+  Map<String, dynamic> toJson() => {'id': id, 't': t, 'who': who, 'topic': topic, 'urg': urg, 'text': text, 'st': st, if (reply != null) 'reply': reply, 'log': log};
+  static Ticket fromJson(Map m) => Ticket(
+        id: m['id'] as String,
+        t: (m['t'] as num?)?.toInt() ?? 0,
+        who: (m['who'] ?? '') as String,
+        topic: (m['topic'] ?? 'Вопрос') as String,
+        urg: (m['urg'] ?? 'Обычно') as String,
+        text: (m['text'] ?? '') as String,
+        st: (m['st'] ?? 'Отправлено') as String,
+        reply: m['reply'] as String?,
+        log: ((m['log'] as List?) ?? []).map((e) => List<dynamic>.from(e as List)).toList(),
+      );
+}
+
+/// Отчёт казначея для CEO за период.
+class Report {
+  String id, per, c, st;
+  int t, s, e;
+  int? rt;
+  Report({required this.id, required this.t, required this.per, required this.s, required this.e, this.c = '', this.st = 'Отправлен', this.rt});
+  Map<String, dynamic> toJson() => {'id': id, 't': t, 'per': per, 's': s, 'e': e, 'c': c, 'st': st, if (rt != null) 'rt': rt};
+  static Report fromJson(Map m) => Report(
+        id: m['id'] as String,
+        t: (m['t'] as num?)?.toInt() ?? 0,
+        per: (m['per'] ?? '') as String,
+        s: (m['s'] as num?)?.toInt() ?? 0,
+        e: (m['e'] as num?)?.toInt() ?? 0,
+        c: (m['c'] ?? '') as String,
+        st: (m['st'] ?? 'Отправлен') as String,
+        rt: (m['rt'] as num?)?.toInt(),
+      );
+}
+
 class PStat {
   final Map<String, double> d; // личный долг
   final Map<String, double> v; // подотчёт без отчёта
@@ -240,11 +289,11 @@ class PStat {
 }
 
 List<Person> defaultPeople() => [
-      Person(id: 'aziz', n: 'Азиз', r: 'CEO'),
-      Person(id: 'serdar', n: 'Сердар', r: 'Администратор', lim: {'USD': 500, 'TMT': 5000}),
-      Person(id: 'azamat', n: 'Азамат', r: 'Руководитель', lim: {'USD': 500, 'TMT': 5000}),
+      Person(id: 'aziz', n: 'Азиз', r: 'Генеральный директор'),
+      Person(id: 'serdar', n: 'Сердар', r: 'Архитектор систем', lim: {'USD': 500, 'TMT': 5000}),
+      Person(id: 'azamat', n: 'Азамат', r: 'Куратор местного бизнеса', lim: {'USD': 500, 'TMT': 5000}),
       Person(id: 'achil', n: 'Ачил', r: 'Руководитель · Узбекистан', lim: {'USD': 500, 'TMT': 5000}),
-      Person(id: 'merdan', n: 'Мердан', r: 'Казначей'),
+      Person(id: 'merdan', n: 'Мердан', r: 'Казначей, главбух, аудитор'),
       Person(id: 'mekan', n: 'Мекан', r: 'Специалист по разным вопросам', lim: {'USD': 300, 'TMT': 3000}),
       Person(id: 'vepa', n: 'Вепа', r: 'Шофёр, курьер, переводы', lim: {'USD': 300, 'TMT': 3000}),
     ];
@@ -253,17 +302,23 @@ class AppData {
   List<Person> people;
   List<Op> ops;
   List<Recount> rc;
+  List<Ticket> tickets;
+  List<Report> reports;
   String? pin;
-  AppData({List<Person>? people, List<Op>? ops, List<Recount>? rc, this.pin})
+  AppData({List<Person>? people, List<Op>? ops, List<Recount>? rc, List<Ticket>? tickets, List<Report>? reports, this.pin})
       : people = people ?? defaultPeople(),
         ops = ops ?? [],
-        rc = rc ?? [];
+        rc = rc ?? [],
+        tickets = tickets ?? [],
+        reports = reports ?? [];
 
   Map<String, dynamic> toJson() => {
         'v': 1,
         'people': people.map((e) => e.toJson()).toList(),
         'ops': ops.map((e) => e.toJson()).toList(),
         'rc': rc.map((e) => e.toJson()).toList(),
+        'tickets': tickets.map((e) => e.toJson()).toList(),
+        'reports': reports.map((e) => e.toJson()).toList(),
         if (pin != null) 'pin': pin,
       };
 
@@ -271,6 +326,8 @@ class AppData {
         people: ((m['people'] as List?) ?? []).map((e) => Person.fromJson(e as Map)).toList(),
         ops: ((m['ops'] as List?) ?? []).map((e) => Op.fromJson(e as Map)).toList(),
         rc: ((m['rc'] as List?) ?? []).map((e) => Recount.fromJson(e as Map)).toList(),
+        tickets: ((m['tickets'] as List?) ?? []).map((e) => Ticket.fromJson(e as Map)).toList(),
+        reports: ((m['reports'] as List?) ?? []).map((e) => Report.fromJson(e as Map)).toList(),
         pin: m['pin'] as String?,
       );
 

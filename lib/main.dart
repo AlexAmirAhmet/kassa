@@ -7,6 +7,7 @@ import 'sync.dart';
 import 'ui/lock.dart';
 import 'ui/more.dart';
 import 'ui/op_form.dart';
+import 'ui/roles.dart';
 import 'ui/server.dart';
 import 'ui/tabs.dart';
 
@@ -149,48 +150,94 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => _ShellState();
 }
 
+typedef _Tab = (String, IconData, Widget, int);
+
 class _ShellState extends State<Shell> {
   int tab = 0;
+  String? lastRole;
+
+  // Без const: вкладки должны перестраиваться при каждом изменении данных.
+  // ignore: prefer_const_constructors
+  List<_Tab> _tabs() {
+    final d = store.data, me = store.me;
+    void go(int i) => setState(() => tab = i);
+    final openReq = d.ops.where((o) => o.st == 'pend' || o.st == 'query').length;
+    final myQuery = d.ops.where((o) => o.who == me && o.st == 'query').length;
+    switch (store.role) {
+      case 'employee':
+        return [
+          ('Главная', Icons.home_outlined, EmpHomeTab(toRequests: () => go(1)), 0),
+          ('Мои заявки', Icons.inbox_outlined, MyRequestsTab(), myQuery),
+          ('Ещё', Icons.more_horiz, RoleMoreTab([]), 0),
+        ];
+      case 'ceo':
+        final unread = d.reports.where((r) => r.st == 'Отправлен').length;
+        final wait = d.people.where((p) => p.st == 'wait').length;
+        return [
+          ('Обзор', Icons.bar_chart, CeoHomeTab(toReports: () => go(1)), 0),
+          ('Отчёты', Icons.receipt_long_outlined, CeoReportsTab(), unread),
+          ('Движения', Icons.swap_horiz, CeoMovesTab(), myQuery),
+          ('Люди', Icons.people_outline, PeopleTab(), 0),
+          ('Ещё', Icons.more_horiz, RoleMoreTab([('Новые люди', 'Утвердить или отклонить', ApproveScreen(), wait), ('Лимиты', 'Сколько можно взять без согласия', CeoLimitsScreen(), 0)]), wait),
+        ];
+      case 'admin':
+        final openT = d.tickets.where((t) => t.st != 'Решено').length;
+        return [
+          ('Люди', Icons.manage_accounts_outlined, AdminUsersTab(), 0),
+          ('Обращения', Icons.chat_bubble_outline, AdminTicketsTab(), openT),
+          ('Сервер', Icons.dns_outlined, AdminServerTab(), 0),
+          ('Мои', Icons.person_outline, EmpHomeTab(toRequests: () {}), myQuery),
+          ('Ещё', Icons.more_horiz, RoleMoreTab([]), 0),
+        ];
+      default:
+        return [
+          ('Главная', Icons.home_outlined, HomeTab(goTab: go), 0),
+          ('Заявки', Icons.inbox_outlined, RequestsTab(), openReq),
+          ('Люди', Icons.people_outline, PeopleTab(), 0),
+          ('Журнал', Icons.list, JournalTab(), 0),
+          ('Ещё', Icons.more_horiz, MoreTab(), 0),
+        ];
+    }
+  }
 
   @override
-  Widget build(BuildContext context) {
-    List<Widget> mk() => [
-      HomeTab(goTab: (i) => setState(() => tab = i)),
-      // Без const: вкладки перестраиваются при каждом изменении данных.
-      // ignore: prefer_const_constructors
-      RequestsTab(),
-      // ignore: prefer_const_constructors
-      PeopleTab(),
-      // ignore: prefer_const_constructors
-      JournalTab(),
-      // ignore: prefer_const_constructors
-      MoreTab(),
-    ];
-    return AnimatedBuilder(animation: store, builder: (context, _) => Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 60,
-        titleSpacing: 16,
-        title: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Мердан', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500)),
-          Text('казначей · главный сейф', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w400)),
-        ]),
-        actions: const [SyncChip()],
-      ),
-      body: SafeArea(top: false, child: IndexedStack(index: tab, children: mk())),
-      floatingActionButton: store.data.ops.isEmpty
-          ? null
-          : FloatingActionButton(onPressed: () => openOpForm(context), shape: const CircleBorder(), child: const Icon(Icons.add)),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (i) => setState(() => tab = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Главная'),
-          NavigationDestination(icon: Icon(Icons.inbox_outlined), label: 'Заявки'),
-          NavigationDestination(icon: Icon(Icons.people_outline), label: 'Люди'),
-          NavigationDestination(icon: Icon(Icons.list), label: 'Журнал'),
-          NavigationDestination(icon: Icon(Icons.more_horiz), label: 'Ещё'),
-        ],
-      ),
-    ));
-  }
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: store,
+        builder: (context, _) {
+          if (lastRole != store.role) {
+            lastRole = store.role;
+            tab = 0;
+          }
+          final tabs = _tabs();
+          if (tab >= tabs.length) tab = 0;
+          final roleLabel = {'employee': 'сотрудник', 'ceo': 'CEO', 'admin': 'администратор'}[store.role] ?? 'казначей · главный сейф';
+          return Scaffold(
+            appBar: AppBar(
+              toolbarHeight: 60,
+              titleSpacing: 16,
+              title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(store.myName, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500)),
+                Text(roleLabel, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w400)),
+              ]),
+              actions: const [SyncChip()],
+            ),
+            // KeyedSubtree: при каждом изменении данных вкладки строятся заново.
+            body: SafeArea(top: false, child: IndexedStack(index: tab, children: [for (final t in tabs) KeyedSubtree(key: ValueKey('${store.role}${t.$1}'), child: t.$3)])),
+            floatingActionButton: store.isTreasurer && store.data.ops.isNotEmpty
+                ? FloatingActionButton(onPressed: () => openOpForm(context), shape: const CircleBorder(), child: const Icon(Icons.add))
+                : null,
+            bottomNavigationBar: NavigationBar(
+              selectedIndex: tab,
+              onDestinationSelected: (i) => setState(() => tab = i),
+              destinations: [
+                for (final t in tabs)
+                  NavigationDestination(
+                    icon: Badge(isLabelVisible: t.$4 > 0, label: Text('${t.$4}'), child: Icon(t.$2)),
+                    label: t.$1,
+                  ),
+              ],
+            ),
+          );
+        },
+      );
 }

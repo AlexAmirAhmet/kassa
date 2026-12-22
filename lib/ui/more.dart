@@ -8,6 +8,7 @@ import '../store.dart';
 import '../update.dart';
 import 'common.dart';
 import 'lock.dart';
+import 'roles.dart';
 import 'server.dart';
 import 'tabs.dart';
 
@@ -30,6 +31,7 @@ class MoreTab extends StatelessWidget {
       item('Пользователи', 'Добавить, отключить', const UsersScreen()),
       item('Мои операции', 'Личные операции казначея', const MineScreen()),
       item('Лимиты', 'Сколько можно взять без согласия', const LimitsScreen()),
+      item('Обращение к сисадмину', 'Ошибка, вопрос, предложение', const TicketsScreen()),
       item('Сменить PIN', 'Код входа в приложение', const PinScreen(mode: PinMode.change)),
       item('Сервер', store.loggedIn ? 'Вход: ${store.sync.login}' : 'Вход и синхронизация', const ServerScreen()),
       item('Обновления', 'Версия $kVersionName · сборка $kBuild', const UpdateScreen()),
@@ -133,6 +135,7 @@ class ReportScreen extends StatefulWidget {
 
 class _ReportScreenState extends State<ReportScreen> {
   String per = 'Неделя';
+  final comment = TextEditingController();
 
   (int, int) _range() {
     final n = DateTime.now();
@@ -223,7 +226,29 @@ class _ReportScreenState extends State<ReportScreen> {
             LineRow(left: const Text('Просроченные возвраты'), right: Text(d.people.where((p) => d.pstat(p.id).over).map((p) => p.n).join(', ').ifEmpty('нет'))),
             LineRow(left: const Text('Расхождения при пересчёте'), right: Text(rcs == 0 ? 'нет' : '$rcs')),
             const SizedBox(height: 16),
-            const Muted('Отправка отчёта Азизу и архив Excel появятся в следующих сборках.', size: 13),
+            if (store.loggedIn) ...[
+              const FieldLabel('Комментарий для Азиза'),
+              TextField(controller: comment, maxLines: 3, minLines: 2, decoration: const InputDecoration(hintText: 'Например: у Вепы просрочка, поговорю')),
+              const SizedBox(height: 12),
+              FilledButton(
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                onPressed: () async {
+                  await store.sendReport(per, s, e, comment.text.trim());
+                  comment.clear();
+                  if (c.mounted) toast(c, 'Отчёт отправлен Азизу');
+                },
+                child: const Text('Отправить Азизу'),
+              ),
+              const H2('Отправленные'),
+              for (final r in (store.data.reports.toList()..sort((a, b) => b.t.compareTo(a.t))))
+                LineRow(
+                  left: TwoLine('${r.per} · ${day(r.s)} — ${day(r.e)}', 'отправлен ${when(r.t)}${r.c.isNotEmpty ? ' · ${r.c}' : ''}'),
+                  right: statusDot(c, r.st == 'Отправлен' ? 'отправлен' : 'прочитан ${r.rt != null ? day(r.rt!) : ''}', r.st == 'Отправлен' ? warnC(c) : muted(c)),
+                ),
+            ] else
+              const Muted('Чтобы отправить отчёт Азизу, войдите на сервер: Ещё → Сервер.', size: 13),
+            const SizedBox(height: 10),
+            const Muted('Архив Excel появится в следующих сборках.', size: 13),
           ]);
         },
       ),
@@ -368,8 +393,8 @@ class UsersScreen extends StatelessWidget {
           builder: (c, _) => ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 100), children: [
             for (final p in store.data.people)
               LineRow(
-                left: TwoLine(p.n, '${p.r} · ${p.st == 'on' ? 'активен' : 'отключён'}'),
-                right: p.id == 'merdan' || p.id == 'aziz'
+                left: TwoLine(p.n, '${p.r} · ${p.st == 'on' ? 'активен' : p.st == 'wait' ? 'ждёт утверждения Азиза' : p.st == 'rejected' ? 'отклонён' : 'отключён'}'),
+                right: p.id == 'merdan' || p.id == 'aziz' || p.st == 'wait' || p.st == 'rejected'
                     ? null
                     : TextButton(
                         onPressed: () => store.setPersonSt(p, p.st == 'on' ? 'off' : 'on'),
@@ -377,7 +402,7 @@ class UsersScreen extends StatelessWidget {
                       ),
               ),
             const SizedBox(height: 14),
-            const Muted('Отключённый не попадает в списки выбора, но вся его история и долги остаются. Утверждение новых людей Азизом заработает с сервером.', size: 13),
+            const Muted('Отключённый не попадает в списки выбора, но вся его история и долги остаются. Новых людей утверждает Азиз, права и входы выдаёт Сердар.', size: 13),
           ]),
         ),
       );

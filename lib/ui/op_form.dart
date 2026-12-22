@@ -26,7 +26,7 @@ Future<void> openOpForm(BuildContext context, {String? type, String? who}) async
         crossAxisSpacing: 8,
         childAspectRatio: 2.1,
         children: [
-          for (final e in T.names.entries)
+          for (final e in T.names.entries.where((e) => store.isTreasurer || [T.take, T.put, T.ret, T.rep].contains(e.key) || (store.role == 'ceo' && e.key == T.ceo)))
             OutlinedButton(
               style: OutlinedButton.styleFrom(
                 alignment: Alignment.centerLeft,
@@ -59,7 +59,7 @@ class OpForm extends StatefulWidget {
 class _OpFormState extends State<OpForm> {
   final a = TextEditingController(), r = TextEditingController(), ga = TextEditingController(), ra = TextEditingController();
   final dealer = TextEditingController(), note = TextEditingController(), cx = TextEditingController();
-  late String who = widget.who ?? 'merdan';
+  late String who = widget.who ?? store.me;
   String c = 'TMT', gc = 'USD', rc = 'TMT';
   String pur = 'Личное', src = 'Выручка', dirn = 'Мойка', dir = 'Дал', kind = '', pay = 'Сейф';
   String month = months[DateTime.now().month - 1];
@@ -83,6 +83,9 @@ class _OpFormState extends State<OpForm> {
   String cur(String v) => v == 'Другая' ? cx.text.trim().toUpperCase() : v;
 
   Widget _who() {
+    if (!store.isTreasurer) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const FieldLabel('Кто'), Text(store.data.nm(who), style: const TextStyle(fontSize: 17))]);
+    }
     final ps = store.data.people.where((p) => p.st == 'on').toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const FieldLabel('Кто'),
@@ -178,7 +181,7 @@ class _OpFormState extends State<OpForm> {
       if (n <= 0) return fail('Введите сумму');
       if (cc.isEmpty) return fail('Укажите код валюты');
     }
-    final o = Op(id: store.newId(), t: t, by: 'merdan', who: who, type: type, note: note.text.trim());
+    final o = Op(id: store.newId(), t: t, by: store.me, who: who, type: type, note: note.text.trim());
     switch (type) {
       case T.take:
         o.amt = [Amt(cc, -n)];
@@ -214,7 +217,7 @@ class _OpFormState extends State<OpForm> {
         o.amt = [Amt(cc, n)];
         break;
       case T.ceo:
-        o.who = 'aziz';
+        o.who = store.isTreasurer ? 'aziz' : store.me;
         o.dir = dir == 'Дал' ? 'in' : 'out';
         o.kind = kind;
         o.amt = [Amt(cc, o.dir == 'in' ? n : -n)];
@@ -231,11 +234,16 @@ class _OpFormState extends State<OpForm> {
         }
         break;
     }
-    o.st = o.who == 'merdan' ? 'self' : 'ok';
+    final tr = store.isTreasurer;
+    o.st = tr ? (o.who == store.me ? 'self' : 'ok') : 'pend';
     final ts = now();
     if (type == T.xfer) o.log.add([ts, 'Айлара: отдала']);
-    o.log.add([ts, 'Записал: Мердан${atEdited ? ' (время операции указано вручную)' : ''}']);
-    o.log.add([ts, o.st == 'self' ? 'Самоподтверждение' : (type == T.xfer ? 'Мердан: получил' : 'Подтвердил: Мердан')]);
+    o.log.add([ts, 'Записал: ${store.myName}${atEdited ? ' (время операции указано вручную)' : ''}']);
+    if (tr) {
+      o.log.add([ts, o.st == 'self' ? 'Самоподтверждение' : (type == T.xfer ? '${store.myName}: получил' : 'Подтвердил: ${store.myName}')]);
+    } else {
+      o.log.add([ts, 'Отправлено Мердану на подтверждение']);
+    }
     setState(() => saving = true);
     try {
       await store.addOp(o, photoTmp: photo);
@@ -249,7 +257,7 @@ class _OpFormState extends State<OpForm> {
     if (!mounted) return;
     final m = ScaffoldMessenger.of(context);
     Navigator.pop(context);
-    m.showSnackBar(const SnackBar(content: Text('Записано'), behavior: SnackBarBehavior.floating));
+    m.showSnackBar(SnackBar(content: Text(o.st == 'pend' ? 'Заявка отправлена Мердану' : 'Записано'), behavior: SnackBarBehavior.floating));
   }
 
   String? _limitWarn() {

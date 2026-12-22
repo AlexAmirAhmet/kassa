@@ -53,4 +53,18 @@ void main() {
     expect(money(-300, 'USD'), '−300 \$');
     expect(parseNum('1 250,5'), 1250.5);
   });
+
+  test('обращения, отчёты и права сохраняются', () {
+    final d = AppData(
+      tickets: [Ticket(id: 't1', t: 1, who: 'azamat', topic: 'Вопрос', text: 'x')],
+      reports: [Report(id: 'r1', t: 2, per: 'Неделя', s: 0, e: 1, c: 'ок')],
+    );
+    final b = AppData.fromJson(d.toJson());
+    expect(b.tickets.single.who, 'azamat');
+    expect(b.reports.single.c, 'ок');
+    expect(b.person('serdar')!.rights, 'admin');
+    expect(b.person('aziz')!.rights, 'ceo');
+    expect(b.person('azamat')!.rights, 'employee');
+    expect(Person.fromJson({'id': 'merdan', 'n': 'М'}).rights, 'treasurer');
+  });
 }
