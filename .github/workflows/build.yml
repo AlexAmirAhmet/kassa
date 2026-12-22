@@ -62,8 +62,9 @@ jobs:
           # Сервер учёта: выкладываем код, забираем отпечаток сертификата.
           ssh -p "$PORT" "deploy@$HOST" 'mkdir -p api'
           scp -P "$PORT" -q server/kassa_api.py "deploy@$HOST:api/kassa_api.py"
-          if scp -P "$PORT" -q "deploy@$HOST:kassa-data/tls/cert.pem" /tmp/cert.pem 2>/dev/null; then
+          if scp -P "$PORT" -q "deploy@$HOST:kassa-data/tls/cert.pem" "deploy@$HOST:kassa-data/port" /tmp/ 2>/dev/null; then
             echo "CERT_SHA=$(openssl x509 -in /tmp/cert.pem -outform der | sha256sum | cut -d' ' -f1)" >> "$GITHUB_ENV"
+            echo "API_PORT=$(tr -dc 0-9 < /tmp/port)" >> "$GITHUB_ENV"
           else
             echo "Сертификата сервера учёта ещё нет: сборка без сервера."
           fi
@@ -73,7 +74,7 @@ jobs:
         run: |
           ARGS="--release --target-platform android-arm64 --build-number $BUILD --build-name 0.1.$BUILD --dart-define=BUILD=$BUILD --dart-define=VERSION_NAME=0.1.$BUILD"
           if [ "${{ steps.srv.outputs.ok }}" = "1" ]; then ARGS="$ARGS --dart-define=UPDATE_URL=http://$HOST:8088"; fi
-          if [ -n "$CERT_SHA" ]; then ARGS="$ARGS --dart-define=API_URL=https://$HOST:8443 --dart-define=CERT_SHA256=$CERT_SHA"; fi
+          if [ -n "$CERT_SHA" ]; then ARGS="$ARGS --dart-define=API_URL=https://$HOST:$API_PORT --dart-define=CERT_SHA256=$CERT_SHA"; fi
           flutter build apk $ARGS
 
       - name: Подпись, выкладка, релиз

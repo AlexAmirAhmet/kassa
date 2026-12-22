@@ -4,15 +4,19 @@
 set -e
 U=deploy
 D=/home/$U
-P=8443
 N=611x.l.time4vps.cloud
 
 id "$U" >/dev/null 2>&1 || { echo "НЕТ: сначала нужен kassa-setup.sh"; exit 1; }
 command -v python3 >/dev/null || { apt-get update -qq && apt-get install -y -qq python3; }
 command -v openssl >/dev/null || { apt-get update -qq && apt-get install -y -qq openssl; }
-if ss -ltn | grep -q ":$P " && ! systemctl is-active -q kassa-api; then
-  echo "НЕТ: порт $P занят другой программой"; exit 1
+# Порт: прежний, если уже выбран; иначе первый свободный из списка.
+P=$(cat "$D/kassa-data/port" 2>/dev/null || true)
+if [ -z "$P" ]; then
+  for x in 8444 9443 10443 18443 28443; do
+    if ! ss -ltn | grep -q ":$x "; then P=$x; break; fi
+  done
 fi
+[ -n "$P" ] || { echo "НЕТ: не нашёл свободный порт"; exit 1; }
 
 mkdir -p "$D/api" "$D/kassa-data/tls" "$D/kassa-data/backup"
 if [ ! -f "$D/kassa-data/tls/cert.pem" ]; then
@@ -22,6 +26,7 @@ if [ ! -f "$D/kassa-data/tls/cert.pem" ]; then
     -keyout "$D/kassa-data/tls/key.pem" -out "$D/kassa-data/tls/cert.pem" \
     -subj "/CN=$N" -addext "subjectAltName=DNS:$N,IP:$IP" 2>/dev/null
 fi
+echo "$P" > "$D/kassa-data/port"
 chown -R "$U:$U" "$D/api" "$D/kassa-data"
 chmod 700 "$D/kassa-data" "$D/kassa-data/tls"
 chmod 600 "$D/kassa-data/tls/key.pem"
