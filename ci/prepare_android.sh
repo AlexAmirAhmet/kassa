@@ -22,3 +22,18 @@ fi
 tail -3 "$G"
 # Ловушка падений в MainActivity.
 cp ci/MainActivity.kt android/app/src/main/kotlin/com/amirahmet/kassa/MainActivity.kt
+# Файловый доступ для установки обновлений (ota_update): без него падение при «Обновить».
+mkdir -p android/app/src/main/res/xml
+cat > android/app/src/main/res/xml/kassa_ota_paths.xml <<'X'
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-path name="ext" path="." />
+    <external-files-path name="extfiles" path="." />
+    <files-path name="files" path="." />
+    <cache-path name="cache" path="." />
+    <external-cache-path name="extcache" path="." />
+</paths>
+X
+grep -q 'xmlns:tools' "$M" || sed -i '0,/<manifest /s//<manifest xmlns:tools="http:\/\/schemas.android.com\/tools" /' "$M"
+grep -q 'ota_update_provider' "$M" || sed -i 's#</application>#    <provider android:name="sk.fourq.otaupdate.OtaUpdateFileProvider" android:authorities="${applicationId}.ota_update_provider" android:exported="false" android:grantUriPermissions="true" tools:node="replace">\n            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/kassa_ota_paths" />\n        </provider>\n    </application>#' "$M"
+grep -n 'ota_update_provider\|kassa_ota_paths\|xmlns:tools' "$M"

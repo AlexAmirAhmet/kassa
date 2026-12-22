@@ -37,6 +37,12 @@ jobs:
           bash ci/prepare_android.sh
 
       - run: flutter pub get
+      - name: Проверка модуля обновлений
+        run: |
+          D=$(ls -d "$PUB_CACHE"/hosted/pub.dev/ota_update-* | sort -V | tail -1)
+          echo "$D"
+          grep -rl "class OtaUpdateFileProvider" "$D/android" || { echo "НЕТ класса OtaUpdateFileProvider"; exit 1; }
+          grep -rn "provider\|FILE_PROVIDER" "$D/android/src/main/AndroidManifest.xml" || true
       - run: flutter test
 
       - name: Доступ к серверу
