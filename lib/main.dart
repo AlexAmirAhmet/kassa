@@ -187,7 +187,7 @@ class _ShellState extends State<Shell> {
           ('Обращения', Icons.chat_bubble_outline, AdminTicketsTab(), openT),
           ('Сервер', Icons.dns_outlined, AdminServerTab(), 0),
           ('Мои', Icons.person_outline, EmpHomeTab(toRequests: () {}), myQuery),
-          ('Ещё', Icons.more_horiz, RoleMoreTab([]), 0),
+          ('Ещё', Icons.more_horiz, RoleMoreTab([('Режим проверки', 'Посмотреть приложение глазами другого', const ViewAsScreen(), 0)]), 0),
         ];
       default:
         return [
@@ -222,7 +222,8 @@ class _ShellState extends State<Shell> {
               actions: const [SyncChip()],
             ),
             // KeyedSubtree: при каждом изменении данных вкладки строятся заново.
-            body: SafeArea(top: false, child: IndexedStack(index: tab, children: [for (final t in tabs) KeyedSubtree(key: ValueKey('${store.role}${t.$1}'), child: t.$3)])),
+            body: SafeArea(top: false, child: Column(children: [if (store.checking) CheckBanner() // ignore: prefer_const_constructors
+            , Expanded(child: IndexedStack(index: tab, children: [for (final t in tabs) KeyedSubtree(key: ValueKey('${store.role}${t.$1}'), child: t.$3)]))])),
             floatingActionButton: store.isTreasurer && store.data.ops.isNotEmpty
                 ? FloatingActionButton(onPressed: () => openOpForm(context), shape: const CircleBorder(), child: const Icon(Icons.add))
                 : null,

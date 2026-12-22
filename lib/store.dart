@@ -27,7 +27,9 @@ class Store extends ChangeNotifier {
   bool get loggedIn => sync.token != null;
 
   /// Кто я и мои права. Без сервера телефон работает как терминал казначея.
-  String get me => loggedIn ? (sync.person ?? 'merdan') : 'merdan';
+  String get me => loggedIn ? (sync.as ?? sync.person ?? 'merdan') : 'merdan';
+  bool get isAdmin => (sync.realRole ?? sync.role) == 'admin';
+  bool get checking => sync.as != null;
   String get role => loggedIn ? (sync.role ?? 'treasurer') : 'treasurer';
   bool get isTreasurer => role == 'treasurer';
   String get myName => data.nm(me);
@@ -196,10 +198,10 @@ class Store extends ChangeNotifier {
 
   /// Администратор выдаёт вход: сервер возвращает код один раз.
   Future<Map<String, dynamic>> createLogin(String person, String login) =>
-      apiPost('/api/adduser', {'person': person, 'login': login}, token: sync.token);
+      apiPost('/api/adduser', {'person': person, 'login': login}, token: sync.token, as: sync.as);
 
   Future<List<Map<String, dynamic>>> serverUsers() async {
-    final j = await apiPost('/api/users', {}, token: sync.token);
+    final j = await apiPost('/api/users', {}, token: sync.token, as: sync.as);
     return ((j['users'] as List?) ?? []).cast<Map<String, dynamic>>();
   }
 
@@ -208,7 +210,7 @@ class Store extends ChangeNotifier {
     final dst = File('${photos.path}/${o.id}.jpg');
     if (await dst.exists()) return dst.path;
     if (!loggedIn) return null;
-    final j = await apiPost('/api/photo/get', {'id': o.id}, token: sync.token);
+    final j = await apiPost('/api/photo/get', {'id': o.id}, token: sync.token, as: sync.as);
     await photos.create(recursive: true);
     await dst.writeAsBytes(base64Decode(j['data'] as String), flush: true);
     o.photo = dst.path;
@@ -296,6 +298,8 @@ class Store extends ChangeNotifier {
     }
     sync
       ..lastLogin = newLogin
+      ..as = null
+      ..realRole = u['role'] as String?
       ..person = u['person'] as String?
       ..token = j['token'] as String
       ..login = u['login'] as String?
@@ -306,6 +310,26 @@ class Store extends ChangeNotifier {
     await _save();
     notifyListeners();
     await syncNow();
+  }
+
+  /// Режим проверки: администратор смотрит глазами другого человека (null — вернуться к себе).
+  Future<String?> viewAs(String? person) async {
+    await syncNow();
+    if (sync.dirty.isNotEmpty) return 'Сначала дождитесь отправки данных на сервер';
+    data.ops.clear();
+    data.rc.clear();
+    data.tickets.clear();
+    data.reports.clear();
+    sync
+      ..as = person
+      ..seq = 0
+      ..epoch = null;
+    if (person == null) sync.role = sync.realRole;
+    _gen.clear();
+    await _save();
+    notifyListeners();
+    await syncNow();
+    return null;
   }
 
   Future<void> logout() async {
@@ -400,7 +424,7 @@ class Store extends ChangeNotifier {
 
   /// Первый вход на этом телефоне: забрать с сервера, дослать своё, чего там нет.
   Future<void> _first() async {
-    final j = await apiPost('/api/sync', {'since': 0, 'docs': []}, token: sync.token);
+    final j = await apiPost('/api/sync', {'since': 0, 'docs': []}, token: sync.token, as: sync.as);
     final docs = (j['docs'] as List?) ?? [];
     final have = docs.map((d) => '${d['kind']}:${d['id']}').toSet();
     final serverHasPeople = docs.any((d) => d['kind'] == 'person');
@@ -440,7 +464,7 @@ class Store extends ChangeNotifier {
         sent[k] = _gen[k] ?? 0;
         if (b != null) docs.add(b);
       }
-      final j = await apiPost('/api/sync', {'since': sync.seq, 'docs': docs}, token: sync.token);
+      final j = await apiPost('/api/sync', {'since': sync.seq, 'docs': docs}, token: sync.token, as: sync.as);
       final epoch = j['epoch'] as String?;
       if (epoch != null && sync.epoch != null && epoch != sync.epoch) {
         // На сервере сбросили тестовые данные: начинаем с чистого листа.
@@ -450,7 +474,7 @@ class Store extends ChangeNotifier {
         sync.dirty.clear();
         _gen.clear();
         if (await photos.exists()) await photos.delete(recursive: true);
-        final all = await apiPost('/api/sync', {'since': 0, 'docs': []}, token: sync.token);
+        final all = await apiPost('/api/sync', {'since': 0, 'docs': []}, token: sync.token, as: sync.as);
         _apply((all['docs'] as List?) ?? []);
         if (data.people.isEmpty) {
           data.people = defaultPeople();
@@ -485,10 +509,13 @@ class Store extends ChangeNotifier {
         }
         final u = j['user'] as Map?;
         if (u != null) {
-          sync
-            ..role = u['role'] as String? ?? sync.role
-            ..name = u['name'] as String? ?? sync.name
-            ..person = u['person'] as String? ?? sync.person;
+          sync.role = u['role'] as String? ?? sync.role;
+          if (sync.as == null) {
+            sync
+              ..name = u['name'] as String? ?? sync.name
+              ..person = u['person'] as String? ?? sync.person
+              ..realRole = u['role'] as String? ?? sync.realRole;
+          }
         }
         for (final e in sent.entries) {
           if ((_gen[e.key] ?? 0) == e.value) sync.dirty.remove(e.key);
@@ -504,7 +531,7 @@ class Store extends ChangeNotifier {
           continue;
         }
         try {
-          await apiPost('/api/photo/put', {'id': id, 'data': base64Encode(await f.readAsBytes())}, token: sync.token);
+          await apiPost('/api/photo/put', {'id': id, 'data': base64Encode(await f.readAsBytes())}, token: sync.token, as: sync.as);
           sync.photosUp.remove(id);
         } on ApiException catch (e) {
           if (e.code == 400 || e.code == 403 || e.code == 413) sync.photosUp.remove(id);

@@ -113,6 +113,23 @@ def main():
         st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['serdar'])
         t1 = [x for x in r['docs'] if x['id'] == 't1'][-1]['body']
         check('обращение приходит администратору со статусом «Отправлено»', t1['st'] == 'Отправлено')
+        def call_as(path, body, as_):
+            data = json.dumps(body).encode()
+            req = urllib.request.Request(f'https://localhost:{PORT}{path}', data=data, method='POST')
+            req.add_header('Authorization', 'Bearer ' + tok['serdar'])
+            req.add_header('X-As', as_)
+            with urllib.request.urlopen(req, context=ctx, timeout=10) as r:
+                return json.loads(r.read())
+        r = call_as('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'x9', 'body': {'id': 'x9', 'who': 'azamat', 'amt': []}}]}, 'azamat')
+        check('режим проверки: администратор как Азамат', r['user']['role'] == 'employee' and r['user']['person'] == 'azamat' and r['accepted'] == 1)
+        check('режим проверки: видно только то, что видит Азамат', all(x['body'].get('who') == 'azamat' for x in r['docs'] if x['kind'] == 'op'))
+        r = call_as('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'x9', 'body': {'id': 'x9', 'who': 'azamat', 'st': 'ok', 'amt': []}}]}, 'merdan')
+        check('режим проверки: администратор как Мердан подтверждает', [x for x in r['docs'] if x['id'] == 'x9'][-1]['body']['st'] == 'ok')
+        req = urllib.request.Request(f'https://localhost:{PORT}/api/sync', data=b'{}', method='POST')
+        req.add_header('Authorization', 'Bearer ' + tok['vepa'] if 'vepa' in tok else 'Bearer ' + tok['merdan'])
+        req.add_header('X-As', 'aziz')
+        with urllib.request.urlopen(req, context=ctx, timeout=10) as rr:
+            check('не администратору режим проверки недоступен', json.loads(rr.read())['user']['role'] == 'treasurer')
         call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'azamat', 'body': {'id': 'azamat', 'st': 'off'}}]}, tok['aziz'])
         st, _ = call('/api/sync', {'since': 0, 'docs': []}, tok['azamat'])
         check('отключённый теряет доступ сразу', st == 401)

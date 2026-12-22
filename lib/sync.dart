@@ -26,12 +26,13 @@ HttpClient _client() {
   return c;
 }
 
-Future<Map<String, dynamic>> apiPost(String path, Map<String, dynamic> body, {String? token}) async {
+Future<Map<String, dynamic>> apiPost(String path, Map<String, dynamic> body, {String? token, String? as}) async {
   final c = _client();
   try {
     final req = await c.postUrl(Uri.parse('$kApiUrl$path'));
     req.headers.contentType = ContentType.json;
     if (token != null) req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    if (as != null) req.headers.set('X-As', as);
     final bytes = utf8.encode(jsonEncode(body));
     req.contentLength = bytes.length; // без этого тело уходит частями и сервер видит пустой запрос
     req.add(bytes);
@@ -57,6 +58,8 @@ class SyncState {
   String? name;
   String? role;
   String? person;
+  String? realRole; // роль по входу (для режима проверки)
+  String? as; // режим проверки: чьими глазами смотрит администратор
   String? lastLogin;
   String? epoch;
   int seq = 0;
@@ -70,6 +73,8 @@ class SyncState {
         'name': name,
         'role': role,
         'person': person,
+        'realRole': realRole,
+        'as': as,
         'lastLogin': lastLogin,
         'epoch': epoch,
         'photosUp': photosUp.toList(),
@@ -84,6 +89,8 @@ class SyncState {
     ..name = m['name'] as String?
     ..role = m['role'] as String?
     ..person = m['person'] as String?
+    ..realRole = m['realRole'] as String?
+    ..as = m['as'] as String?
     ..lastLogin = m['lastLogin'] as String?
     ..photosUp = ((m['photosUp'] as List?) ?? []).map((e) => e.toString()).toSet()
     ..epoch = m['epoch'] as String?

@@ -722,3 +722,56 @@ Future<File?> photoFile(Op o) async {
   final p = await store.fetchPhoto(o);
   return p == null ? null : File(p);
 }
+
+// ======================= режим проверки =======================
+
+/// Администратор выбирает, чьими глазами посмотреть на приложение.
+class ViewAsScreen extends StatelessWidget {
+  const ViewAsScreen({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Режим проверки')),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          const Muted('Выберите человека: приложение откроется так, как видит его он, со всеми его кнопками. Каждое действие на сервере записывается как ваше.'),
+          const SizedBox(height: 8),
+          for (final p in store.data.people.where((p) => p.st == 'on' && p.id != store.sync.person))
+            LineRow(
+              onTap: () async {
+                final nav = Navigator.of(context);
+                final m = ScaffoldMessenger.of(context);
+                final err = await store.viewAs(p.id);
+                if (err != null) {
+                  m.showSnackBar(SnackBar(content: Text(err)));
+                  return;
+                }
+                nav.popUntil((r) => r.isFirst);
+              },
+              left: TwoLine(p.n, p.r),
+              right: statusDot(context, rightsNames[p.rights] ?? p.rights, accent(context)),
+            ),
+        ]),
+      );
+}
+
+/// Полоса сверху в режиме проверки.
+class CheckBanner extends StatelessWidget {
+  const CheckBanner({super.key});
+  @override
+  Widget build(BuildContext context) => Material(
+        color: warnC(context).withValues(alpha: 0.18),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+          child: Row(children: [
+            Expanded(child: Text('Режим проверки: ${store.myName}', style: TextStyle(color: warnC(context), fontWeight: FontWeight.w500))),
+            TextButton(
+              onPressed: () async {
+                final m = ScaffoldMessenger.of(context);
+                final err = await store.viewAs(null);
+                if (err != null) m.showSnackBar(SnackBar(content: Text(err)));
+              },
+              child: const Text('Вернуться'),
+            ),
+          ]),
+        ),
+      );
+}

@@ -9,6 +9,7 @@
 Список входов:    python3 kassa_api.py users
 Резервная копия:  python3 kassa_api.py backup
 Сброс тестовых:   python3 kassa_api.py reset
+Режим проверки:   python3 kassa_api.py testmode on|off
 """
 import base64
 import hashlib
@@ -66,6 +67,7 @@ def init():
         ''')
         c.execute("INSERT OR IGNORE INTO meta VALUES('seq','0')")
         c.execute("INSERT OR IGNORE INTO meta VALUES('epoch',?)", (secrets.token_hex(8),))
+        c.execute("INSERT OR IGNORE INTO meta VALUES('test_mode','1')")
 
 
 def pin_hash(pin, salt):
@@ -99,7 +101,7 @@ class ApiError(Exception):
         self.msg = msg
 
 
-def user_by_token(c, auth):
+def user_by_token(c, auth, as_=None):
     if not auth or not auth.startswith('Bearer '):
         raise ApiError(401, 'Нужен вход')
     h = tok_hash(auth[7:].strip())
@@ -109,7 +111,18 @@ def user_by_token(c, auth):
     if (get_doc(c, 'person', row[3]) or {}).get('st') in ('off', 'rejected'):
         raise ApiError(401, 'Вход отключён')
     c.execute('UPDATE tokens SET last=? WHERE hash=?', (now_ms(), h))
-    return {'login': row[0], 'name': row[1], 'role': row[2], 'person': row[3]}
+    u = {'login': row[0], 'name': row[1], 'role': row[2], 'person': row[3]}
+    if as_ and u['role'] == 'admin' and as_ != u['person']:
+        # Режим проверки: администратор действует глазами другого человека (только в тестовый период).
+        if c.execute("SELECT v FROM meta WHERE k='test_mode'").fetchone()[0] != '1':
+            raise ApiError(403, 'Режим проверки выключен')
+        p = get_doc(c, 'person', as_)
+        if not p:
+            raise ApiError(400, 'Нет такого человека')
+        r = c.execute('SELECT role FROM users WHERE person=?', (as_,)).fetchone()
+        role = r[0] if r else (p.get('rights') if p.get('rights') in ROLES else 'employee')
+        u = {'login': f"{row[0]}>{as_}", 'name': p.get('n', as_), 'role': role, 'person': as_, 'real': 'admin'}
+    return u
 
 
 def api_login(c, body, ip):
@@ -383,11 +396,11 @@ class H(BaseHTTPRequestHandler):
                 if self.path == '/api/login':
                     res = api_login(c, body, self.client_address[0])
                 elif self.path == '/api/sync':
-                    res = api_sync(c, user_by_token(c, self.headers.get('Authorization')), body)
+                    res = api_sync(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')), body)
                 elif self.path == '/api/me':
                     res = {'user': user_by_token(c, self.headers.get('Authorization'))}
                 elif self.path in ('/api/photo/put', '/api/photo/get', '/api/adduser', '/api/users'):
-                    u = user_by_token(c, self.headers.get('Authorization'))
+                    u = user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As'))
                     if self.path == '/api/photo/put':
                         res = api_photo_put(c, u, body)
                     elif self.path == '/api/photo/get':
@@ -502,5 +515,10 @@ if __name__ == '__main__':
         backup()
     elif a[0] == 'reset':
         reset()
+    elif a[0] == 'testmode' and len(a) == 2 and a[1] in ('on', 'off'):
+        init()
+        with db() as c:
+            c.execute("UPDATE meta SET v=? WHERE k='test_mode'", ('1' if a[1] == 'on' else '0',))
+        print('testmode', a[1])
     else:
         print(__doc__)
