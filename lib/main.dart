@@ -3,9 +3,11 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'crash.dart';
 import 'store.dart';
+import 'sync.dart';
 import 'ui/lock.dart';
 import 'ui/more.dart';
 import 'ui/op_form.dart';
+import 'ui/server.dart';
 import 'ui/tabs.dart';
 
 Future<void> main() async {
@@ -91,6 +93,7 @@ class Root extends StatefulWidget {
 
 class _RootState extends State<Root> with WidgetsBindingObserver {
   bool unlocked = false;
+  bool later = false;
   DateTime? pausedAt;
 
   @override
@@ -115,6 +118,7 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
         setState(() => unlocked = false);
       }
       checkUpdateSilently();
+      store.syncNow();
     }
   }
 
@@ -130,6 +134,9 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
               mode: store.data.pin == null ? PinMode.set : PinMode.enter,
               onDone: () => setState(() => unlocked = true),
             );
+          }
+          if (serverConfigured && !store.loggedIn && !later) {
+            return LoginScreen(onLater: () => setState(() => later = true), onDone: () => setState(() {}));
           }
           return const Shell();
         },
@@ -167,6 +174,7 @@ class _ShellState extends State<Shell> {
           Text('Мердан', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500)),
           Text('казначей · главный сейф', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w400)),
         ]),
+        actions: const [SyncChip()],
       ),
       body: SafeArea(top: false, child: IndexedStack(index: tab, children: mk())),
       floatingActionButton: store.data.ops.isEmpty

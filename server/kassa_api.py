@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+"""Сервер учёта «Касса». Только стандартная библиотека Python 3.
+
+Хранит документы (операции, люди, пересчёты) в SQLite. Каждое изменение
+получает номер seq; телефон забирает всё, что новее его последнего номера.
+
+Запуск сервиса:   python3 kassa_api.py serve
+Новый вход:       python3 kassa_api.py adduser ЛОГИН "Имя" РОЛЬ ID_ЧЕЛОВЕКА
+Список входов:    python3 kassa_api.py users
+Резервная копия:  python3 kassa_api.py backup
+Сброс тестовых:   python3 kassa_api.py reset
+"""
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import sqlite3
+import ssl
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HOME = os.path.expanduser('~')
+DATA = os.environ.get('KASSA_DATA', os.path.join(HOME, 'kassa-data'))
+DB = os.path.join(DATA, 'kassa.db')
+CERT = os.path.join(DATA, 'tls', 'cert.pem')
+KEY = os.path.join(DATA, 'tls', 'key.pem')
+PORT = int(os.environ.get('KASSA_PORT', '8443'))
+KINDS = ('op', 'person', 'recount')
+ROLES = ('treasurer', 'ceo', 'admin', 'employee')
+MAX_BODY = 2_000_000
+
+_lock = threading.Lock()
+_fails = {}  # ip -> [count, first_time]
+
+
+def db():
+    c = sqlite3.connect(DB, timeout=30)
+    c.execute('PRAGMA journal_mode=WAL')
+    c.execute('PRAGMA busy_timeout=30000')
+    return c
+
+
+def init():
+    os.makedirs(DATA, exist_ok=True)
+    with db() as c:
+        c.executescript('''
+        CREATE TABLE IF NOT EXISTS docs(
+          kind TEXT NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL,
+          seq INTEGER NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL,
+          PRIMARY KEY(kind, id));
+        CREATE INDEX IF NOT EXISTS docs_seq ON docs(seq);
+        CREATE TABLE IF NOT EXISTS users(
+          login TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL,
+          person TEXT NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL,
+          active INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS tokens(
+          hash TEXT PRIMARY KEY, login TEXT NOT NULL, created INTEGER NOT NULL, last INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS audit(
+          at INTEGER NOT NULL, login TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
+        ''')
+        c.execute("INSERT OR IGNORE INTO meta VALUES('seq','0')")
+        c.execute("INSERT OR IGNORE INTO meta VALUES('epoch',?)", (secrets.token_hex(8),))
+
+
+def pin_hash(pin, salt):
+    return hashlib.pbkdf2_hmac('sha256', pin.encode(), bytes.fromhex(salt), 200_000).hex()
+
+
+def tok_hash(tok):
+    return hashlib.sha256(tok.encode()).hexdigest()
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+def next_seq(c):
+    s = int(c.execute("SELECT v FROM meta WHERE k='seq'").fetchone()[0]) + 1
+    c.execute("UPDATE meta SET v=? WHERE k='seq'", (str(s),))
+    return s
+
+
+def audit(c, login, action, detail=''):
+    c.execute('INSERT INTO audit VALUES(?,?,?,?)', (now_ms(), login, action, detail[:500]))
+
+
+# ---------------- API ----------------
+
+class ApiError(Exception):
+    def __init__(self, code, msg):
+        super().__init__(msg)
+        self.code = code
+        self.msg = msg
+
+
+def user_by_token(c, auth):
+    if not auth or not auth.startswith('Bearer '):
+        raise ApiError(401, 'Нужен вход')
+    h = tok_hash(auth[7:].strip())
+    row = c.execute('SELECT u.login,u.name,u.role,u.person,u.active FROM tokens t JOIN users u ON u.login=t.login WHERE t.hash=?', (h,)).fetchone()
+    if not row or not row[4]:
+        raise ApiError(401, 'Вход устарел, войдите снова')
+    c.execute('UPDATE tokens SET last=? WHERE hash=?', (now_ms(), h))
+    return {'login': row[0], 'name': row[1], 'role': row[2], 'person': row[3]}
+
+
+def api_login(c, body, ip):
+    f = _fails.get(ip)
+    if f and f[0] >= 8 and time.time() - f[1] < 900:
+        raise ApiError(429, 'Слишком много попыток. Подождите 15 минут')
+    login = str(body.get('login', '')).strip().lower()
+    pin = str(body.get('pin', ''))
+    row = c.execute('SELECT salt,hash,active,name,role,person FROM users WHERE login=?', (login,)).fetchone()
+    if not row or not row[2] or not hmac.compare_digest(pin_hash(pin, row[0]), row[1]):
+        if not f or time.time() - f[1] >= 900:
+            _fails[ip] = [1, time.time()]
+        else:
+            f[0] += 1
+        audit(c, login or '?', 'login_fail', ip)
+        raise ApiError(403, 'Неверный логин или код')
+    _fails.pop(ip, None)
+    tok = secrets.token_urlsafe(32)
+    c.execute('INSERT INTO tokens VALUES(?,?,?,?)', (tok_hash(tok), login, now_ms(), now_ms()))
+    audit(c, login, 'login', ip)
+    return {'token': tok, 'user': {'login': login, 'name': row[3], 'role': row[4], 'person': row[5]}}
+
+
+def api_sync(c, u, body):
+    since = int(body.get('since', 0) or 0)
+    docs = body.get('docs') or []
+    if not isinstance(docs, list) or len(docs) > 5000:
+        raise ApiError(400, 'Неверные данные')
+    accepted = 0
+    for d in docs:
+        kind, did, b = d.get('kind'), d.get('id'), d.get('body')
+        if kind not in KINDS or not isinstance(did, str) or not did or not isinstance(b, dict):
+            continue
+        if kind == 'person' and u['role'] not in ('treasurer', 'ceo', 'admin'):
+            continue
+        s = next_seq(c)
+        c.execute('INSERT INTO docs VALUES(?,?,?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET body=excluded.body, seq=excluded.seq, by=excluded.by, at=excluded.at',
+                  (kind, did, json.dumps(b, ensure_ascii=False), s, u['login'], now_ms()))
+        accepted += 1
+    if accepted:
+        audit(c, u['login'], 'sync', f'{accepted} docs')
+    rows = c.execute('SELECT kind,id,body,seq FROM docs WHERE seq>? ORDER BY seq LIMIT 20000', (since,)).fetchall()
+    seq = int(c.execute("SELECT v FROM meta WHERE k='seq'").fetchone()[0])
+    epoch = c.execute("SELECT v FROM meta WHERE k='epoch'").fetchone()[0]
+    return {'seq': seq, 'epoch': epoch, 'accepted': accepted, 'docs': [{'kind': r[0], 'id': r[1], 'body': json.loads(r[2]), 'seq': r[3]} for r in rows]}
+
+
+class H(BaseHTTPRequestHandler):
+    server_version = 'kassa'
+    sys_version = ''
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def _send(self, code, obj):
+        data = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path == '/api/health':
+            return self._send(200, {'ok': True, 'time': now_ms()})
+        self._send(404, {'error': 'Нет такого адреса'})
+
+    def do_POST(self):
+        try:
+            n = int(self.headers.get('Content-Length', '0'))
+            if n > MAX_BODY:
+                raise ApiError(413, 'Слишком большой запрос')
+            body = json.loads(self.rfile.read(n) or b'{}') if n else {}
+            with _lock, db() as c:
+                if self.path == '/api/login':
+                    res = api_login(c, body, self.client_address[0])
+                elif self.path == '/api/sync':
+                    res = api_sync(c, user_by_token(c, self.headers.get('Authorization')), body)
+                elif self.path == '/api/me':
+                    res = {'user': user_by_token(c, self.headers.get('Authorization'))}
+                else:
+                    raise ApiError(404, 'Нет такого адреса')
+            self._send(200, res)
+        except ApiError as e:
+            self._send(e.code, {'error': e.msg})
+        except (ValueError, json.JSONDecodeError):
+            self._send(400, {'error': 'Неверные данные'})
+        except Exception as e:  # не роняем сервер
+            sys.stderr.write(f'error: {e!r}\n')
+            self._send(500, {'error': 'Ошибка сервера'})
+
+
+def _watch_self():
+    """Если файл сервера обновили (выкладка из CI) — выходим, systemd перезапустит."""
+    path = os.path.abspath(__file__)
+    m = os.path.getmtime(path)
+    while True:
+        time.sleep(10)
+        try:
+            if os.path.getmtime(path) != m:
+                os._exit(0)
+        except OSError:
+            pass
+
+
+class TLSServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def finish_request(self, request, client_address):
+        request.settimeout(30)
+        tls = self.ctx.wrap_socket(request, server_side=True)
+        super().finish_request(tls, client_address)
+
+    def handle_error(self, request, client_address):
+        pass
+
+
+def serve():
+    init()
+    srv = TLSServer(('0.0.0.0', PORT), H)
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(CERT, KEY)
+    srv.ctx = ctx
+    threading.Thread(target=_watch_self, daemon=True).start()
+    print(f'kassa api on :{PORT}', flush=True)
+    srv.serve_forever()
+
+
+def adduser(login, name, role, person):
+    init()
+    if role not in ROLES:
+        sys.exit(f'Роль должна быть одной из: {", ".join(ROLES)}')
+    pin = f'{secrets.randbelow(10**6):06d}'
+    salt = secrets.token_hex(16)
+    with db() as c:
+        c.execute('INSERT INTO users VALUES(?,?,?,?,?,?,1,?) ON CONFLICT(login) DO UPDATE SET name=excluded.name, role=excluded.role, person=excluded.person, salt=excluded.salt, hash=excluded.hash, active=1',
+                  (login.lower(), name, role, person, salt, pin_hash(pin, salt), now_ms()))
+        c.execute('DELETE FROM tokens WHERE login=?', (login.lower(),))
+        audit(c, 'server', 'adduser', login)
+    print(f'ВХОД: логин {login.lower()}  код {pin}')
+
+
+def users():
+    init()
+    with db() as c:
+        for r in c.execute('SELECT login,name,role,person,active FROM users ORDER BY login'):
+            print(' '.join(str(x) for x in r))
+
+
+def reset():
+    """Сброс тестовых данных: удаляет операции, людей и пересчёты. Входы остаются."""
+    backup()
+    with db() as c:
+        c.execute('DELETE FROM docs')
+        c.execute("UPDATE meta SET v=? WHERE k='epoch'", (secrets.token_hex(8),))
+        audit(c, 'server', 'reset')
+    print('reset ok')
+
+
+def backup():
+    init()
+    d = os.path.join(DATA, 'backup')
+    os.makedirs(d, exist_ok=True)
+    dst = os.path.join(d, time.strftime('kassa-%Y%m%d-%H%M.db'))
+    src = sqlite3.connect(DB)
+    out = sqlite3.connect(dst)
+    src.backup(out)
+    out.close()
+    src.close()
+    files = sorted(f for f in os.listdir(d) if f.startswith('kassa-'))
+    for f in files[:-30]:
+        os.remove(os.path.join(d, f))
+    print('backup ok', dst)
+
+
+if __name__ == '__main__':
+    a = sys.argv[1:]
+    if not a or a[0] == 'serve':
+        serve()
+    elif a[0] == 'adduser' and len(a) == 5:
+        adduser(*a[1:])
+    elif a[0] == 'users':
+        users()
+    elif a[0] == 'backup':
+        backup()
+    elif a[0] == 'reset':
+        reset()
+    else:
+        print(__doc__)

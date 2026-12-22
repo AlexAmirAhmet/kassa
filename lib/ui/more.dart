@@ -8,6 +8,7 @@ import '../store.dart';
 import '../update.dart';
 import 'common.dart';
 import 'lock.dart';
+import 'server.dart';
 import 'tabs.dart';
 
 class MoreTab extends StatelessWidget {
@@ -30,6 +31,7 @@ class MoreTab extends StatelessWidget {
       item('Мои операции', 'Личные операции казначея', const MineScreen()),
       item('Лимиты', 'Сколько можно взять без согласия', const LimitsScreen()),
       item('Сменить PIN', 'Код входа в приложение', const PinScreen(mode: PinMode.change)),
+      item('Сервер', store.loggedIn ? 'Вход: ${store.sync.login}' : 'Вход и синхронизация', const ServerScreen()),
       item('Обновления', 'Версия $kVersionName · сборка $kBuild', const UpdateScreen()),
       const LineRow(left: TwoLine('Язык', 'Русский · туркменский добавим позже')),
       const SizedBox(height: 24),
@@ -86,8 +88,8 @@ class _ResetHoldState extends State<_ResetHold> {
       ),
     );
     if (ok == true) {
-      await store.resetTest();
-      if (mounted) toast(context, 'Тестовые данные сброшены');
+      final done = await store.resetTest();
+      if (mounted) toast(context, done ? 'Тестовые данные сброшены' : 'Данные на сервере: сброс делает администратор на сервере');
     }
   }
 

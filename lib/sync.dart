@@ -1,0 +1,82 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+
+/// Адрес сервера учёта и отпечаток его сертификата приходят из сборки (CI).
+const String kApiUrl = String.fromEnvironment('API_URL');
+const String kCertSha = String.fromEnvironment('CERT_SHA256');
+bool get serverConfigured => kApiUrl.isNotEmpty && kCertSha.isNotEmpty;
+
+class ApiException implements Exception {
+  final int code;
+  final String message;
+  ApiException(this.code, this.message);
+  @override
+  String toString() => message;
+}
+
+/// Соединение только с нашим сервером: сертификат сверяется по отпечатку.
+HttpClient _client() {
+  final c = HttpClient(context: SecurityContext(withTrustedRoots: false))
+    ..connectionTimeout = const Duration(seconds: 12)
+    ..idleTimeout = const Duration(seconds: 5);
+  c.badCertificateCallback = (cert, host, port) => sha256.convert(cert.der).toString() == kCertSha.toLowerCase();
+  return c;
+}
+
+Future<Map<String, dynamic>> apiPost(String path, Map<String, dynamic> body, {String? token}) async {
+  final c = _client();
+  try {
+    final req = await c.postUrl(Uri.parse('$kApiUrl$path'));
+    req.headers.contentType = ContentType.json;
+    if (token != null) req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    req.add(utf8.encode(jsonEncode(body)));
+    final res = await req.close().timeout(const Duration(seconds: 40));
+    final text = await res.transform(utf8.decoder).join();
+    Map<String, dynamic> j;
+    try {
+      j = jsonDecode(text) as Map<String, dynamic>;
+    } catch (_) {
+      throw ApiException(res.statusCode, 'Сервер ответил непонятно (${res.statusCode})');
+    }
+    if (res.statusCode != 200) throw ApiException(res.statusCode, (j['error'] ?? 'Ошибка ${res.statusCode}').toString());
+    return j;
+  } finally {
+    c.close(force: true);
+  }
+}
+
+/// Состояние связи с сервером. Хранится отдельно от данных кассы.
+class SyncState {
+  String? token;
+  String? login;
+  String? name;
+  String? role;
+  String? epoch;
+  int seq = 0;
+  int lastOk = 0;
+  Set<String> dirty = {};
+
+  Map<String, dynamic> toJson() => {
+        'token': token,
+        'login': login,
+        'name': name,
+        'role': role,
+        'epoch': epoch,
+        'seq': seq,
+        'lastOk': lastOk,
+        'dirty': dirty.toList(),
+      };
+
+  static SyncState fromJson(Map m) => SyncState()
+    ..token = m['token'] as String?
+    ..login = m['login'] as String?
+    ..name = m['name'] as String?
+    ..role = m['role'] as String?
+    ..epoch = m['epoch'] as String?
+    ..seq = (m['seq'] as num?)?.toInt() ?? 0
+    ..lastOk = (m['lastOk'] as num?)?.toInt() ?? 0
+    ..dirty = ((m['dirty'] as List?) ?? []).map((e) => e.toString()).toSet();
+}

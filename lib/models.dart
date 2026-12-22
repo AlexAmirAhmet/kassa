@@ -216,11 +216,12 @@ class Recount {
   int t;
   Map<String, double> fact;
   Map<String, double> calc;
-  Recount(this.t, this.fact, this.calc);
-  Map<String, dynamic> toJson() => {'t': t, 'fact': fact, 'calc': calc};
+  String id;
+  Recount(this.t, this.fact, this.calc, {String? id}) : id = id ?? 'r$t';
+  Map<String, dynamic> toJson() => {'id': id, 't': t, 'fact': fact, 'calc': calc};
   static Map<String, double> _m(dynamic v) =>
       ((v as Map?) ?? {}).map((k, x) => MapEntry(k as String, (x as num).toDouble()));
-  static Recount fromJson(Map m) => Recount((m['t'] as num).toInt(), _m(m['fact']), _m(m['calc']));
+  static Recount fromJson(Map m) => Recount((m['t'] as num).toInt(), _m(m['fact']), _m(m['calc']), id: m['id'] as String?);
   Map<String, double> get diff {
     final d = <String, double>{};
     for (final c in fact.keys) {
