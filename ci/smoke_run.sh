@@ -1,13 +1,17 @@
 #!/bin/bash
-# Ставит APK на эмулятор, запускает, снимает журнал и снимок экрана.
+# Ставит APK на эмулятор, запускает, снимает журнал падений и снимок экрана.
 set -x
 mkdir -p smoke
 adb install -r build/app/outputs/flutter-apk/app-release.apk
 adb logcat -c
-adb shell monkey -p com.amirahmet.kassa -c android.intent.category.LAUNCHER 1
-sleep 25
+adb logcat -b crash -c
+adb shell am start -W -n com.amirahmet.kassa/.MainActivity
+sleep 20
 adb shell screencap -p /sdcard/s1.png && adb pull /sdcard/s1.png smoke/s1.png
-adb shell pidof com.amirahmet.kassa > smoke/pid.txt || echo "НЕТ ПРОЦЕССА" > smoke/pid.txt
+echo "PID: $(adb shell pidof com.amirahmet.kassa)"
+echo "===== CRASH BUFFER ====="
+adb logcat -d -b crash | tee smoke/crash.txt | head -80
+echo "===== APP LOG ====="
+adb logcat -d -s flutter:* AndroidRuntime:* DEBUG:* libc:* | tee smoke/app.txt | tail -80
 adb logcat -d > smoke/logcat.txt
-cat smoke/pid.txt
 exit 0
