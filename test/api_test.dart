@@ -20,7 +20,8 @@ void main() {
       ]
     }, token: tok);
     expect(s['accepted'], 1);
-    expect((s['docs'] as List).single['body']['note'], 'проверка');
+    // кроме операции сервер может прислать автоотчёты (xls) — смотрим только операции
+    expect((s['docs'] as List).where((d) => d['kind'] == 'op').single['body']['note'], 'проверка');
     await expectLater(apiPost('/api/login', {'login': 'test', 'pin': '000000'}), throwsA(isA<ApiException>()));
   });
 }
