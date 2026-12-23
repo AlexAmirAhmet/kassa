@@ -232,7 +232,11 @@ class RoleMoreTab extends StatelessWidget {
         LineRow(onTap: () => push(context, const LockSettingsScreen()), left: const TwoLine('Вход в приложение', 'Отпечаток пальца, запасной PIN'), right: Icon(Icons.chevron_right, color: muted(context))),
         LineRow(onTap: () => push(context, const ServerScreen()), left: TwoLine('Сервер', 'Вход: ${store.sync.login ?? ''}'), right: Icon(Icons.chevron_right, color: muted(context))),
         LineRow(onTap: () => push(context, const UpdateScreen()), left: const TwoLine('Обновления', 'Версия и обновление'), right: Icon(Icons.chevron_right, color: muted(context))),
-        const LineRow(left: TwoLine('Язык', 'Русский · другие языки — в следующей сборке')),
+        LineRow(
+          onTap: () => sheet(context, (c) => const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [H1('Язык'), LangChips()])),
+          left: TwoLine('Язык', kLangs[appLang] ?? ''),
+          right: Icon(Icons.chevron_right, color: muted(context)),
+        ),
       ]);
 }
 
