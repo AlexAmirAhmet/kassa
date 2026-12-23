@@ -151,6 +151,24 @@ class _ShellState extends State<Shell> {
   String? lastUi;
   bool fab = true;
 
+  @override
+  void initState() {
+    super.initState();
+    updateAvail.addListener(_onUpdate);
+    _onUpdate();
+  }
+
+  @override
+  void dispose() {
+    updateAvail.removeListener(_onUpdate);
+    super.dispose();
+  }
+
+  // Новая версия на сервере — сразу окно «Обновить», у всех ролей.
+  void _onUpdate() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) promptUpdate(context);
+      });
+
   // Без const: вкладки должны перестраиваться при каждом изменении данных.
   // ignore: prefer_const_constructors
   List<_Tab> _tabs() {

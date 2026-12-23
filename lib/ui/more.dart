@@ -316,7 +316,7 @@ class UsersScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('Пользователи')),
-        floatingActionButton: FloatingActionButton.extended(onPressed: () => _add(context), icon: const Icon(Icons.add), label: const Text('Добавить')),
+        floatingActionButton: store.loggedIn ? null : FloatingActionButton.extended(onPressed: () => _add(context), icon: const Icon(Icons.add), label: const Text('Добавить')),
         body: AnimatedBuilder(
           animation: store,
           builder: (c, _) => ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 100), children: [
@@ -331,7 +331,7 @@ class UsersScreen extends StatelessWidget {
                       ),
               ),
             const SizedBox(height: 14),
-            const Muted('Отключённый не попадает в списки выбора, но вся его история и долги остаются. Новых людей утверждает CEO, права и входы выдаёт администратор.', size: 13),
+            const Muted('Отключённый не попадает в списки выбора, но вся его история и долги остаются. Новых людей добавляет администратор, утверждает CEO. Нужен новый человек — напишите обращение администратору.', size: 13),
           ]),
         ),
       );
@@ -418,6 +418,27 @@ class RatesScreen extends StatelessWidget {
 }
 
 // ---------------- Обновления ----------------
+int _promptedBuild = 0;
+
+/// Окно «Доступна новая версия» у всех ролей: одно нажатие — и скачивание пошло.
+Future<void> promptUpdate(BuildContext context) async {
+  final u = updateAvail.value;
+  if (u == null || _promptedBuild == u.build) return;
+  _promptedBuild = u.build;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text('Доступна версия ${u.name}'),
+      content: Text(u.notes.isEmpty ? 'Обновление займёт минуту. Данные останутся.' : u.notes),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Позже')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Обновить')),
+      ],
+    ),
+  );
+  if (ok == true && context.mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => const UpdateScreen(auto: true)));
+}
+
 Future<void> checkUpdateSilently() async {
   if (kUpdateUrl.isEmpty) return;
   try {
@@ -427,7 +448,8 @@ Future<void> checkUpdateSilently() async {
 }
 
 class UpdateScreen extends StatefulWidget {
-  const UpdateScreen({super.key});
+  final bool auto; // сразу начать скачивание (из окна «Доступна новая версия»)
+  const UpdateScreen({super.key, this.auto = false});
   @override
   State<UpdateScreen> createState() => _UpdateScreenState();
 }
@@ -461,6 +483,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
         _info = updateAvail.value;
         _status = _info == null ? 'У вас последняя версия.' : '';
       });
+      if (widget.auto && _info != null) {
+        _busy = false;
+        _update();
+        return;
+      }
     } catch (_) {
       if (mounted) setState(() => _status = 'Не удалось проверить обновления. Проверьте интернет.');
     } finally {

@@ -56,7 +56,8 @@ def main():
         tok = {k: call('/api/login', {'login': k, 'pin': v})[1].get('token') for k, v in codes.items()}
         check('все вошли', all(tok.values()))
         people = [{'kind': 'person', 'id': p, 'body': {'id': p, 'n': p, 'r': '', 'st': 'on'}} for p in codes]
-        call('/api/sync', {'since': 0, 'docs': people}, tok['fm'])
+        call('/api/sync', {'since': 0, 'docs': people}, tok['adm'])  # людей заводит администратор
+        call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': p, 'body': {'id': p, 'st': 'on'}} for p in codes]}, tok['boss'])  # CEO утверждает
 
         st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'a1', 'body': {'id': 'a1', 'who': 'emp', 'st': 'ok', 'amt': []}}]}, tok['emp'])
         a1 = [x for x in r['docs'] if x['id'] == 'a1']
@@ -80,10 +81,17 @@ def main():
         rep = [x for x in r['docs'] if x['id'] == 'r1'][-1]['body']
         check('CEO отмечает прочитанным, но текст не меняет', rep['st'] == 'Прочитан' and rep['c'] == 'x')
 
-        call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'new1', 'body': {'id': 'new1', 'n': 'Новый', 'st': 'on', 'rights': 'admin'}}]}, tok['fm'])
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'new0', 'body': {'id': 'new0', 'n': 'Н', 'st': 'on'}}]}, tok['fm'])
+        check('финменеджер не может добавить человека', {'kind': 'person', 'id': 'new0'} in r['rejected'])
+        call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'new1', 'body': {'id': 'new1', 'n': 'Новый', 'st': 'on', 'rights': 'employee'}}]}, tok['adm'])
         st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['adm'])
         nw = [x for x in r['docs'] if x['id'] == 'new1'][-1]['body']
-        check('финменеджер добавляет человека только как «ждёт», без прав', nw['st'] == 'wait' and nw['rights'] == 'employee')
+        check('администратор добавляет человека, он ждёт CEO', nw['st'] == 'wait')
+        st, r = call('/api/users', {}, tok['adm'])
+        me = [x for x in r['users'] if x['login'] == 'adm'][0]
+        check('администратор видит, кто когда был на связи', me.get('ago') is not None and me['ago'] < 60)
+        st, r = call('/api/users', {}, tok['boss'])
+        check('CEO время связи не видит', all('ago' not in x for x in r['users']))
         st, r = call('/api/adduser', {'person': 'new1', 'login': 'New1'}, tok['adm'])
         check('администратор выдаёт вход', st == 200 and len(r.get('code', '')) == 6)
         st2, r2 = call('/api/login', {'login': 'new1', 'pin': r['code']})

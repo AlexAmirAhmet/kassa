@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -513,18 +514,46 @@ class AdminUsersTab extends StatefulWidget {
 
 class _AdminUsersTabState extends State<AdminUsersTab> {
   Map<String, String> logins = {};
+  Map<String, int?> ago = {}; // сколько секунд назад человек был на связи
+  Timer? _t;
 
   @override
   void initState() {
     super.initState();
     _loadLogins();
+    _t = Timer.periodic(const Duration(seconds: 30), (_) => _loadLogins());
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadLogins() async {
     try {
       final u = await store.serverUsers();
-      if (mounted) setState(() => logins = {for (final x in u) x['person'] as String: x['login'] as String});
+      if (!mounted) return;
+      setState(() {
+        logins = {for (final x in u) x['person'] as String: x['login'] as String};
+        ago = {};
+        for (final x in u) {
+          final p = x['person'] as String, a = (x['ago'] as num?)?.toInt();
+          if (!ago.containsKey(p) || (a != null && (ago[p] == null || a < ago[p]!))) ago[p] = a;
+        }
+      });
     } catch (_) {}
+  }
+
+  /// «онлайн» — связь с сервером за последние 2 минуты.
+  Widget _seen(BuildContext c, String person) {
+    if (!logins.containsKey(person)) return const Muted('нет входа', size: 12);
+    final a = ago[person];
+    if (a == null) return const Muted('ещё не входил', size: 12);
+    if (a < 120) return statusDot(c, 'онлайн', const Color(0xFF2FA866));
+    final t = DateTime.now().subtract(Duration(seconds: a)).millisecondsSinceEpoch;
+    final txt = a < 3600 ? 'был ${a ~/ 60} мин назад' : 'был ${when(t)}';
+    return statusDot(c, txt, muted(c));
   }
 
   Future<void> _edit(Person? p) async {
@@ -626,7 +655,11 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
             LineRow(
               onTap: () => _edit(p),
               left: TwoLine('${p.n}${p.st == 'off' ? ' · отключён' : p.st == 'wait' ? ' · ждёт CEO' : ''}', [p.r, if (logins[p.id] != null) 'вход: ${logins[p.id]}'].where((x) => x.isNotEmpty).join(' · ')),
-              right: statusDot(c, rightsNames[p.rights] ?? p.rights, p.rights == 'employee' ? muted(c) : accent(c)),
+              right: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                statusDot(c, rightsNames[p.rights] ?? p.rights, p.rights == 'employee' ? muted(c) : accent(c)),
+                const SizedBox(height: 4),
+                _seen(c, p.id),
+              ]),
             ),
           const SizedBox(height: 14),
           FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: () => _edit(null), child: const Text('Добавить человека')),

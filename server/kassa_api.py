@@ -199,11 +199,7 @@ def allow(c, u, kind, did, b):
                 b.pop('lim', None)
             return b
         if not old:
-            if role == 'treasurer':  # новый человек — ждёт утверждения
-                b.update(st='wait', rights='employee')
-                b.pop('lim', None)
-                return b
-            return None
+            return None  # новых людей добавляет только администратор
         nb = dict(old)
         if role == 'ceo':
             if b.get('st') in ('on', 'off', 'rejected'):
@@ -367,8 +363,15 @@ def api_adduser(c, u, body):
 def api_users(c, u):
     if u['role'] not in ('admin', 'ceo'):
         raise ApiError(403, 'Нет доступа')
-    rows = c.execute('SELECT login,person,role,active FROM users ORDER BY login').fetchall()
-    return {'users': [{'login': r[0], 'person': r[1], 'role': r[2], 'active': bool(r[3])} for r in rows]}
+    rows = c.execute('SELECT u.login,u.person,u.role,u.active,MAX(t.last) FROM users u LEFT JOIN tokens t ON t.login=u.login GROUP BY u.login ORDER BY u.login').fetchall()
+    n = now_ms()
+    out = []
+    for r in rows:
+        x = {'login': r[0], 'person': r[1], 'role': r[2], 'active': bool(r[3])}
+        if u['role'] == 'admin':  # кто когда был на связи — только администратору
+            x['ago'] = None if r[4] is None else max(0, (n - r[4]) // 1000)
+        out.append(x)
+    return {'users': out}
 
 
 def wipe(c):
