@@ -120,7 +120,11 @@ Widget statusDot(BuildContext c, String text, Color color) => Row(mainAxisSize: 
     ]);
 
 Widget opStatus(BuildContext c, Op o) {
-  final color = o.st == 'cancelled' || o.st == 'query' ? errC(c) : (o.st == 'pend' ? warnC(c) : (o.st == 'self' ? accent(c) : muted(c)));
+  final color = o.st == 'draft'
+      ? (Theme.of(c).brightness == Brightness.dark ? const Color(0xFFB9A3FF) : const Color(0xFF6A4CC8))
+      : o.st == 'cancelled' || o.st == 'query'
+          ? errC(c)
+          : (o.st == 'pend' ? warnC(c) : (o.st == 'self' ? accent(c) : muted(c)));
   return statusDot(c, statusNames[o.st] ?? o.st, color);
 }
 

@@ -139,6 +139,50 @@ def main():
         with urllib.request.urlopen(req, context=ctx, timeout=10) as rr:
             check('не администратору режим проверки недоступен', json.loads(rr.read())['user']['role'] == 'treasurer')
 
+
+        # диктофон: «не оформлено»
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'dr1', 'body': {'id': 'dr1', 'who': 'emp', 'type': 'take', 'st': 'draft', 't': 5, 'amt': [{'c': 'USD', 'a': -50}]}}]}, tok['emp'])
+        d1 = [x for x in r['docs'] if x['id'] == 'dr1'][-1]['body']
+        check('сотрудник: голосовой черновик остаётся «не оформлено»', d1['st'] == 'draft')
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'dr1', 'body': {**d1, 'st': 'ok'}}]}, tok['fm'])
+        check('финменеджер не может подтвердить неоформленное', {'kind': 'op', 'id': 'dr1'} in r['rejected'])
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'dr1', 'body': {**d1, 'remind': True}}]}, tok['fm'])
+        check('финменеджер может напомнить', r['accepted'] == 1)
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'dr1', 'body': {**d1, 'note': 'чек', 'st': 'pend'}}]}, tok['emp'])
+        d1 = [x for x in r['docs'] if x['id'] == 'dr1'][-1]['body']
+        check('сотрудник дооформил — ждёт подтверждения', d1['st'] == 'pend')
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'dr1', 'body': {**d1, 'st': 'draft'}}]}, tok['emp'])
+        d1 = [x for x in r['docs'] if x['id'] == 'dr1'][-1]['body']
+        check('обратно в черновик не вернуть', d1['st'] == 'pend')
+        # отчёты Excel
+        st, r = call('/api/xls/make', {'s': 1, 'e': 10**13}, tok['emp'])
+        check('сотрудник Excel не собирает', st == 403)
+        st, r = call('/api/xls/make', {'s': 1, 'e': 10**13}, tok['fm'])
+        xid = r.get('id')
+        st, r = call('/api/xls/get', {'id': xid}, tok['boss'])
+        check('разовая выгрузка: CEO скачивает Excel', st == 200 and r['name'].endswith('.xlsx') and base64.b64decode(r['data'])[:2] == b'PK')
+        st, r = call('/api/xls/get', {'id': xid}, tok['emp'])
+        check('сотрудник Excel не скачивает', st == 403)
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('k', API); k = importlib.util.module_from_spec(spec); spec.loader.exec_module(k)
+        import sqlite3 as _sq
+        with _sq.connect(os.path.join(d, 'kassa.db')) as cc:
+            k.DATA = d
+            k.make_due(cc)
+            cc.commit()
+        st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['fm'])
+        waits = [x['body'] for x in r['docs'] if x['kind'] == 'xls' and x['body']['st'] == 'wait']
+        check('автоотчёты появились «ждёт утверждения»', len(waits) >= 3)
+        w0 = waits[0]
+        st, r = call('/api/xls/get', {'id': w0['id']}, tok['fm'])
+        check('до утверждения скачать нельзя', st == 404)
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'xls', 'id': w0['id'], 'body': {**w0, 'st': 'ok', 'label': 'подмена'}}]}, tok['fm'])
+        ok = [x for x in r['docs'] if x['id'] == w0['id']][-1]['body']
+        check('финменеджер утвердил, название не подменить', ok['st'] == 'ok' and ok['label'] == w0['label'])
+        st, r = call('/api/xls/get', {'id': w0['id']}, tok['boss'])
+        check('после утверждения CEO скачивает', st == 200)
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'xls', 'id': 'w9', 'body': {'id': 'w9', 'st': 'ok'}}]}, tok['fm'])
+        check('свой отчёт в обход сервера не создать', {'kind': 'xls', 'id': 'w9'} in r['rejected'])
         # лимиты ставит только CEO
         call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'emp', 'body': {'id': 'emp', 'n': 'emp', 'st': 'on', 'rights': 'employee', 'lim': {'USD': 99999}}}]}, tok['adm'])
         st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['boss'])

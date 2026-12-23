@@ -1,0 +1,195 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../models.dart';
+import '../store.dart';
+import 'common.dart';
+
+// Отчёты Excel: собираются сами на сервере, финменеджер утверждает, CEO видит архив.
+
+const _auto = [
+  ('d', 'День', 'каждый день, за вчера'),
+  ('w', 'Неделя', 'понедельник 09:00, за прошлую неделю'),
+  ('m', 'Месяц', '1-го числа, за прошлый месяц'),
+  ('q', 'Квартал', 'в первый день квартала'),
+  ('h', 'Полугодие', 'квартал и год его покрывают'),
+  ('y', 'Год', '1 января'),
+];
+
+String _d(DateTime x) => '${x.year}-${two(x.month)}-${two(x.day)}';
+
+class XlsScreen extends StatefulWidget {
+  const XlsScreen({super.key});
+  @override
+  State<XlsScreen> createState() => _XlsScreenState();
+}
+
+class _XlsScreenState extends State<XlsScreen> {
+  DateTime from = DateTime(DateTime.now().year, DateTime.now().month, 1), to = DateTime.now();
+  bool busy = false;
+
+  Future<void> _setAuto(String k, dynamic v) async {
+    final a = store.auto..[k] = v;
+    await store.setAuto(a);
+  }
+
+  Future<void> _make() async {
+    setState(() => busy = true);
+    try {
+      final s = DateTime(from.year, from.month, from.day).millisecondsSinceEpoch;
+      final e = DateTime(to.year, to.month, to.day, 23, 59, 59).millisecondsSinceEpoch;
+      final id = await store.makeXls(s, e);
+      if (!mounted) return;
+      final x = store.data.xls.where((x) => x.id == id).firstOrNull;
+      if (x != null) xlsSheet(context, x);
+    } catch (e) {
+      if (mounted) toast(context, 'Не получилось: $e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<DateTime?> _pick(DateTime v) => showDatePicker(context: context, initialDate: v, firstDate: DateTime(2024), lastDate: DateTime.now());
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Отчёты Excel')),
+        body: AnimatedBuilder(
+          animation: store,
+          builder: (c, _) {
+            final tr = store.isTreasurer;
+            final all = store.data.xls.toList()..sort((a, b) => b.e != a.e ? b.e.compareTo(a.e) : b.t.compareTo(a.t));
+            final wait = all.where((x) => x.st == 'wait').toList(), ok = all.where((x) => x.st == 'ok').toList();
+            final a = store.auto;
+            Widget row(Xls x) => LineRow(
+                  onTap: () => xlsSheet(c, x),
+                  left: TwoLine(x.label, '${day(x.s)} — ${day(x.e)}'),
+                  right: x.st == 'wait' ? statusDot(c, 'ждёт утверждения', warnC(c)) : Muted(x.kind == 'r' ? 'выгрузка' : 'готов', size: 13),
+                );
+            return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 40), children: [
+              if (!store.loggedIn) const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Отчёты собирает сервер. Войдите: Ещё → Сервер.', size: 15)),
+              Muted(tr ? 'В конце каждого периода сервер сам собирает отчёт и присылает вам на утверждение. После утверждения он виден CEO.' : 'Отчёты, утверждённые финансовым менеджером.'),
+              if (tr) ...[
+                const H2('Ждут утверждения'),
+                if (wait.isEmpty) const Muted('Всё утверждено'),
+                for (final x in wait) row(x),
+              ],
+              const H2('Готовые'),
+              if (ok.isEmpty) const Muted('Пока нет'),
+              for (final x in ok.take(40)) row(x),
+              if (tr) ...[
+                const H2('Выгрузить за любые даты'),
+                Row(children: [
+                  Expanded(child: OutlinedButton(onPressed: () async { final v = await _pick(from); if (v != null) setState(() => from = v); }, child: Text('с ${day(from.millisecondsSinceEpoch)}'))),
+                  const SizedBox(width: 8),
+                  Expanded(child: OutlinedButton(onPressed: () async { final v = await _pick(to); if (v != null) setState(() => to = v); }, child: Text('по ${day(to.millisecondsSinceEpoch)}'))),
+                ]),
+                const SizedBox(height: 8),
+                FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: busy || !store.loggedIn ? null : _make, child: Text(busy ? 'Собираю…' : 'Собрать Excel')),
+                const H2('Автоотчёты'),
+                for (final (k, t, sub) in _auto)
+                  SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(t), subtitle: Text(sub), value: a[k] == true, onChanged: (v) => _setAuto(k, v)),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Свой период'),
+                  subtitle: Text(a['cu'] == true ? 'каждые ${a['cn'] ?? 10} дн. с ${a['cf'] ?? '—'}, в ${a['ct'] ?? '09:00'}' : 'повтор каждые N дней'),
+                  value: a['cu'] == true,
+                  onChanged: (v) async {
+                    if (v && a['cf'] == null) await _setAuto('cf', _d(DateTime.now()));
+                    await _setAuto('cu', v);
+                  },
+                ),
+                if (a['cu'] == true)
+                  Row(children: [
+                    Expanded(
+                      child: TextFormField(
+                        initialValue: '${a['cn'] ?? 10}',
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(labelText: 'Каждые, дней'),
+                        onFieldSubmitted: (v) => _setAuto('cn', (int.tryParse(v) ?? 10).clamp(1, 366)),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () async {
+                          final v = await showDatePicker(context: c, initialDate: DateTime.tryParse('${a['cf']}') ?? DateTime.now(), firstDate: DateTime(2024), lastDate: DateTime(2100));
+                          if (v != null) await _setAuto('cf', _d(v));
+                        },
+                        child: Text('с ${a['cf'] ?? '—'}'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () async {
+                          final p = ('${a['ct'] ?? '09:00'}').split(':');
+                          final v = await showTimePicker(context: c, initialTime: TimeOfDay(hour: int.tryParse(p[0]) ?? 9, minute: int.tryParse(p.last) ?? 0));
+                          if (v != null) await _setAuto('ct', '${two(v.hour)}:${two(v.minute)}');
+                        },
+                        child: Text('в ${a['ct'] ?? '09:00'}'),
+                      ),
+                    ),
+                  ]),
+                const SizedBox(height: 8),
+                const Muted('Отчёты собираются на сервере, даже если телефон выключен.', size: 13),
+              ],
+            ]);
+          },
+        ),
+      );
+}
+
+/// Карточка отчёта: утвердить, скачать, поделиться.
+void xlsSheet(BuildContext context, Xls x) {
+  sheet(context, (c) {
+    Future<void> get(bool share) async {
+      final m = ScaffoldMessenger.of(c);
+      try {
+        final (path, name) = await store.fetchXls(x.id);
+        if (share) {
+          await SharePlus.instance.share(ShareParams(files: [XFile(path, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')], text: x.label));
+        } else {
+          final saved = await FilePicker.platform.saveFile(dialogTitle: 'Сохранить отчёт', fileName: name, bytes: await File(path).readAsBytes());
+          if (saved != null) m.showSnackBar(const SnackBar(content: Text('Файл сохранён'), behavior: SnackBarBehavior.floating));
+        }
+      } catch (e) {
+        m.showSnackBar(SnackBar(content: Text('Не получилось: $e'), behavior: SnackBarBehavior.floating));
+      }
+    }
+
+    return StatefulBuilder(
+      builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(x.label, style: const TextStyle(fontSize: 22)),
+        Muted('${day(x.s)} — ${day(x.e)}'),
+        const SizedBox(height: 10),
+        const Muted('Три листа: «Сводка» (было, пришло, ушло, стало), «Операции», «Люди».', size: 13),
+        const SizedBox(height: 16),
+        if (x.st == 'wait') ...[
+          if (store.isTreasurer)
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+              onPressed: () async {
+                await store.approveXls(x);
+                set(() {});
+              },
+              child: const Text('Утвердить'),
+            )
+          else
+            const Muted('Ждёт утверждения финансового менеджера.'),
+          const SizedBox(height: 8),
+          const Muted('Скачать можно после утверждения: тогда цифры в файле фиксируются.', size: 13),
+        ] else ...[
+          FilledButton.icon(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: () => get(false), icon: const Icon(Icons.download), label: const Text('Скачать Excel')),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: () => get(true), icon: const Icon(Icons.share_outlined), label: const Text('Поделиться')),
+          const SizedBox(height: 8),
+          const Muted('«Поделиться» — обычное меню телефона: любой мессенджер, почта, облако.', size: 13),
+        ],
+      ]),
+    );
+  });
+}

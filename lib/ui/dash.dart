@@ -116,7 +116,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
     final dsum = DebtGroups.sum(g.personal) + DebtGroups.sum(g.advance);
     final owe = d.oweCeo();
     final oweU = d.toUsd(owe, r);
-    final pend = d.sorted().where((o) => o.st == 'pend' || o.st == 'query').toList();
+    final pend = d.sorted().where((o) => o.st == 'pend' || o.st == 'query' || o.st == 'draft').toList();
     final mineP = pend.where((o) => o.who == store.me).length;
     final q = pend.where((o) => o.st == 'query').toList();
     final unread = d.reports.where((x) => x.st == 'Отправлен').toList()..sort((a, b) => a.t.compareTo(b.t));
@@ -135,6 +135,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
       if (ov > 0.5) (errC(context), 'Просроченные возвраты', '${g.overdue.length} · ${usd(ov)}', () => _peopleSheet('Просроченные возвраты', g.overdue, red: true)),
       if (rc != null && rc.diff.isNotEmpty) (errC(context), 'Расхождение при пересчёте', when(rc.t), null),
       if (q.isNotEmpty) (warnC(context), 'На уточнении', '${q.length}', () => _opsSheet('На уточнении', q)),
+      if (pend.any((o) => o.st == 'draft')) (warnC(context), 'Не оформлено (диктофон)', '${pend.where((o) => o.st == 'draft').length}', () => _opsSheet('Не оформлено', pend.where((o) => o.st == 'draft').toList())),
       if (wait > 0) (accent(context), 'Новые люди ждут утверждения', '$wait', () => push(context, const ApproveScreen())),
     ];
 

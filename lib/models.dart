@@ -91,7 +91,7 @@ class T {
 const purposes = ['Личное', 'Подотчёт', 'Расход компании'];
 const directions = ['Мойка', 'Вулканизация', 'Кофейня', 'Столовая', 'Магазин масла', 'Замена масла', 'ВЭД', 'Агентство'];
 const months = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
-const statusNames = {'ok': 'подтверждено', 'self': 'самоподтверждение', 'cancelled': 'отменено', 'pend': 'ждёт подтверждения', 'query': 'на уточнении'};
+const statusNames = {'ok': 'подтверждено', 'self': 'самоподтверждение', 'cancelled': 'отменено', 'pend': 'ждёт подтверждения', 'query': 'на уточнении', 'draft': 'не оформлено'};
 const rightsNames = {'employee': 'Сотрудник', 'treasurer': 'Финансовый менеджер', 'ceo': 'CEO', 'admin': 'Администратор'};
 
 /// Особый «кто» для приёма из другой кассы.
@@ -121,6 +121,7 @@ class Op {
   bool ceoDebt;
   String? photo;
   String? q; // комментарий финансового менеджера «на уточнении»
+  bool remind; // финменеджер напомнил дооформить черновик
   List<List<dynamic>> log;
 
   Op({
@@ -146,6 +147,7 @@ class Op {
     this.ceoDebt = false,
     this.photo,
     this.q,
+    this.remind = false,
     List<List<dynamic>>? log,
   }) : log = log ?? [];
 
@@ -174,6 +176,7 @@ class Op {
         if (ceoDebt) 'ceoDebt': true,
         if (photo != null) 'photo': photo,
         if (q != null) 'q': q,
+        if (remind) 'remind': true,
         'log': log,
       };
 
@@ -200,6 +203,7 @@ class Op {
         ceoDebt: m['ceoDebt'] == true,
         photo: m['photo'] as String?,
         q: m['q'] as String?,
+        remind: m['remind'] == true,
         log: ((m['log'] as List?) ?? []).map((e) => List<dynamic>.from(e as List)).toList(),
       );
 }
@@ -286,6 +290,25 @@ class Report {
       );
 }
 
+/// Отчёт Excel на сервере (автоотчёт или разовая выгрузка).
+class Xls {
+  String id, kind, label, st;
+  int s, e, t;
+  int? at;
+  Xls({required this.id, required this.kind, required this.label, required this.s, required this.e, this.st = 'wait', this.t = 0, this.at});
+  Map<String, dynamic> toJson() => {'id': id, 'kind': kind, 'label': label, 's': s, 'e': e, 'st': st, 't': t, if (at != null) 'at': at};
+  static Xls fromJson(Map m) => Xls(
+        id: m['id'] as String,
+        kind: (m['kind'] ?? '') as String,
+        label: (m['label'] ?? '') as String,
+        s: (m['s'] as num?)?.toInt() ?? 0,
+        e: (m['e'] as num?)?.toInt() ?? 0,
+        st: (m['st'] ?? 'wait') as String,
+        t: (m['t'] as num?)?.toInt() ?? 0,
+        at: (m['at'] as num?)?.toInt(),
+      );
+}
+
 class PStat {
   final Map<String, double> d; // личный долг
   final Map<String, double> v; // подотчёт без отчёта
@@ -306,13 +329,19 @@ class AppData {
 
   /// Настройки с сервера: ручные курсы и т.п. (документ cfg:main).
   Map<String, dynamic> cfg;
-  AppData({List<Person>? people, List<Op>? ops, List<Recount>? rc, List<Ticket>? tickets, List<Report>? reports, this.pin, Map<String, dynamic>? cfg})
+  List<Xls> xls;
+
+  /// Голосовые записи к операциям: только в этом телефоне, на сервер не уходят.
+  Map<String, List<String>> clips;
+  AppData({List<Person>? people, List<Op>? ops, List<Recount>? rc, List<Ticket>? tickets, List<Report>? reports, this.pin, Map<String, dynamic>? cfg, List<Xls>? xls, Map<String, List<String>>? clips})
       : people = people ?? defaultPeople(),
         ops = ops ?? [],
         rc = rc ?? [],
         tickets = tickets ?? [],
         reports = reports ?? [],
-        cfg = cfg ?? {};
+        cfg = cfg ?? {},
+        xls = xls ?? [],
+        clips = clips ?? {};
 
   Map<String, dynamic> toJson() => {
         'v': 1,
@@ -323,6 +352,8 @@ class AppData {
         'reports': reports.map((e) => e.toJson()).toList(),
         if (pin != null) 'pin': pin,
         'cfg': cfg,
+        'xls': xls.map((e) => e.toJson()).toList(),
+        'clips': clips,
       };
 
   static AppData fromJson(Map m) => AppData(
@@ -333,6 +364,8 @@ class AppData {
         reports: ((m['reports'] as List?) ?? []).map((e) => Report.fromJson(e as Map)).toList(),
         pin: m['pin'] as String?,
         cfg: Map<String, dynamic>.from((m['cfg'] as Map?) ?? {}),
+        xls: ((m['xls'] as List?) ?? []).map((e) => Xls.fromJson(e as Map)).toList(),
+        clips: ((m['clips'] as Map?) ?? {}).map((k, v) => MapEntry(k as String, List<String>.from(v as List))),
       );
 
   Iterable<Op> get act => ops.where((o) => o.active);

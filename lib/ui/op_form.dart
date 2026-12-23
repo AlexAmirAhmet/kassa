@@ -11,7 +11,7 @@ const _curs = ['TMT', 'USD', 'RUB', 'Другая'];
 String _cl(String c) => c == 'Другая' ? 'Другая' : cl(c);
 
 /// Выбор типа операции, потом форма.
-Future<void> openOpForm(BuildContext context, {String? type, String? who}) async {
+Future<void> openOpForm(BuildContext context, {String? type, String? who, Op? draft}) async {
   var t = type;
   t ??= await sheet<String>(
     context,
@@ -45,13 +45,14 @@ Future<void> openOpForm(BuildContext context, {String? type, String? who}) async
   );
   if (t == null || !context.mounted) return;
   final tt = t;
-  await sheet(context, (c) => OpForm(type: tt, who: who));
+  await sheet(context, (c) => OpForm(type: tt, who: who, draft: draft));
 }
 
 class OpForm extends StatefulWidget {
   final String type;
   final String? who;
-  const OpForm({super.key, required this.type, this.who});
+  final Op? draft; // дооформить голосовой черновик
+  const OpForm({super.key, required this.type, this.who, this.draft});
   @override
   State<OpForm> createState() => _OpFormState();
 }
@@ -75,6 +76,12 @@ class _OpFormState extends State<OpForm> {
   void initState() {
     super.initState();
     kind = widget.type == T.ceo ? 'Вклад' : 'Зарплата';
+    final d = widget.draft;
+    if (d != null && d.amt.isNotEmpty) {
+      a.text = fmtNum(d.amt[0].a.abs()).replaceAll('\u00A0', '');
+      c = d.amt[0].c;
+      at = DateTime.fromMillisecondsSinceEpoch(d.t);
+    }
     for (final x in [a, r, ga, ra, cx]) {
       x.addListener(() => setState(() {}));
     }
@@ -249,7 +256,11 @@ class _OpFormState extends State<OpForm> {
     }
     setState(() => saving = true);
     try {
-      await store.addOp(o, photoTmp: photo);
+      if (widget.draft != null) {
+        await store.completeDraft(widget.draft!, o, photoTmp: photo);
+      } else {
+        await store.addOp(o, photoTmp: photo);
+      }
     } catch (e) {
       setState(() {
         saving = false;
@@ -398,6 +409,7 @@ class _OpFormState extends State<OpForm> {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(T.titles[type] ?? type, style: const TextStyle(fontSize: 22)),
+      if (widget.draft != null) const Muted('Дооформить черновик: добавьте цель, чек и пару слов. Сумму можно поправить.'),
       ...f,
       const FieldLabel('Когда'),
       OutlinedButton.icon(

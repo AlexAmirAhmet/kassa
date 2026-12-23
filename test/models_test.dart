@@ -96,4 +96,19 @@ void main() {
     expect(d.person('e')!.limUsd, 300);
     expect(d.heldUsd('e').round(), 150);
   });
+
+  test('черновик диктофона, отчёты Excel и записи сохраняются', () {
+    final d = AppData(
+      ops: [Op(id: 'd1', t: 1, by: 'e', who: 'e', type: T.take, amt: [const Amt('USD', -50)], st: 'draft', remind: true)],
+      xls: [Xls(id: 'w-1', kind: 'w', label: 'Неделя', s: 1, e: 2)],
+      clips: {'d1': ['/x/a.m4a']},
+    );
+    final b = AppData.fromJson(d.toJson());
+    expect(b.ops.single.st, 'draft');
+    expect(b.ops.single.remind, isTrue);
+    expect(b.balance()['USD'], -50); // «не оформлено» сразу меняет остаток
+    expect(b.xls.single.st, 'wait');
+    expect(b.clips['d1'], ['/x/a.m4a']);
+    expect(statusNames['draft'], 'не оформлено');
+  });
 }

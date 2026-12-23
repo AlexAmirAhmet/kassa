@@ -9,6 +9,7 @@ import 'lock.dart';
 import 'roles.dart';
 import 'server.dart';
 import 'tabs.dart';
+import 'xls.dart';
 
 class MoreTab extends StatelessWidget {
   const MoreTab({super.key});
@@ -25,6 +26,7 @@ class MoreTab extends StatelessWidget {
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
       const H1('Ещё'),
       item('Отчёт CEO', 'Сводка за период', const ReportScreen()),
+      item('Отчёты Excel', 'Автоотчёты, утверждение, выгрузка', const XlsScreen()),
       item('Пересчёт сейфа', 'Ввести факт и сверить с расчётом', const RecountScreen()),
       item('Курсы валют', 'Курс к доллару для общей суммы', const RatesScreen()),
       item('Пользователи', 'Добавить, отключить', const UsersScreen()),
@@ -182,7 +184,7 @@ class _ReportScreenState extends State<ReportScreen> {
             ] else
               const Muted('Чтобы отправить отчёт CEO, войдите на сервер: Ещё → Сервер.', size: 13),
             const SizedBox(height: 10),
-            const Muted('Архив Excel появится в следующих сборках.', size: 13),
+            TextButton.icon(onPressed: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const XlsScreen())), icon: const Icon(Icons.table_chart_outlined), label: const Text('Отчёты Excel')),
           ]);
         },
       ),

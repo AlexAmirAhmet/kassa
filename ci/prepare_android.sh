@@ -7,6 +7,8 @@ grep -q 'usesCleartextTraffic' "$M" || sed -i '0,/<application/s//<application a
 # В релизной сборке Flutter нет разрешения на интернет по умолчанию.
 grep -q 'android.permission.INTERNET' "$M" || sed -i '0,/<application/s//<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' "$M"
 # Вход по отпечатку пальца или лицу.
+# Диктофон.
+grep -q 'RECORD_AUDIO' "$M" || sed -i '0,/<application/s//<uses-permission android:name="android.permission.RECORD_AUDIO"\/>\n    <application/' "$M"
 grep -q 'USE_BIOMETRIC' "$M" || sed -i '0,/<application/s//<uses-permission android:name="android.permission.USE_BIOMETRIC"\/>\n    <application/' "$M"
 # Имя приложения на телефоне.
 sed -i 's/android:label="kassa"/android:label="Vault"/' "$M"

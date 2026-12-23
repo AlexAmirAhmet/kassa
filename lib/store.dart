@@ -25,6 +25,7 @@ class Store extends ChangeNotifier {
   File get _file => File('${dir.path}/kassa.json');
   File get _syncFile => File('${dir.path}/sync.json');
   Directory get photos => Directory('${dir.path}/photos');
+  Directory get voice => Directory('${dir.path}/voice');
   bool get loggedIn => sync.token != null;
 
   /// Кто я и мои права. Без сервера телефон работает как терминал финансового менеджера.
@@ -68,6 +69,7 @@ class Store extends ChangeNotifier {
     }
     if (data.people.isEmpty) data.people = defaultPeople();
     loaded = true;
+    cleanupClips();
     notifyListeners();
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => syncNow());
     syncNow();
@@ -219,6 +221,132 @@ class Store extends ChangeNotifier {
     await commit();
   }
 
+  // ---------- диктофон ----------
+  /// Перенести записи в папку приложения и привязать к операции (только этот телефон).
+  Future<List<String>> _keepClips(String opId, List<String> tmp) async {
+    await voice.create(recursive: true);
+    final out = <String>[];
+    for (var i = 0; i < tmp.length; i++) {
+      final dst = '${voice.path}/${opId}_${DateTime.now().microsecondsSinceEpoch}_$i.m4a';
+      await File(tmp[i]).copy(dst);
+      out.add(dst);
+    }
+    return out;
+  }
+
+  /// «Не оформлено»: голос + сумма. Сразу уходит финменеджеру и меняет остаток.
+  Future<void> addDraft(String type, Amt a, List<String> tmpClips) async {
+    final t = now();
+    final o = Op(id: newId(), t: t, by: me, who: me, type: type, amt: [a], st: 'draft', log: [
+      [t, 'Голосовой черновик: записей ${tmpClips.length}'],
+      [t, 'Отправлено: «не оформлено»']
+    ]);
+    if (type == T.take) {
+      o.pur = 'цель не указана';
+    } else {
+      o.src = 'источник не указан';
+    }
+    data.clips[o.id] = await _keepClips(o.id, tmpClips);
+    data.ops.add(o);
+    _mark('op', o.id);
+    await commit();
+  }
+
+  Future<void> addClips(Op o, List<String> tmpClips) async {
+    data.clips[o.id] = [...(data.clips[o.id] ?? []), ...await _keepClips(o.id, tmpClips)];
+    await commit();
+  }
+
+  /// Дооформить черновик: та же операция, теперь с целью, чеком и контекстом.
+  Future<void> completeDraft(Op old, Op o, {String? photoTmp}) async {
+    o
+      ..id = old.id
+      ..t = old.t
+      ..log = [...old.log, [now(), 'Дооформил: $myName'], ...o.log.skip(1)];
+    if (photoTmp != null) {
+      await photos.create(recursive: true);
+      final dst = '${photos.path}/${o.id}.jpg';
+      await File(photoTmp).copy(dst);
+      if (await File(dst).length() > 350000) await shrinkPhoto(File(dst), side: 1280, quality: 60);
+      o.photo = dst;
+      if (loggedIn) sync.photosUp.add(o.id);
+    }
+    final i = data.ops.indexWhere((x) => x.id == old.id);
+    if (i >= 0) data.ops[i] = o;
+    _mark('op', o.id);
+    await commit();
+  }
+
+  Future<void> remindOp(Op o) async {
+    o.remind = true;
+    o.log.add([now(), 'Напоминание от $myName: дооформить']);
+    _mark('op', o.id);
+    await commit();
+  }
+
+  /// Записи удаляются сами через 7 дней после утверждения (или отмены) операции.
+  Future<void> cleanupClips() async {
+    final limit = now() - 7 * 86400000;
+    for (final id in data.clips.keys.toList()) {
+      final o = data.ops.where((x) => x.id == id).firstOrNull;
+      final done = o == null || o.st == 'ok' || o.st == 'self' || o.st == 'cancelled';
+      final last = o == null || o.log.isEmpty ? 0 : (o.log.last[0] as num).toInt();
+      if (done && last < limit) {
+        for (final f in data.clips[id]!) {
+          try {
+            await File(f).delete();
+          } catch (_) {}
+        }
+        data.clips.remove(id);
+      }
+    }
+  }
+
+  Future<void> deleteClips(String id) async {
+    for (final f in data.clips[id] ?? <String>[]) {
+      try {
+        await File(f).delete();
+      } catch (_) {}
+    }
+    data.clips.remove(id);
+    await commit();
+  }
+
+  // ---------- отчёты Excel ----------
+  Map<String, dynamic> get auto => Map<String, dynamic>.from((data.cfg['auto'] as Map?) ?? {'w': true, 'm': true, 'q': true, 'y': true, 'cn': 10, 'ct': '09:00'});
+
+  Future<void> setAuto(Map<String, dynamic> a) async {
+    data.cfg['auto'] = a;
+    _mark('cfg', 'main');
+    await commit();
+  }
+
+  Future<void> approveXls(Xls x) async {
+    x.st = 'ok';
+    x.at = now();
+    _mark('xls', x.id);
+    await commit();
+    await syncNow(); // сервер сразу собирает файл
+  }
+
+  /// Разовая выгрузка за любые даты: сервер собирает Excel сразу.
+  Future<String> makeXls(int s, int e) async {
+    final j = await apiPost('/api/xls/make', {'s': s, 'e': e}, token: sync.token, as: sync.as);
+    await syncNow();
+    return j['id'] as String;
+  }
+
+  /// Скачать файл отчёта во временную папку: (путь, имя файла).
+  Future<(String, String)> fetchXls(String id) async {
+    final j = await apiPost('/api/xls/get', {'id': id}, token: sync.token, as: sync.as);
+    final name = (j['name'] as String?) ?? 'Vault.xlsx';
+    final d = Directory('${dir.path}/xlsx');
+    await d.create(recursive: true);
+    final f = File('${d.path}/$name');
+    await f.writeAsBytes(base64Decode(j['data'] as String), flush: true);
+    return (f.path, name);
+  }
+
   /// Ручной курс к доллару (если обменов этой валюты не было). null — убрать.
   Future<void> setManualRate(String c, double? v) async {
     final r = Map<String, dynamic>.from((data.cfg['rates'] as Map?) ?? {});
@@ -341,6 +469,7 @@ class Store extends ChangeNotifier {
       data.reports.clear();
       data.people = defaultPeople();
       data.cfg = {};
+      data.xls.clear();
       sync.dirty.clear();
       sync.photosUp.clear();
       _gen.clear();
@@ -432,6 +561,14 @@ class Store extends ChangeNotifier {
         } else {
           data.reports.add(r);
         }
+      } else if (kind == 'xls') {
+        final x = Xls.fromJson(body);
+        final i = data.xls.indexWhere((e) => e.id == x.id);
+        if (i >= 0) {
+          data.xls[i] = x;
+        } else {
+          data.xls.add(x);
+        }
       } else if (kind == 'cfg') {
         data.cfg = Map<String, dynamic>.from(body)..remove('id');
       } else if (kind == 'recount') {
@@ -478,6 +615,11 @@ class Store extends ChangeNotifier {
         break;
       case 'cfg':
         return {'kind': kind, 'id': id, 'body': {...data.cfg, 'id': id}};
+      case 'xls':
+        for (final x in data.xls) {
+          if (x.id == id) return {'kind': kind, 'id': id, 'body': x.toJson()};
+        }
+        break;
     }
     return null;
   }
@@ -526,6 +668,7 @@ class Store extends ChangeNotifier {
         data.rc.clear();
         data.tickets.clear();
         data.reports.clear();
+        data.xls.clear();
         data.people.clear();
         sync.dirty.clear();
         sync.photosUp.clear();
@@ -590,6 +733,7 @@ class Store extends ChangeNotifier {
         }
       }
       sync.lastOk = DateTime.now().millisecondsSinceEpoch;
+      await cleanupClips();
       online = true;
       syncError = '';
       await _save();

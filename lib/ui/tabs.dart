@@ -138,13 +138,14 @@ class _RequestsTabState extends State<RequestsTab> {
   String tab = 'Все';
   @override
   Widget build(BuildContext context) {
-    var list = store.data.sorted().where((o) => o.st == 'pend' || o.st == 'query').toList();
+    var list = store.data.sorted().where((o) => o.st == 'pend' || o.st == 'query' || o.st == 'draft').toList();
     if (tab == 'Сотрудники') list = list.where((o) => o.type != T.ceo && o.st == 'pend').toList();
+    if (tab == 'Не оформлено') list = list.where((o) => o.st == 'draft').toList();
     if (tab == 'CEO') list = list.where((o) => o.type == T.ceo).toList();
     if (tab == 'На уточнении') list = list.where((o) => o.st == 'query').toList();
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
       const H1('Заявки'),
-      Chips(opts: const ['Все', 'Сотрудники', 'CEO', 'На уточнении'], value: tab, onSel: (v) => setState(() => tab = v)),
+      Chips(opts: const ['Все', 'Не оформлено', 'Сотрудники', 'CEO', 'На уточнении'], value: tab, onSel: (v) => setState(() => tab = v)),
       const SizedBox(height: 12),
       if (!store.loggedIn) const Muted('Заявки от сотрудников приходят через сервер. Войдите: Ещё → Сервер.', size: 15),
       if (store.loggedIn && list.isEmpty) const Padding(padding: EdgeInsets.only(top: 24), child: Center(child: Muted('Всё подтверждено. Новых заявок нет.'))),

@@ -174,7 +174,7 @@ class _ShellState extends State<Shell> {
   List<_Tab> _tabs() {
     final d = store.data, me = store.me;
     void go(int i) => setState(() => tab = i);
-    final openReq = d.ops.where((o) => o.st == 'pend' || o.st == 'query').length;
+    final openReq = d.ops.where((o) => o.st == 'pend' || o.st == 'query' || o.st == 'draft').length;
     final myQuery = d.ops.where((o) => o.who == me && o.st == 'query').length;
     final mine = ('Мои заявки', Icons.inbox_outlined, MyRequestsTab(), myQuery);
     if (store.selfSpace) {

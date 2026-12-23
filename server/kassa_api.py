@@ -23,6 +23,9 @@ import ssl
 import sys
 import threading
 import time
+import zipfile
+from datetime import datetime, timedelta, timezone
+from xml.sax.saxutils import escape as xesc
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOME = os.path.expanduser('~')
@@ -31,9 +34,10 @@ DB = os.path.join(DATA, 'kassa.db')
 CERT = os.path.join(DATA, 'tls', 'cert.pem')
 KEY = os.path.join(DATA, 'tls', 'key.pem')
 PORT = int(os.environ.get('KASSA_PORT', '8443'))
-KINDS = ('op', 'person', 'recount', 'ticket', 'report', 'cfg')
+KINDS = ('op', 'person', 'recount', 'ticket', 'report', 'cfg', 'xls')
 ROLES = ('treasurer', 'ceo', 'admin', 'employee')
 MAX_BODY = 4_000_000
+TZ = timezone(timedelta(hours=float(os.environ.get('KASSA_TZ', '5'))))  # время компании (Ашхабад)
 MAX_PHOTO = 600_000  # телефон сжимает чек до ~100–150 КБ; больше — просим дожать (413)
 
 _lock = threading.Lock()
@@ -179,13 +183,16 @@ def allow(c, u, kind, did, b):
     role, me = u['role'], u['person']
     old = get_doc(c, kind, did)
     if role == 'treasurer' and kind in ('op', 'recount'):
+        if kind == 'op' and old and old.get('st') == 'draft' and old.get('who') != me and b.get('st') in ('ok', 'self'):
+            return None  # неоформленное подтвердить нельзя, только напомнить
         return b
     if kind == 'op':
         if b.get('who') != me or (old and old.get('who') != me):
             return None
         if old and old.get('st') in DONE:
             return None  # подтверждённое меняет только финансовый менеджер
-        b['st'] = 'pend'
+        # «Не оформлено» (диктофон): остаётся черновиком, пока автор не дооформит.
+        b['st'] = 'draft' if b.get('st') == 'draft' and (not old or old.get('st') == 'draft') else 'pend'
         b['by'] = (old or {}).get('by', me)
         return b
     if kind == 'person':
@@ -221,6 +228,12 @@ def allow(c, u, kind, did, b):
         else:
             b['st'] = 'Отправлено'
         return b
+    if kind == 'xls':
+        if role == 'treasurer' and old and old.get('st') == 'wait' and b.get('st') == 'ok':
+            nb = dict(old)
+            nb.update(st='ok', at=now_ms(), by=me)
+            return nb
+        return None
     if kind == 'cfg':
         return b if role in ('treasurer', 'admin') and did == 'main' else None
     if kind == 'report':
@@ -268,6 +281,8 @@ def api_sync(c, u, body):
             continue
         if nb != b or get_doc(c, kind, did) != nb:
             put_doc(c, u, kind, did, nb)
+        if kind == 'xls' and nb.get('st') == 'ok':
+            write_xlsx(c, nb)
         accepted += 1
     if accepted or rejected:
         audit(c, u['login'], 'sync', f'{accepted} приняты, {len(rejected)} отклонены')
@@ -330,6 +345,234 @@ def api_photo_get(c, u, body):
         return {'data': base64.b64encode(f.read()).decode()}
 
 
+# ---------------- отчёты Excel ----------------
+
+TNAMES = {'open': 'Стартовый остаток', 'take': 'взял', 'put': 'положил', 'ret': 'вернул долг', 'rep': 'отчёт по подотчёту',
+          'exch': 'Обмен', 'xfer': 'Передача из другой кассы', 'ceo': 'движение CEO', 'sal': 'зарплата'}
+STN = {'ok': 'подтверждено', 'self': 'самоподтверждение', 'pend': 'ждёт', 'query': 'на уточнении', 'draft': 'не оформлено', 'cancelled': 'отменено'}
+CURN = {'TMT': 'ман', 'USD': '$', 'RUB': '₽'}
+
+
+def _col(i):
+    s = ''
+    i += 1
+    while i:
+        i, r = divmod(i - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def _sheet_xml(rows):
+    out = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+           '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>']
+    for i in range(max((len(r) for r in rows), default=1)):
+        w = max((len(str(r[i])) for r in rows if i < len(r)), default=8)
+        out.append(f'<col min="{i + 1}" max="{i + 1}" width="{min(60, max(9, w + 2))}" customWidth="1"/>')
+    out.append('</cols><sheetData>')
+    for ri, r in enumerate(rows):
+        out.append(f'<row r="{ri + 1}">')
+        for ci, v in enumerate(r):
+            ref = f'{_col(ci)}{ri + 1}'
+            st = ' s="1"' if ri == 0 else ''
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                out.append(f'<c r="{ref}"{st}><v>{round(v, 2)}</v></c>')
+            else:
+                out.append(f'<c r="{ref}" t="inlineStr"{st}><is><t xml:space="preserve">{xesc(str(v))}</t></is></c>')
+        out.append('</row>')
+    out.append('</sheetData></worksheet>')
+    return ''.join(out)
+
+
+def xlsx_bytes(sheets):
+    """Файл Excel без сторонних библиотек: [(имя листа, строки)]."""
+    import io
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+                   + ''.join(f'<Override PartName="/xl/worksheets/sheet{i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' for i in range(len(sheets))) + '</Types>')
+        z.writestr('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+        z.writestr('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+                   + ''.join(f'<sheet name="{xesc(n)}" sheetId="{i + 1}" r:id="rId{i + 1}"/>' for i, (n, _) in enumerate(sheets)) + '</sheets></workbook>')
+        z.writestr('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                   + ''.join(f'<Relationship Id="rId{i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{i + 1}.xml"/>' for i in range(len(sheets)))
+                   + f'<Relationship Id="rId{len(sheets) + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')
+        z.writestr('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>')
+        for i, (_, rows) in enumerate(sheets):
+            z.writestr(f'xl/worksheets/sheet{i + 1}.xml', _sheet_xml(rows))
+    return buf.getvalue()
+
+
+def _fmt_t(t):
+    return datetime.fromtimestamp(t / 1000, TZ).strftime('%d.%m.%Y %H:%M')
+
+
+def report_sheets(c, s, e):
+    ops = [b for (b,) in ((json.loads(r[0]),) for r in c.execute("SELECT body FROM docs WHERE kind='op'")) if b.get('st') != 'cancelled']
+    people = {b['id']: b for b in (json.loads(r[0]) for r in c.execute("SELECT body FROM docs WHERE kind='person'"))}
+    nm = lambda i: (people.get(i) or {}).get('n') or ('Другая касса' if i == 'xsafe' else i)
+    st, inn, out, end = {}, {}, {}, {}
+    add = lambda m, k, a: m.__setitem__(k, m.get(k, 0) + a)
+    for o in ops:
+        t = o.get('t', 0)
+        if t > e:
+            continue
+        for x in o.get('amt') or []:
+            add(end, x['c'], x['a'])
+            if t < s or o.get('type') == 'open':
+                add(st, x['c'], x['a'])
+            elif o.get('type') != 'exch':
+                add(inn if x['a'] > 0 else out, x['c'], x['a'])
+    summary = [['Валюта', 'Было', 'Пришло', 'Ушло', 'Стало']] + [[CURN.get(k, k), st.get(k, 0), inn.get(k, 0), out.get(k, 0), end[k]] for k in sorted(end)]
+    lst = sorted((o for o in ops if s <= o.get('t', 0) <= e and o.get('type') != 'open'), key=lambda o: o.get('t', 0))
+    rows = [['Дата', 'Кто', 'Операция', 'Сумма', 'Валюта', 'Статус', 'Комментарий']]
+    took, now = {}, now_ms()
+    for o in lst:
+        ty = o.get('type')
+        what = TNAMES.get(ty, ty)
+        if ty == 'take':
+            what += ' · ' + (o.get('pur') or '')
+        if ty == 'put':
+            what += ' · ' + (o.get('src') or '')
+        if ty == 'exch':
+            what += ' у ' + (o.get('dealer') or '')
+        amts = o.get('amt') or ([o['spent']] if o.get('spent') else [o['pa']] if o.get('pa') else [])
+        for i, x in enumerate(amts or [{'c': '', 'a': 0}]):
+            rows.append([_fmt_t(o.get('t', 0)), nm(o.get('who', '')) if i == 0 else '', what if i == 0 else '', x.get('a', 0), CURN.get(x.get('c'), x.get('c', '')),
+                         STN.get(o.get('st'), o.get('st', '')) if i == 0 else '', o.get('note', '') if i == 0 else ''])
+        if ty in ('take', 'sal'):
+            for x in o.get('amt') or []:
+                took.setdefault(o.get('who'), {})
+                add(took[o.get('who')], x['c'], -x['a'])
+    debt, adv = {}, {}
+    for o in ops:
+        w, ty = o.get('who'), o.get('type')
+        for x in o.get('amt') or []:
+            if (ty == 'take' and o.get('pur') == 'Личное') or ty == 'ret':
+                add(debt.setdefault(w, {}), x['c'], -x['a'])
+            if (ty == 'take' and o.get('pur') == 'Подотчёт') or ty == 'rep':
+                add(adv.setdefault(w, {}), x['c'], -x['a'])
+        if ty == 'rep' and o.get('spent'):
+            add(adv.setdefault(w, {}), o['spent']['c'], -o['spent']['a'])
+    txt = lambda m: ', '.join(f"{round(a, 2):g} {CURN.get(k, k)}" for k, a in sorted((m or {}).items()) if abs(a) > 0.004)
+    ppl = [['Имя', 'Взял за период', 'Личный долг сейчас', 'Подотчёт сейчас']]
+    for pid in sorted(set(took) | set(debt) | set(adv), key=nm):
+        r = [nm(pid), txt(took.get(pid)), txt(debt.get(pid)), txt(adv.get(pid))]
+        if any(r[1:]):
+            ppl.append(r)
+    return [('Сводка', summary), ('Операции', rows), ('Люди', ppl)]
+
+
+def xls_path(did):
+    if not PHOTO_ID.match(did or ''):
+        raise ApiError(400, 'Неверный номер отчёта')
+    d = os.path.join(DATA, 'xlsx')
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, did + '.xlsx')
+
+
+def write_xlsx(c, doc):
+    path = xls_path(doc['id'])
+    if not os.path.exists(path):
+        with open(path + '.tmp', 'wb') as f:
+            f.write(xlsx_bytes(report_sheets(c, doc['s'], doc['e'])))
+        os.replace(path + '.tmp', path)
+
+
+def _ms(d):
+    return int(d.timestamp() * 1000)
+
+
+def due_periods(cfg, now=None):
+    """Какие отчёты пора собрать: последний закончившийся период каждого включённого вида."""
+    a = (cfg or {}).get('auto') or {'w': True, 'm': True, 'q': True, 'y': True}
+    n = now or datetime.now(TZ)
+    today = n.replace(hour=0, minute=0, second=0, microsecond=0)
+    out = []
+    if a.get('d'):
+        s = today - timedelta(days=1)
+        out.append(('d', 'День ' + s.strftime('%d.%m.%Y'), s, today))
+    if a.get('w') and (n.weekday() > 0 or n.hour >= 9):
+        mon = today - timedelta(days=today.weekday())
+        s = mon - timedelta(days=7)
+        out.append(('w', f"Неделя {s.strftime('%d.%m')}–{(mon - timedelta(days=1)).strftime('%d.%m.%Y')}", s, mon))
+    m0 = today.replace(day=1)
+    if a.get('m'):
+        s = (m0 - timedelta(days=1)).replace(day=1)
+        out.append(('m', 'Месяц ' + s.strftime('%m.%Y'), s, m0))
+    q0 = m0.replace(month=(m0.month - 1) // 3 * 3 + 1)
+    if a.get('q'):
+        s = (q0 - timedelta(days=1)).replace(day=1)
+        s = s.replace(month=(s.month - 1) // 3 * 3 + 1)
+        out.append(('q', f"{(s.month - 1) // 3 + 1} квартал {s.year}", s, q0))
+    h0 = m0.replace(month=1 if m0.month <= 6 else 7)
+    if a.get('h'):
+        s = (h0 - timedelta(days=1)).replace(day=1)
+        s = s.replace(month=1 if s.month <= 6 else 7)
+        out.append(('h', f"{1 if s.month == 1 else 2} полугодие {s.year}", s, h0))
+    y0 = m0.replace(month=1)
+    if a.get('y'):
+        s = y0.replace(year=y0.year - 1)
+        out.append(('y', f"{s.year} год", s, y0))
+    if a.get('cu'):
+        try:
+            n_days = max(1, int(a.get('cn') or 1))
+            hh, mm = (a.get('ct') or '09:00').split(':')
+            start = datetime.strptime(a.get('cf'), '%Y-%m-%d').replace(tzinfo=TZ, hour=int(hh), minute=int(mm))
+            k = int((n - start).total_seconds() // (n_days * 86400))
+            if k >= 1:
+                e = start + timedelta(days=k * n_days)
+                s = e - timedelta(days=n_days)
+                out.append(('c', f"Свой период {s.strftime('%d.%m')}–{(e - timedelta(minutes=1)).strftime('%d.%m.%Y')}", s, e))
+        except (ValueError, TypeError):
+            pass
+    return [(k, label, _ms(s), _ms(e) - 1) for k, label, s, e in out]
+
+
+def make_due(c):
+    cfg = get_doc(c, 'cfg', 'main') or {}
+    for k, label, s, e in due_periods(cfg):
+        did = f"{k}-{datetime.fromtimestamp(s / 1000, TZ).strftime('%Y%m%d')}-{datetime.fromtimestamp(e / 1000, TZ).strftime('%Y%m%d')}"
+        if get_doc(c, 'xls', did) is None:
+            put_doc(c, {'login': 'server'}, 'xls', did, {'id': did, 'kind': k, 'label': label, 's': s, 'e': e, 'st': 'wait', 't': now_ms()})
+
+
+def _scheduler():
+    while True:
+        try:
+            with _lock, db() as c:
+                make_due(c)
+        except Exception as e:  # не роняем сервер
+            sys.stderr.write(f'scheduler: {e!r}\n')
+        time.sleep(600)
+
+
+def api_xls_make(c, u, body):
+    """Разовый отчёт за любые даты (финменеджер): сразу готов, без утверждения."""
+    if u['role'] != 'treasurer':
+        raise ApiError(403, 'Только финансовый менеджер')
+    s, e = int(body.get('s', 0)), int(body.get('e', 0))
+    if not s or not e or e < s:
+        raise ApiError(400, 'Неверный период')
+    did = f"r-{datetime.fromtimestamp(s / 1000, TZ).strftime('%Y%m%d')}-{datetime.fromtimestamp(e / 1000, TZ).strftime('%Y%m%d')}-{secrets.token_hex(2)}"
+    doc = {'id': did, 'kind': 'r', 'label': f"Выгрузка {datetime.fromtimestamp(s / 1000, TZ).strftime('%d.%m.%Y')}–{datetime.fromtimestamp(e / 1000, TZ).strftime('%d.%m.%Y')}",
+           's': s, 'e': e, 'st': 'ok', 't': now_ms(), 'at': now_ms(), 'by': u['person']}
+    put_doc(c, u, 'xls', did, doc)
+    write_xlsx(c, doc)
+    return {'id': did}
+
+
+def api_xls_get(c, u, body):
+    if u['role'] not in ('treasurer', 'ceo'):
+        raise ApiError(403, 'Нет доступа')
+    did = str(body.get('id', ''))
+    doc = get_doc(c, 'xls', did)
+    if not doc or doc.get('st') != 'ok':
+        raise ApiError(404, 'Отчёт ещё не утверждён')
+    write_xlsx(c, doc)
+    with open(xls_path(did), 'rb') as f:
+        return {'name': f"Vault_{doc.get('label', did)}.xlsx".replace(' ', '_').replace('/', '-'), 'data': base64.b64encode(f.read()).decode()}
+
+
 def new_code():
     return f'{secrets.randbelow(10**6):06d}'
 
@@ -376,9 +619,10 @@ def api_users(c, u):
 
 def wipe(c):
     """Сброс тестовых данных: операции, пересчёты, отчёты, обращения, фото. Люди и входы остаются."""
-    c.execute("DELETE FROM docs WHERE kind!='person'")
+    c.execute("DELETE FROM docs WHERE kind NOT IN ('person', 'cfg')")
     import shutil
     shutil.rmtree(os.path.join(DATA, 'photos'), ignore_errors=True)
+    shutil.rmtree(os.path.join(DATA, 'xlsx'), ignore_errors=True)
     c.execute("UPDATE meta SET v=? WHERE k='epoch'", (secrets.token_hex(8),))
 
 
@@ -445,6 +689,9 @@ class H(BaseHTTPRequestHandler):
                     res = api_sync(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')), body)
                 elif self.path == '/api/me':
                     res = {'user': user_by_token(c, self.headers.get('Authorization'))}
+                elif self.path in ('/api/xls/make', '/api/xls/get'):
+                    u = user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As'))
+                    res = api_xls_make(c, u, body) if self.path == '/api/xls/make' else api_xls_get(c, u, body)
                 elif self.path == '/api/reset':
                     res = api_reset(c, user_by_token(c, self.headers.get('Authorization')))
                 elif self.path in ('/api/photo/put', '/api/photo/get', '/api/adduser', '/api/users'):
@@ -502,6 +749,7 @@ def serve():
     ctx.load_cert_chain(CERT, KEY)
     srv.ctx = ctx
     threading.Thread(target=_watch_self, daemon=True).start()
+    threading.Thread(target=_scheduler, daemon=True).start()
     print(f'kassa api on :{PORT}', flush=True)
     srv.serve_forever()
 

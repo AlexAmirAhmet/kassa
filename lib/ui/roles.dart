@@ -10,6 +10,8 @@ import 'lock.dart';
 import 'more.dart';
 import 'op_form.dart';
 import 'server.dart';
+import 'voice.dart';
+import 'xls.dart';
 
 // ======================= общие куски =======================
 
@@ -34,6 +36,7 @@ class ReqCard extends StatelessWidget {
         Row(children: [
           Expanded(child: Text(d.whoName(o), style: const TextStyle(fontWeight: FontWeight.w500))),
           if (o.type == T.ceo) Padding(padding: const EdgeInsets.only(right: 8), child: statusDot(context, 'движение CEO', accent(context))),
+          if (o.st == 'draft') Padding(padding: const EdgeInsets.only(right: 8), child: statusDot(context, 'не оформлено', draftC(context))),
           Muted(when(o.t), size: 13),
         ]),
         Muted(d.title(o)),
@@ -51,9 +54,18 @@ class ReqCard extends StatelessWidget {
             decoration: BoxDecoration(border: Border(left: BorderSide(color: errC(context), width: 2))),
             child: Text('Уточнение: ${o.q}'),
           ),
+        if (o.st == 'draft')
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Muted(o.remind ? 'Напоминание отправлено. Сумма уже учтена в остатке.' : 'Голосовой черновик: сумма уже учтена в остатке. Не хватает цели, чеков и контекста — утвердить можно после дооформления.', size: 13),
+          ),
         const SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          if (store.isTreasurer && !store.selfSpace) ...[
+          if (o.st == 'draft' && o.who != store.me) ...[
+            if (store.isTreasurer && !store.selfSpace) OutlinedButton(onPressed: o.remind ? null : () => store.remindOp(o), child: Text(o.remind ? 'Напомнили' : 'Напомнить оформить')),
+          ] else if (o.st == 'draft') ...[
+            FilledButton(onPressed: () => openOpForm(context, type: o.type, who: o.who, draft: o), child: const Text('Дооформить')),
+          ] else if (store.isTreasurer && !store.selfSpace) ...[
             FilledButton(onPressed: () => store.confirmOp(o), child: Text(o.type == T.xfer ? 'Получил' : 'Подтвердить')),
             if (o.st == 'pend') OutlinedButton(onPressed: () => queryDialog(context, o), child: const Text('На уточнение')),
           ] else if (mine && o.st == 'query')
@@ -224,6 +236,11 @@ class EmpHomeTab extends StatelessWidget {
       KV('Мой долг', debtTxt(s.d).isEmpty ? 'нет' : debtTxt(s.d)),
       KV('Подотчёт', debtTxt(s.v).isEmpty ? 'нет' : debtTxt(s.v)),
       if (s.over) Text('Просрочен возврат личного долга', style: TextStyle(color: errC(context))),
+      const MicCard(),
+      if (mine.any((o) => o.st == 'draft')) ...[
+        H2('Не оформлено · ${mine.where((o) => o.st == 'draft').length}'),
+        for (final o in mine.where((o) => o.st == 'draft')) DraftCard(o),
+      ],
       if (pend + q > 0)
         bigCard(context, 'Мои заявки', [if (pend > 0) 'ждут подтверждения: $pend', if (q > 0) 'на уточнении: $q'].join(' · '), pend + q, toRequests ?? () {}, err: q > 0),
       const H2('Записать'),
@@ -247,7 +264,7 @@ class EmpHomeTab extends StatelessWidget {
       Muted(store.isTreasurer ? 'Свои операции вы подтверждаете сами.' : 'Заявка сразу уходит на подтверждение. Если финансового менеджера нет на месте, деньги можно взять — главное записать.', size: 13),
       const H2('Мои операции'),
       for (final o in mine.where((o) => o.st == 'query')) ReqCard(o),
-      for (final o in mine.where((o) => o.st != 'query').take(10)) OpTile(o),
+      for (final o in mine.where((o) => o.st != 'query' && o.st != 'draft').take(10)) OpTile(o),
       if (mine.isEmpty) const Muted('Пока нет операций'),
       const SizedBox(height: 16),
       if (!store.hasSpaces) const Muted('Остаток всего сейфа видят финансовый менеджер и CEO.', size: 13),
@@ -406,7 +423,7 @@ class CeoReportsTab extends StatelessWidget {
           right: statusDot(context, r.st == 'Отправлен' ? 'новый' : 'прочитан', r.st == 'Отправлен' ? warnC(context) : muted(context)),
         ),
       const SizedBox(height: 16),
-      const Muted('Архив Excel появится в следующих сборках.', size: 13),
+      OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)), onPressed: () => push(context, const XlsScreen()), icon: const Icon(Icons.table_chart_outlined), label: const Text('Архив Excel')),
     ]);
   }
 }
