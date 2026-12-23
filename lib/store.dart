@@ -482,21 +482,36 @@ class Store extends ChangeNotifier {
     await commit();
   }
 
+  /// Начальный остаток. Если операции уже записаны, пересчёт сделан после них:
+  /// стартовый остаток = пересчитано − уже записанное, и ставится раньше первой операции.
+  static String _dd(int t) {
+    final d = DateTime.fromMillisecondsSinceEpoch(t);
+    return '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+  }
+
   Future<void> start(Map<String, double> fact) async {
-    final t = DateTime.now().millisecondsSinceEpoch;
+    final nowT = now();
+    final cur = data.balance();
+    final first = data.act.where((o) => o.type != T.open).fold<int?>(null, (m, o) => m == null || o.t < m ? o.t : m);
+    final t = first == null ? nowT : first - 60000;
+    final amt = <Amt>[];
+    for (final c in {...fact.keys, ...cur.keys}) {
+      final v = (fact[c] ?? 0) - (cur[c] ?? 0);
+      if (v.abs() > 0.004) amt.add(Amt(c, v));
+    }
     final o = Op(
       id: newId(),
       t: t,
       by: me,
       who: me,
       type: T.open,
-      amt: fact.entries.where((e) => e.value.abs() > 0.004).map((e) => Amt(e.key, e.value)).toList(),
-      note: 'После пересчёта сейфа',
+      amt: amt,
+      note: first == null ? 'После пересчёта сейфа' : 'По пересчёту ${_dd(nowT)} с учётом уже записанных операций',
       log: [
-        [t, 'Записал: $myName']
+        [nowT, 'Записал: $myName']
       ],
     );
-    final r = Recount(t, fact, Map.of(fact));
+    final r = Recount(nowT, fact, Map.of(fact));
     data.ops.add(o);
     data.rc.add(r);
     _mark('op', o.id);

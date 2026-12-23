@@ -140,7 +140,8 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
     ];
 
     final sp = sel == null ? null : parts.where((p) => p.$1 == sel).firstOrNull;
-    final center1 = sp == null ? '≈ ${fmtNum(tot.roundToDouble())}' : fmtNum((b[sp.$1] ?? 0).roundToDouble());
+    final neg = tot < -0.5;
+    final center1 = sp == null ? '≈ ${neg ? '−' : ''}${fmtNum(tot.roundToDouble())}' : fmtNum((b[sp.$1] ?? 0).roundToDouble());
     final center2 = sp == null
         ? '\$ в сейфе'
         : sp.$1 == 'USD'
@@ -183,7 +184,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: size * 0.2),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      FittedBox(child: Text(center1, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w300, height: 1.1))),
+                      FittedBox(child: Text(center1, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w300, height: 1.1, color: neg && sp == null ? errC(context) : null))),
                       FittedBox(child: Muted(center2, size: 12)),
                     ]),
                   ),
@@ -220,6 +221,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
           ]),
         ),
       ]),
+      if (neg) Padding(padding: const EdgeInsets.only(top: 6), child: Text('В сейфе меньше нуля — проверьте, введён ли начальный остаток.', style: TextStyle(color: errC(context), fontSize: 13))),
       if (rateTxt.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Muted(rateTxt, size: 12)),
       if (noRate.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Muted('Нет курса для: ${noRate.map(cl).join(', ')} — не входят в общую сумму', size: 12)),
       const SizedBox(height: 12),

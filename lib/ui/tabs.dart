@@ -39,9 +39,14 @@ class HomeTab extends StatelessWidget {
                 ),
               ),
       ),
-      if (d.ops.isEmpty) ...[
+      // Кнопка остаётся, пока начальный остаток не введён — даже если операции уже есть.
+      if (!d.ops.any((o) => o.type == T.open && o.active)) ...[
         const H1('Начнём'),
-        const Muted('Пересчитайте наличные в сейфе и введите, сколько сейчас лежит по каждой валюте. С этого начнётся учёт.', size: 15),
+        Muted(
+            d.ops.isEmpty
+                ? 'Пересчитайте наличные в сейфе и введите, сколько сейчас лежит по каждой валюте. С этого начнётся учёт.'
+                : 'Начальный остаток ещё не введён, а операций уже ${d.act.length}. Пересчитайте сейф сейчас и введите, сколько лежит — уже записанное учтётся само.',
+            size: 15),
         const SizedBox(height: 14),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
@@ -59,7 +64,10 @@ class HomeTab extends StatelessWidget {
           return Padding(
             padding: const EdgeInsets.only(top: 2, bottom: 4),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Всего ≈ ${fmtNum(d.toUsd(b, r).roundToDouble())} \$', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500)),
+              Builder(builder: (_) {
+                final t = d.toUsd(b, r);
+                return Text('Всего ≈ ${t < -0.5 ? '−' : ''}${fmtNum(t.roundToDouble())} \$', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: t < -0.5 ? errC(context) : null));
+              }),
               if (rt.isNotEmpty) Muted(rt, size: 12),
               if (nr.isNotEmpty) Muted('Нет курса: ${nr.map(cl).join(', ')} — задайте в Ещё → Курсы валют', size: 12),
             ]),
