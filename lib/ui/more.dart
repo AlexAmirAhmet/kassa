@@ -322,7 +322,7 @@ class UsersScreen extends StatelessWidget {
         body: AnimatedBuilder(
           animation: store,
           builder: (c, _) => ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 100), children: [
-            for (final p in store.data.people)
+            for (final p in store.data.ranked())
               LineRow(
                 left: TwoLine(p.n, [p.r, p.st == 'on' ? 'активен' : p.st == 'wait' ? 'ждёт утверждения CEO' : p.st == 'rejected' ? 'отклонён' : 'отключён'].where((x) => x.isNotEmpty).join(' · ')),
                 right: p.rights != 'employee' || p.id == store.me || p.st == 'wait' || p.st == 'rejected'
@@ -366,7 +366,7 @@ class LimitsScreen extends StatelessWidget {
   Widget build(BuildContext context) => _page(context, 'Лимиты', () => [
         const Muted('Сколько человек может держать у себя без согласия (личный долг и подотчёт), в долларах. Лимиты задаёт CEO.'),
         const SizedBox(height: 8),
-        for (final p in store.data.people.where((p) => p.st == 'on'))
+        for (final p in store.data.ranked(store.data.people.where((p) => p.st == 'on')))
           LineRow(
             left: TwoLine(p.n, p.r),
             right: p.limUsd == null ? const Muted('без лимита') : Text(money(p.limUsd!, 'USD')),

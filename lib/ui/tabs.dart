@@ -164,7 +164,7 @@ class PeopleTab extends StatelessWidget {
       const H1('Люди'),
       const Muted('Кто сколько должен сейфу'),
       const SizedBox(height: 8),
-      for (final p in d.people.where((p) => p.st != 'rejected'))
+      for (final p in d.ranked(d.people.where((p) => p.st != 'rejected')))
         Builder(builder: (c) {
           final s = d.pstat(p.id);
           return LineRow(

@@ -239,8 +239,9 @@ class _ShellState extends State<Shell> {
               titleSpacing: 16,
               title: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                 Text(store.myName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, height: 1.1)),
-                const SizedBox(height: 4),
-                Container(
+                if (!store.hasSpaces) const SizedBox(height: 4),
+                if (!store.hasSpaces)
+                  Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                   decoration: BoxDecoration(color: pill.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(99)),
                   child: Text(rightsNames[store.uiRole] ?? store.uiRole, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: pill)),

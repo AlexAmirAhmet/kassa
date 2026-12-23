@@ -111,4 +111,26 @@ void main() {
     expect(b.clips['d1'], ['/x/a.m4a']);
     expect(statusNames['draft'], 'не оформлено');
   });
+
+  test('взял для другого: долг на взявшем, пока получатель не подтвердил', () {
+    final o = Op(id: 'f', t: 1, by: 'a', who: 'b', via: 'a', type: T.take, pur: 'Личное', amt: [const Amt('USD', -100)]);
+    final d = AppData(ops: [o]);
+    expect(d.pstat('a').d['USD'], 100);
+    expect(d.pstat('b').d['USD'], isNull);
+    o.ack = true;
+    expect(d.pstat('b').d['USD'], 100);
+    expect(d.pstat('a').d['USD'], isNull);
+    expect(d.title(o).contains('через'), isTrue);
+  });
+
+  test('люди по иерархии', () {
+    final d = AppData(people: [
+      Person(id: 'e2', n: 'Яков'),
+      Person(id: 't', n: 'Борис', rights: 'treasurer'),
+      Person(id: 'e1', n: 'Алим'),
+      Person(id: 'a', n: 'Вера', rights: 'admin'),
+      Person(id: 'c', n: 'Глеб', rights: 'ceo'),
+    ]);
+    expect(d.ranked().map((p) => p.id).toList(), ['c', 'a', 't', 'e1', 'e2']);
+  });
 }

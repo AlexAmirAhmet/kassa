@@ -88,7 +88,7 @@ class T {
   };
 }
 
-const purposes = ['Личное', 'Подотчёт', 'Расход компании'];
+const purposes = ['Личное', 'Подотчёт', 'Расход компании', 'Для другого'];
 const directions = ['Мойка', 'Вулканизация', 'Кофейня', 'Столовая', 'Магазин масла', 'Замена масла', 'ВЭД', 'Агентство'];
 const months = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
 const statusNames = {'ok': 'подтверждено', 'self': 'самоподтверждение', 'cancelled': 'отменено', 'pend': 'ждёт подтверждения', 'query': 'на уточнении', 'draft': 'не оформлено'};
@@ -122,6 +122,8 @@ class Op {
   String? photo;
   String? q; // комментарий финансового менеджера «на уточнении»
   bool remind; // финменеджер напомнил дооформить черновик
+  String? via; // кто взял физически, если взял для другого
+  bool ack; // получатель подтвердил, что получил
   List<List<dynamic>> log;
 
   Op({
@@ -148,10 +150,18 @@ class Op {
     this.photo,
     this.q,
     this.remind = false,
+    this.via,
+    this.ack = false,
     List<List<dynamic>>? log,
   }) : log = log ?? [];
 
   bool get active => st != 'cancelled';
+
+  /// На ком числится: взял для другого — на взявшем, пока получатель не подтвердил.
+  String get owner => via != null && via != who && !ack ? via! : who;
+
+  /// Ждёт, что получатель подтвердит «получил».
+  bool get waitAck => via != null && via != who && !ack && type != T.ceo;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -177,6 +187,8 @@ class Op {
         if (photo != null) 'photo': photo,
         if (q != null) 'q': q,
         if (remind) 'remind': true,
+        if (via != null) 'via': via,
+        if (ack) 'ack': true,
         'log': log,
       };
 
@@ -204,6 +216,8 @@ class Op {
         photo: m['photo'] as String?,
         q: m['q'] as String?,
         remind: m['remind'] == true,
+        via: m['via'] as String?,
+        ack: m['ack'] == true,
         log: ((m['log'] as List?) ?? []).map((e) => List<dynamic>.from(e as List)).toList(),
       );
 }
@@ -381,6 +395,14 @@ class AppData {
     return id;
   }
 
+  /// Люди по иерархии: CEO → администратор → финансовый менеджер → сотрудники по алфавиту.
+  static const _rank = {'ceo': 0, 'admin': 1, 'treasurer': 2, 'employee': 3};
+  List<Person> ranked([Iterable<Person>? src]) => (src ?? people).toList()
+    ..sort((a, b) {
+      final r = (_rank[a.rights] ?? 9).compareTo(_rank[b.rights] ?? 9);
+      return r != 0 ? r : a.n.toLowerCase().compareTo(b.n.toLowerCase());
+    });
+
   /// Кого показывать в карточке операции.
   String whoName(Op o) => o.type == T.xfer ? kOtherSafeName : nm(o.who);
 
@@ -414,7 +436,7 @@ class AppData {
     final d = <String, double>{}, v = <String, double>{};
     var overdue = false;
     final n = now ?? DateTime.now().millisecondsSinceEpoch;
-    for (final o in act.where((o) => o.who == id)) {
+    for (final o in act.where((o) => o.owner == id)) {
       if (o.type == T.take && o.pur == 'Личное') {
         for (final x in o.amt) {
           _add(d, x.c, -x.a);
@@ -518,6 +540,11 @@ class AppData {
   }
 
   String title(Op o) {
+    final t = _title(o);
+    return o.via != null && o.via != o.who ? '$t · через ${nm(o.via!)}' : t;
+  }
+
+  String _title(Op o) {
     final w = nm(o.who);
     switch (o.type) {
       case T.open:

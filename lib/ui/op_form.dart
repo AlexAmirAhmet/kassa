@@ -62,6 +62,8 @@ class _OpFormState extends State<OpForm> {
   final dealer = TextEditingController(), note = TextEditingController(), cx = TextEditingController();
   late String who = widget.who ?? store.me;
   String c = 'TMT', gc = 'USD', rc = 'TMT';
+  String forWho = 'ceo', forPur = 'Личное';
+  final forName = TextEditingController();
   String pur = 'Личное', src = 'Выручка', dirn = 'Мойка', dir = 'Дал', kind = '', pay = 'Сейф';
   String month = months[DateTime.now().month - 1];
   bool ceoDebt = false;
@@ -90,7 +92,7 @@ class _OpFormState extends State<OpForm> {
   String cur(String v) => v == 'Другая' ? cx.text.trim().toUpperCase() : v;
 
   Widget _who() {
-    final ps = store.data.people.where((p) => p.st == 'on').toList();
+    final ps = store.data.ranked(store.data.people.where((p) => p.st == 'on'));
     if (store.uiRole != 'treasurer' || ps.isEmpty) {
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const FieldLabel('Кто'), Text(store.data.nm(who), style: const TextStyle(fontSize: 17))]);
     }
@@ -194,7 +196,38 @@ class _OpFormState extends State<OpForm> {
       case T.take:
         o.amt = [Amt(cc, -n)];
         o.pur = pur;
-        if (pur == 'Личное') o.due = DateTime(due.year, due.month, due.day, 23, 59).millisecondsSinceEpoch;
+        if (pur == 'Для другого') {
+          // Взял для другого: на ком числится — решает получатель.
+          final nm = forName.text.trim();
+          final taker = who;
+          o.via = taker;
+          if (forWho == 'ceo') {
+            final ceo = store.data.firstWith('ceo');
+            if (ceo == null) return fail('Нет человека с правами CEO');
+            o
+              ..type = T.ceo
+              ..who = ceo.id
+              ..dir = 'out'
+              ..kind = 'Без возврата'
+              ..pur = null
+              ..note = [if (nm.isNotEmpty) 'кому: $nm', if (note.text.trim().isNotEmpty) note.text.trim()].join(' · ');
+          } else if (forWho == 'other') {
+            if (nm.isEmpty) return fail('Напишите, для кого');
+            o
+              ..who = taker
+              ..via = null
+              ..pur = 'Подотчёт'
+              ..note = ['для: $nm', if (note.text.trim().isNotEmpty) note.text.trim()].join(' · ');
+          } else {
+            o
+              ..who = forWho
+              ..pur = forPur
+              ..note = [if (nm.isNotEmpty) nm, if (note.text.trim().isNotEmpty) note.text.trim()].join(' · ');
+            if (forPur == 'Личное') o.due = DateTime(due.year, due.month, due.day, 23, 59).millisecondsSinceEpoch;
+          }
+        } else if (pur == 'Личное') {
+          o.due = DateTime(due.year, due.month, due.day, 23, 59).millisecondsSinceEpoch;
+        }
         break;
       case T.put:
         o.amt = [Amt(cc, n)];
@@ -275,7 +308,7 @@ class _OpFormState extends State<OpForm> {
   }
 
   String? _limitWarn() {
-    if (widget.type != T.take) return null;
+    if (widget.type != T.take || pur == 'Для другого') return null;
     final d = store.data;
     final p = d.person(who);
     final l = p?.limUsd;
@@ -285,6 +318,28 @@ class _OpFormState extends State<OpForm> {
     final after = d.heldUsd(who) + n / k.v;
     if (after <= l + 0.5) return null;
     return 'Сверх лимита: у ${p!.n} лимит ${money(l, 'USD')}, с этой суммой будет ≈ ${money(after.roundToDouble(), 'USD')}. Нужно согласие финансового менеджера.';
+  }
+
+  /// «Для другого»: CEO (или его семья), сотрудник из списка, человек не из списка.
+  List<Widget> _forOther() {
+    final d = store.data;
+    final ceo = d.firstWith('ceo');
+    final emps = d.ranked(d.people.where((p) => p.st == 'on' && p.id != who && p.rights != 'ceo'));
+    final opts = [if (ceo != null && ceo.id != who) 'ceo', for (final p in emps) p.id, 'other'];
+    if (!opts.contains(forWho)) forWho = opts.first;
+    String label(String k) => k == 'ceo' ? 'CEO (${ceo?.n ?? ''}) или семья' : k == 'other' ? 'Не из списка' : d.nm(k);
+    return [
+      const FieldLabel('Для кого'),
+      Chips(opts: opts, value: forWho, label: label, onSel: (v) => setState(() => forWho = v)),
+      if (forWho == 'ceo') const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Запишется как движение CEO «забрал». Долга на вас не будет.', size: 13)),
+      if (forWho != 'ceo' && forWho != 'other') ...[
+        Chips(opts: const ['Личное', 'Подотчёт'], value: forPur, label: (k) => k == 'Личное' ? 'В долг' : 'Подотчёт', onSel: (v) => setState(() => forPur = v)),
+        Padding(padding: const EdgeInsets.only(top: 8), child: Muted('Долг ляжет на ${d.nm(forWho)}, когда он подтвердит «получил». До этого числится на вас.', size: 13)),
+      ],
+      if (forWho == 'other') const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Числится на вас как подотчёт, пока не отчитаетесь чеком.', size: 13)),
+      FieldLabel(forWho == 'other' ? 'Для кого именно' : 'Кому именно (необязательно)'),
+      TextField(controller: forName, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: forWho == 'ceo' ? 'Например: супруге' : 'Имя или пара слов')),
+    ];
   }
 
   String? _rate() {
@@ -305,8 +360,9 @@ class _OpFormState extends State<OpForm> {
           if (_limitWarn() != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_limitWarn()!, style: TextStyle(color: warnC(context)))),
           const FieldLabel('Цель'),
           Chips(opts: purposes, value: pur, onSel: (v) => setState(() => pur = v)),
-          _note('На что', 'Например: закупка химии для мойки'),
-          if (pur == 'Личное') ...[
+          if (pur == 'Для другого') ..._forOther(),
+          _note(pur == 'Для другого' ? 'Комментарий' : 'На что', pur == 'Для другого' ? 'Пара слов, если нужно' : 'Например: закупка химии для мойки'),
+          if (pur == 'Личное' || (pur == 'Для другого' && forWho != 'ceo' && forWho != 'other' && forPur == 'Личное')) ...[
             const FieldLabel('Вернуть до'),
             OutlinedButton(onPressed: _pickDue, child: Text('${due.day}.${two(due.month)}.${due.year}')),
           ],

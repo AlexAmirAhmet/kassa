@@ -54,6 +54,7 @@ class ReqCard extends StatelessWidget {
             decoration: BoxDecoration(border: Border(left: BorderSide(color: errC(context), width: 2))),
             child: Text('Уточнение: ${o.q}'),
           ),
+        if (o.waitAck) Padding(padding: const EdgeInsets.only(top: 6), child: Muted('Ждёт, что ${d.nm(o.who)} подтвердит «получил». До этого сумма на ${d.nm(o.via!)}.', size: 13)),
         if (o.st == 'draft')
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -228,14 +229,29 @@ class EmpHomeTab extends StatelessWidget {
     final d = store.data, me = store.me;
     final p = d.person(me);
     final s = d.pstat(me);
-    final mine = d.sorted().where((o) => o.who == me && o.type != T.open).toList();
+    final mine = d.sorted().where((o) => (o.who == me || o.via == me) && o.type != T.open).toList();
     final pend = mine.where((o) => o.st == 'pend').length, q = mine.where((o) => o.st == 'query').length;
+    final toAck = d.sorted().where((o) => o.who == me && o.waitAck && o.active).toList();
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
       if ((p?.r ?? '').isNotEmpty) Muted(p!.r),
       const SizedBox(height: 8),
       KV('Мой долг', debtTxt(s.d).isEmpty ? 'нет' : debtTxt(s.d)),
       KV('Подотчёт', debtTxt(s.v).isEmpty ? 'нет' : debtTxt(s.v)),
       if (s.over) Text('Просрочен возврат личного долга', style: TextStyle(color: errC(context))),
+      for (final o in toAck)
+        Container(
+          margin: const EdgeInsets.only(top: 12),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainer, border: Border.all(color: warnC(context)), borderRadius: BorderRadius.circular(16)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${d.nm(o.via!)} взял для вас', style: const TextStyle(fontWeight: FontWeight.w500)),
+            ...amtTexts(context, o, size: 24),
+            Muted('${o.pur == 'Подотчёт' ? 'подотчёт' : 'в долг'} · ${when(o.t)}${o.note.isNotEmpty ? ' · ${o.note}' : ''}'),
+            const SizedBox(height: 10),
+            FilledButton(onPressed: () => store.ackOp(o), child: const Text('Подтверждаю: получил')),
+            const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Пока не подтвердите, сумма числится на том, кто взял.', size: 13)),
+          ]),
+        ),
       const MicCard(),
       if (mine.any((o) => o.st == 'draft')) ...[
         H2('Не оформлено · ${mine.where((o) => o.st == 'draft').length}'),
@@ -276,7 +292,7 @@ class MyRequestsTab extends StatelessWidget {
   const MyRequestsTab({super.key});
   @override
   Widget build(BuildContext context) {
-    final list = store.data.sorted().where((o) => o.who == store.me && o.type != T.open).toList();
+    final list = store.data.sorted().where((o) => (o.who == store.me || o.via == store.me) && o.type != T.open).toList();
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
       const H1('Мои заявки'),
       const Muted('Ждёт подтверждения, подтверждено или на уточнении.'),
@@ -458,7 +474,7 @@ class ApproveScreen extends StatelessWidget {
         body: AnimatedBuilder(
           animation: store,
           builder: (c, _) {
-            final w = store.data.people.where((p) => p.st == 'wait').toList();
+            final w = store.data.ranked(store.data.people.where((p) => p.st == 'wait'));
             return ListView(padding: const EdgeInsets.all(16), children: [
               const Muted('Их добавили финансовый менеджер или администратор. До утверждения человек не может войти.'),
               const SizedBox(height: 8),
@@ -510,7 +526,7 @@ class CeoLimitsScreen extends StatelessWidget {
           animation: store,
           builder: (c, _) => ListView(padding: const EdgeInsets.all(16), children: [
             const Muted('Сколько человек может держать у себя без согласия (личный долг и подотчёт вместе), в долларах. Нажмите на человека, чтобы изменить.'),
-            for (final p in store.data.people.where((p) => p.st == 'on'))
+            for (final p in store.data.ranked(store.data.people.where((p) => p.st == 'on')))
               LineRow(
                 onTap: () => _edit(c, p),
                 left: TwoLine(p.n, p.r),
@@ -668,7 +684,7 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
           const H1('Люди и права'),
           const Muted('Имя, должность и права меняет администратор. Нажмите на человека.'),
           const SizedBox(height: 8),
-          for (final p in store.data.people.where((p) => p.st != 'rejected'))
+          for (final p in store.data.ranked(store.data.people.where((p) => p.st != 'rejected')))
             LineRow(
               onTap: () => _edit(p),
               left: TwoLine('${p.n}${p.st == 'off' ? ' · отключён' : p.st == 'wait' ? ' · ждёт CEO' : ''}', [p.r, if (logins[p.id] != null) 'вход: ${logins[p.id]}'].where((x) => x.isNotEmpty).join(' · ')),
@@ -756,7 +772,7 @@ class ViewAsScreen extends StatelessWidget {
         body: ListView(padding: const EdgeInsets.all(16), children: [
           const Muted('Выберите человека: приложение откроется так, как видит его он, со всеми его кнопками. Каждое действие на сервере записывается как ваше.'),
           const SizedBox(height: 8),
-          for (final p in store.data.people.where((p) => p.st == 'on' && p.id != store.sync.person))
+          for (final p in store.data.ranked(store.data.people.where((p) => p.st == 'on' && p.id != store.sync.person)))
             LineRow(
               onTap: () async {
                 final nav = Navigator.of(context);

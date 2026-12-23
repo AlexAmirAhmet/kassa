@@ -185,10 +185,25 @@ def allow(c, u, kind, did, b):
     if role == 'treasurer' and kind in ('op', 'recount'):
         if kind == 'op' and old and old.get('st') == 'draft' and old.get('who') != me and b.get('st') in ('ok', 'self'):
             return None  # неоформленное подтвердить нельзя, только напомнить
+        if kind == 'op' and b.get('ack') and b.get('who') != me and not (old or {}).get('ack'):
+            b['ack'] = False  # «получил» ставит только получатель
         return b
     if kind == 'op':
-        if b.get('who') != me or (old and old.get('who') != me):
+        # Получатель подтверждает «получил» (взяли для него): меняется только отметка.
+        if old and old.get('who') == me and old.get('via') not in (None, me):
+            nb = dict(old)
+            if b.get('ack') and not old.get('ack'):
+                nb['ack'] = True
+                nb['log'] = (old.get('log') or []) + [[now_ms(), f"{u.get('name') or me}: получил"]]
+            return nb
+        # Свою операцию пишет сам; «взял для другого» пишет взявший (via).
+        mine = lambda d: d.get('who') == me or d.get('via') == me
+        if not mine(b) or (old and not mine(old)):
             return None
+        if b.get('via') not in (None, me) or (b.get('who') != me and b.get('via') != me):
+            return None
+        if b.get('ack') and b.get('who') != me:
+            b['ack'] = (old or {}).get('ack', False)  # «получил» ставит только получатель
         if old and old.get('st') in DONE:
             return None  # подтверждённое меняет только финансовый менеджер
         # «Не оформлено» (диктофон): остаётся черновиком, пока автор не дооформит.
@@ -254,7 +269,9 @@ def visible(u, kind, b):
         return True
     if kind == 'person':
         return True
-    if kind in ('op', 'ticket'):
+    if kind == 'op':
+        return b.get('who') == me or b.get('via') == me
+    if kind == 'ticket':
         return b.get('who') == me
     return False
 
@@ -315,7 +332,7 @@ def photo_allowed(c, u, did):
     if u['role'] in ('treasurer', 'ceo', 'admin'):
         return True
     o = get_doc(c, 'op', did) or get_doc(c, 'ticket', did)
-    return bool(o) and o.get('who') == u['person']
+    return bool(o) and (o.get('who') == u['person'] or o.get('via') == u['person'])
 
 
 def api_photo_put(c, u, body):

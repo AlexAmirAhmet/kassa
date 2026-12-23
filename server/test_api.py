@@ -140,6 +140,18 @@ def main():
             check('не администратору режим проверки недоступен', json.loads(rr.read())['user']['role'] == 'treasurer')
 
 
+
+        # взял для другого
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'f1', 'body': {'id': 'f1', 'who': 'emp2', 'via': 'emp', 'type': 'take', 'pur': 'Личное', 'st': 'pend', 'ack': True, 'amt': [{'c': 'USD', 'a': -10}]}}]}, tok['emp'])
+        f1 = [x for x in r['docs'] if x['id'] == 'f1']
+        check('взял для другого: запись принята, видна взявшему', f1 and f1[-1]['body']['who'] == 'emp2')
+        check('отметку «получил» взявший поставить не может', f1 and not f1[-1]['body'].get('ack'))
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'f2', 'body': {'id': 'f2', 'who': 'emp2', 'via': 'fm', 'amt': []}}]}, tok['emp'])
+        check('нельзя записать «через» другого человека', {'kind': 'op', 'id': 'f2'} in r['rejected'])
+        call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'f3', 'body': {'id': 'f3', 'who': 'emp', 'via': 'fm', 'type': 'take', 'pur': 'Личное', 'st': 'ok', 'amt': [{'c': 'USD', 'a': -20}]}}]}, tok['fm'])
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'f3', 'body': {'id': 'f3', 'who': 'emp', 'via': 'fm', 'st': 'pend', 'ack': True, 'amt': [{'c': 'USD', 'a': -1}]}}]}, tok['emp'])
+        f3 = [x for x in r['docs'] if x['id'] == 'f3'][-1]['body']
+        check('получатель подтвердил «получил», сумма и статус не меняются', f3['ack'] and f3['st'] == 'ok' and f3['amt'][0]['a'] == -20)
         # диктофон: «не оформлено»
         st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'dr1', 'body': {'id': 'dr1', 'who': 'emp', 'type': 'take', 'st': 'draft', 't': 5, 'amt': [{'c': 'USD', 'a': -50}]}}]}, tok['emp'])
         d1 = [x for x in r['docs'] if x['id'] == 'dr1'][-1]['body']

@@ -277,6 +277,14 @@ class Store extends ChangeNotifier {
     await commit();
   }
 
+  /// Получатель подтверждает: «получил» (взяли для него).
+  Future<void> ackOp(Op o) async {
+    o.ack = true;
+    o.log.add([now(), '$myName: получил']);
+    _mark('op', o.id);
+    await commit();
+  }
+
   Future<void> remindOp(Op o) async {
     o.remind = true;
     o.log.add([now(), 'Напоминание от $myName: дооформить']);
