@@ -96,7 +96,11 @@ class _XlsScreenState extends State<XlsScreen> {
             Widget row(Xls x) => LineRow(
                   onTap: () => xlsSheet(c, x),
                   left: TwoLine(x.label, '${day(x.s)} — ${day(x.e)}'),
-                  right: x.st == 'wait' ? statusDot(c, 'ждёт утверждения', warnC(c)) : Muted(x.kind == 'r' ? 'выгрузка' : 'готов', size: 13),
+                  right: x.st == 'wait'
+                      ? statusDot(c, 'ждёт утверждения', warnC(c))
+                      : x.old
+                          ? Muted('старая версия', size: 13)
+                          : (x.v > 1 ? statusDot(c, 'версия ${x.v} · исправлено', accent(c)) : Muted(x.kind == 'r' ? 'выгрузка' : 'готов', size: 13)),
                 );
             return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 40), children: [
               if (!store.loggedIn) const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Отчёты собирает сервер. Войдите: Ещё → Сервер.', size: 15)),

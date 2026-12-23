@@ -11,8 +11,8 @@ const _curs = ['TMT', 'USD', 'RUB', 'Другая'];
 String _cl(String c) => c == 'Другая' ? 'Другая' : cl(c);
 
 /// Выбор типа операции, потом форма.
-Future<void> openOpForm(BuildContext context, {String? type, String? who, Op? draft}) async {
-  var t = type;
+Future<void> openOpForm(BuildContext context, {String? type, String? who, Op? draft, Op? fix}) async {
+  var t = type ?? fix?.type;
   t ??= await sheet<String>(
     context,
     (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -45,21 +45,22 @@ Future<void> openOpForm(BuildContext context, {String? type, String? who, Op? dr
   );
   if (t == null || !context.mounted) return;
   final tt = t;
-  await sheet(context, (c) => OpForm(type: tt, who: who, draft: draft));
+  await sheet(context, (c) => OpForm(type: tt, who: who, draft: draft, fix: fix));
 }
 
 class OpForm extends StatefulWidget {
   final String type;
   final String? who;
   final Op? draft; // дооформить голосовой черновик
-  const OpForm({super.key, required this.type, this.who, this.draft});
+  final Op? fix; // исправить подтверждённую запись (сторно + новая)
+  const OpForm({super.key, required this.type, this.who, this.draft, this.fix});
   @override
   State<OpForm> createState() => _OpFormState();
 }
 
 class _OpFormState extends State<OpForm> {
   final a = TextEditingController(), r = TextEditingController(), ga = TextEditingController(), ra = TextEditingController();
-  final dealer = TextEditingController(), note = TextEditingController(), cx = TextEditingController();
+  final dealer = TextEditingController(), note = TextEditingController(), cx = TextEditingController(), why = TextEditingController();
   late String who = widget.who ?? store.me;
   String c = 'TMT', gc = 'USD', rc = 'TMT';
   final items = <(TextEditingController, TextEditingController)>[];
@@ -91,12 +92,61 @@ class _OpFormState extends State<OpForm> {
       c = d.amt[0].c;
       at = DateTime.fromMillisecondsSinceEpoch(d.t);
     }
-    for (final x in [a, r, ga, ra, cx]) {
+    final f = widget.fix;
+    if (f != null) _prefill(f);
+    for (final x in [a, r, ga, ra, cx, why]) {
       x.addListener(() => setState(() {}));
     }
   }
 
   String cur(String v) => v == 'Другая' ? cx.text.trim().toUpperCase() : v;
+
+  /// Исправление: всё как в исходной записи.
+  void _prefill(Op f) {
+    String setCur(String code) {
+      if (_curs.contains(code)) return code;
+      cx.text = code;
+      return 'Другая';
+    }
+
+    String txt(double v) => numTxt(v.abs());
+    final main = f.type == T.rep ? f.spent : (f.type == T.sal && f.pay == 'ceo' ? f.pa : (f.amt.isNotEmpty ? f.amt.first : null));
+    if (main != null) {
+      a.text = txt(main.a);
+      c = setCur(main.c);
+    }
+    who = f.who;
+    if (f.type == T.take && f.via != null && f.via != f.who) {
+      who = f.via!;
+      pur = 'Для другого';
+      forWho = f.who;
+      forPur = f.pur ?? 'Личное';
+    } else if (f.pur != null) {
+      pur = f.pur!;
+    }
+    if (f.due != null) due = DateTime.fromMillisecondsSinceEpoch(f.due!);
+    if (f.src != null) src = f.src!;
+    if (f.dirn != null) dirn = f.dirn!;
+    if (f.dealer != null) dealer.text = f.dealer!;
+    if (f.dir != null) dir = f.dir == 'in' ? 'Дал' : 'Забрал';
+    if (f.kind != null) kind = f.kind!;
+    if (f.month != null) month = f.month!;
+    pay = f.pay == 'ceo' ? 'CEO лично' : 'Сейф';
+    ceoDebt = f.ceoDebt;
+    note.text = f.note;
+    if (f.type == T.rep && f.amt.isNotEmpty) r.text = txt(f.amt.first.a);
+    if (f.type == T.exch && f.amt.length >= 2) {
+      ga.text = txt(f.amt[0].a);
+      gc = setCur(f.amt[0].c);
+      ra.text = txt(f.amt[1].a);
+      rc = setCur(f.amt[1].c);
+    }
+    items
+      ..clear()
+      ..addAll([for (final it in f.items) (TextEditingController(text: it.n), TextEditingController(text: numTxt(it.a)))]);
+    at = DateTime.fromMillisecondsSinceEpoch(f.t);
+    atEdited = true;
+  }
 
   Widget _who() {
     final ps = store.data.ranked(store.data.people.where((p) => p.st == 'on'));
@@ -194,6 +244,8 @@ class _OpFormState extends State<OpForm> {
     final t = atEdited ? at.millisecondsSinceEpoch : now();
     final type = widget.type;
     void fail(String m) => setState(() => err = m);
+    final fx = widget.fix;
+    if (fx != null && why.text.trim().isEmpty) return fail('Напишите причину исправления');
     if (type != T.exch) {
       if (n <= 0) return fail('Введите сумму');
       if (cc.isEmpty) return fail('Укажите код валюты');
@@ -245,7 +297,7 @@ class _OpFormState extends State<OpForm> {
         o.amt = [Amt(cc, n)];
         break;
       case T.rep:
-        if (photo == null) return fail('Для отчёта нужно фото чека');
+        if (photo == null && fx == null) return fail('Для отчёта нужно фото чека');
         o.spent = Amt(cc, n);
         final back = parseNum(r.text) ?? 0;
         if (back > 0) o.amt = [Amt(cc, back)];
@@ -288,7 +340,16 @@ class _OpFormState extends State<OpForm> {
     o.st = tr ? (o.who == store.me ? 'self' : 'ok') : 'pend';
     final ts = now();
     if (type == T.xfer) o.log.add([ts, '$kOtherSafeName: отдала']);
-    o.log.add([ts, 'Записал: ${store.myName}${atEdited ? ' (время операции указано вручную)' : ''}']);
+    if (fx != null) {
+      if (o.type == T.ceo && fx.type == T.ceo && o.who == fx.who && fx.via != null) {
+        o
+          ..via = fx.via
+          ..ack = fx.ack;
+      }
+      o.log.add([ts, 'Исправление записал: ${store.myName} — ${why.text.trim()}']);
+    } else {
+      o.log.add([ts, 'Записал: ${store.myName}${atEdited ? ' (время операции указано вручную)' : ''}']);
+    }
     if (tr) {
       o.log.add([ts, o.st == 'self' ? 'Самоподтверждение' : (type == T.xfer ? '${store.myName}: получил' : 'Подтвердил: ${store.myName}')]);
     } else {
@@ -300,7 +361,9 @@ class _OpFormState extends State<OpForm> {
     ];
     setState(() => saving = true);
     try {
-      if (widget.draft != null) {
+      if (fx != null) {
+        await store.fixDone(fx, o, why.text.trim(), photoTmp: photo);
+      } else if (widget.draft != null) {
         await store.completeDraft(widget.draft!, o, photoTmp: photo);
       } else {
         await store.addOp(o, photoTmp: photo);
@@ -315,7 +378,7 @@ class _OpFormState extends State<OpForm> {
     if (!mounted) return;
     final m = ScaffoldMessenger.of(context);
     Navigator.pop(context);
-    m.showSnackBar(SnackBar(content: Text(o.st == 'pend' ? 'Заявка отправлена на подтверждение' : 'Записано'), behavior: SnackBarBehavior.floating));
+    m.showSnackBar(SnackBar(content: Text(o.st == 'fixwait' ? 'Исправление ждёт «да» CEO' : (o.st == 'pend' ? 'Заявка отправлена на подтверждение' : (fx != null ? 'Исправлено' : 'Записано'))), behavior: SnackBarBehavior.floating));
   }
 
   String? _limitWarn() {
@@ -507,7 +570,14 @@ class _OpFormState extends State<OpForm> {
     }
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(T.titles[type] ?? type, style: const TextStyle(fontSize: 22)),
+      Text(widget.fix != null ? 'Исправить: ${T.titles[type] ?? type}' : (T.titles[type] ?? type), style: const TextStyle(fontSize: 22)),
+      if (widget.fix != null) ...[
+        Muted(store.data.inReport(widget.fix!.t)
+            ? 'Запись уже в отчёте CEO: исправление вступит после его «да». Исходная останется в журнале с пометкой «исправлено».'
+            : 'Исходная запись останется в журнале с пометкой «исправлено». В журнал уйдут сторно и новая запись.', size: 13),
+        const FieldLabel('Причина исправления'),
+        TextField(controller: why, decoration: const InputDecoration(hintText: 'Например: ошибся в сумме')),
+      ],
       if (widget.draft != null) const Muted('Дооформить черновик: добавьте цель, чек и пару слов. Сумму можно поправить.'),
       ...f,
       const FieldLabel('Когда'),
@@ -535,7 +605,7 @@ class _OpFormState extends State<OpForm> {
       FilledButton(
         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
         onPressed: saving ? null : _save,
-        child: Text(saving ? 'Сохраняю…' : 'Записать'),
+        child: Text(saving ? 'Сохраняю…' : (widget.fix != null ? 'Записать исправление' : 'Записать')),
       ),
     ]);
   }

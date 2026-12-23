@@ -181,10 +181,143 @@ def get_doc(c, kind, did):
 DONE = ('ok', 'self', 'cancelled')
 
 
+FIX_KEYS = ('rev', 'fixOf', 'fixedBy', 'fixWhy', 'want')
+
+
+def ops_ref(c, oid):
+    """Записи исправления к операции oid: сторно и новая."""
+    out = []
+    for (body,) in c.execute("SELECT body FROM docs WHERE kind='op' AND body LIKE ?", ('%' + oid + '%',)).fetchall():
+        b = json.loads(body)
+        if b.get('rev') == oid or b.get('fixOf') == oid:
+            out.append(b)
+    return out
+
+
+def in_report(c, t):
+    """Время t уже попало в отчёт CEO или в утверждённый автоотчёт Excel."""
+    for (body,) in c.execute("SELECT body FROM docs WHERE kind='report'").fetchall():
+        x = json.loads(body)
+        if int(x.get('s') or 0) <= t <= int(x.get('e') or 0):
+            return True
+    for (body,) in c.execute("SELECT body FROM docs WHERE kind='xls'").fetchall():
+        x = json.loads(body)
+        if x.get('st') == 'ok' and x.get('kind') != 'r' and int(x.get('s') or 0) <= t <= int(x.get('e') or 0):
+            return True
+    return False
+
+
+def regen_xls(c, times):
+    """После «да» CEO: утверждённые отчёты за эти даты собираются заново — версия N, старая остаётся."""
+    for (body,) in c.execute("SELECT body FROM docs WHERE kind='xls'").fetchall():
+        x = json.loads(body)
+        if x.get('st') != 'ok' or x.get('old'):
+            continue
+        if not any(int(x.get('s') or 0) <= t <= int(x.get('e') or 0) for t in times):
+            continue
+        v = int(x.get('v') or 1) + 1
+        base = x.get('base') or x['id']
+        bl = x.get('bl') or x.get('label', '')
+        nid = f'{base}-v{v}'
+        nx = dict(x, id=nid, v=v, base=base, bl=bl, label=f'{bl} · версия {v} · исправлено', t=now_ms(), at=now_ms(), by='server', prev=x['id'])
+        put_doc(c, {'login': 'server'}, 'xls', nid, nx)
+        write_xlsx(c, nx)
+        put_doc(c, {'login': 'server'}, 'xls', x['id'], dict(x, old=True))
+
+
+def decide_fix(c, u, oid, yes):
+    """CEO решает по исправлению: обе записи пары и отметка на исходной меняются вместе."""
+    ts, who = now_ms(), u.get('name') or u['person']
+    times = []
+    for b in ops_ref(c, oid):
+        if b.get('st') != 'fixwait':
+            continue
+        nb = dict(b)
+        nb['st'] = (b.get('want') or 'ok') if yes else 'cancelled'
+        nb.pop('want', None)
+        nb['log'] = (b.get('log') or []) + [[ts, f"CEO {'утвердил' if yes else 'отклонил'} исправление: {who}"]]
+        put_doc(c, u, 'op', b['id'], nb)
+        times.append(int(b.get('t') or 0))
+    orig = get_doc(c, 'op', oid)
+    if orig:
+        times.append(int(orig.get('t') or 0))
+        if not yes:
+            no = dict(orig)
+            no.pop('fixedBy', None)
+            no['log'] = (orig.get('log') or []) + [[ts, f'Исправление отклонено CEO ({who})']]
+            put_doc(c, u, 'op', oid, no)
+    if yes:
+        regen_xls(c, times)
+
+
+def fix_treasurer(c, me, did, b, old):
+    """Финменеджер и подтверждённые записи. False — правило не про это."""
+    if old and old.get('st') in ('ok', 'self'):
+        # Подтверждённое напрямую не меняется: только отметка «исправлено», «получил» и запись в истории.
+        nb = dict(old)
+        if b.get('ack') and not old.get('ack') and old.get('who') == me and not old.get('fixedBy') and not old.get('rev'):
+            nb['ack'] = True
+        fb = b.get('fixedBy')
+        if fb and not old.get('fixedBy'):
+            ref = get_doc(c, 'op', fb)
+            if ref and (ref.get('fixOf') == did or ref.get('rev') == did):
+                nb['fixedBy'] = fb
+                nb.pop('fixReq', None)
+        lg, ol = b.get('log'), old.get('log') or []
+        if isinstance(lg, list) and len(lg) > len(ol) and lg[:len(ol)] == ol:
+            nb['log'] = lg
+        return nb
+    if old or not (b.get('fixOf') or b.get('rev')):
+        if not old:
+            for k in FIX_KEYS:
+                b.pop(k, None)
+            if b.get('st') == 'fixwait':
+                b['st'] = 'ok'
+        return False
+    oid = b.get('fixOf') or b.get('rev')
+    orig = get_doc(c, 'op', oid)
+    if not orig or orig.get('st') not in ('ok', 'self') or orig.get('rev') or orig.get('type') == 'open':
+        return None
+    key = 'rev' if b.get('rev') else 'fixOf'
+    others = [x for x in ops_ref(c, oid) if x['id'] != did and x.get('st') != 'cancelled']
+    if any(x.get(key) == oid for x in others):
+        return None  # эту запись уже исправляют
+    if orig.get('fixedBy') and orig['fixedBy'] not in [x['id'] for x in others]:
+        return None
+    if key == 'rev':
+        b.pop('fixOf', None)
+        b.update(type=orig.get('type'), who=orig.get('who'), via=orig.get('via'), ack=orig.get('ack', False), t=orig.get('t'), legacy=orig.get('legacy', False),
+                 amt=[{'c': x['c'], 'a': -x['a']} for x in orig.get('amt') or []])
+        for k in ('spent', 'pa'):
+            if orig.get(k):
+                b[k] = {'c': orig[k]['c'], 'a': -orig[k]['a']}
+            else:
+                b.pop(k, None)
+    b.pop('fixedBy', None)
+    need = in_report(c, int(orig.get('t') or 0)) or in_report(c, int(b.get('t') or 0)) or any(x.get('st') == 'fixwait' for x in others)
+    want = b.get('st') if b.get('st') in ('ok', 'self') else (b.get('want') if b.get('want') in ('ok', 'self') else 'ok')
+    if need:
+        b.update(st='fixwait', want=want)
+    else:
+        b['st'] = want
+        b.pop('want', None)
+    return b
+
+
 def allow(c, u, kind, did, b):
     """Что этот пользователь может записать. Возвращает тело для записи или None."""
     role, me = u['role'], u['person']
     old = get_doc(c, kind, did)
+    if kind == 'op' and old and old.get('st') == 'fixwait':
+        # Исправление записи из отчёта: решает только CEO.
+        if role != 'ceo' or b.get('st') not in ('ok', 'self', 'cancelled'):
+            return None
+        decide_fix(c, u, old.get('fixOf') or old.get('rev'), b.get('st') != 'cancelled')
+        return get_doc(c, 'op', did)
+    if role == 'treasurer' and kind == 'op':
+        r = fix_treasurer(c, me, did, b, old)
+        if r is not False:
+            return r
     if role == 'treasurer' and kind in ('op', 'recount'):
         if kind == 'op' and old and old.get('st') == 'draft' and old.get('who') != me and b.get('st') in ('ok', 'self'):
             return None  # неоформленное подтвердить нельзя, только напомнить
@@ -195,7 +328,7 @@ def allow(c, u, kind, did, b):
         # Получатель подтверждает «получил» (взяли для него): меняется только отметка.
         if old and old.get('who') == me and old.get('via') not in (None, me):
             nb = dict(old)
-            if b.get('ack') and not old.get('ack'):
+            if b.get('ack') and not old.get('ack') and not old.get('fixedBy') and not old.get('rev'):
                 nb['ack'] = True
                 nb['log'] = (old.get('log') or []) + [[now_ms(), f"{u.get('name') or me}: получил"]]
             return nb
@@ -207,8 +340,21 @@ def allow(c, u, kind, did, b):
             return None
         if b.get('ack') and b.get('who') != me:
             b['ack'] = (old or {}).get('ack', False)  # «получил» ставит только получатель
+        if old and old.get('st') in ('ok', 'self'):
+            # Подтверждённое меняет только финансовый менеджер; автор может попросить исправить.
+            if b.get('fixReq') and not old.get('fixReq') and not old.get('fixedBy') and not old.get('rev') and old.get('type') != 'open':
+                nb = dict(old)
+                nb['fixReq'] = str(b['fixReq'])[:300]
+                nb['log'] = (old.get('log') or []) + [[now_ms(), f"{u.get('name') or me} просит исправить: {nb['fixReq']}"]]
+                return nb
+            return None
         if old and old.get('st') in DONE:
-            return None  # подтверждённое меняет только финансовый менеджер
+            return None
+        for k in FIX_KEYS + ('fixReq',):
+            if old and k in old:
+                b[k] = old[k]
+            else:
+                b.pop(k, None)
         # Автор отменяет свою неподтверждённую заявку (остаётся в журнале).
         if b.get('st') == 'cancelled':
             if not old or old.get('st') not in ('pend', 'query', 'draft'):
@@ -384,7 +530,7 @@ def api_photo_get(c, u, body):
 
 TNAMES = {'open': 'Стартовый остаток', 'take': 'взял', 'put': 'положил', 'ret': 'вернул долг', 'rep': 'отчёт по подотчёту',
           'exch': 'Обмен', 'xfer': 'Передача из другой кассы', 'ceo': 'движение CEO', 'sal': 'зарплата'}
-STN = {'ok': 'подтверждено', 'self': 'самоподтверждение', 'pend': 'ждёт', 'query': 'на уточнении', 'draft': 'не оформлено', 'cancelled': 'отменено'}
+STN = {'ok': 'подтверждено', 'self': 'самоподтверждение', 'pend': 'ждёт', 'query': 'на уточнении', 'draft': 'не оформлено', 'cancelled': 'отменено', 'fixwait': 'исправление ждёт CEO'}
 CURN = {'TMT': 'ман', 'USD': '$', 'RUB': '₽'}
 
 
@@ -442,7 +588,7 @@ def _fmt_t(t):
 
 
 def report_sheets(c, s, e):
-    ops = [b for (b,) in ((json.loads(r[0]),) for r in c.execute("SELECT body FROM docs WHERE kind='op'")) if b.get('st') != 'cancelled']
+    ops = [b for (b,) in ((json.loads(r[0]),) for r in c.execute("SELECT body FROM docs WHERE kind='op'")) if b.get('st') not in ('cancelled', 'fixwait')]
     people = {b['id']: b for b in (json.loads(r[0]) for r in c.execute("SELECT body FROM docs WHERE kind='person'"))}
     nm = lambda i: (people.get(i) or {}).get('n') or ('Другая касса' if i == 'xsafe' else i)
     st, inn, out, end = {}, {}, {}, {}
@@ -458,9 +604,10 @@ def report_sheets(c, s, e):
             if t < s or o.get('type') == 'open':
                 add(st, x['c'], x['a'])
             elif o.get('type') != 'exch':
-                add(inn if x['a'] > 0 else out, x['c'], x['a'])
+                add(inn if x['a'] * (-1 if o.get('rev') else 1) > 0 else out, x['c'], x['a'])
     summary = [['Валюта', 'Было', 'Пришло', 'Ушло', 'Стало']] + [[CURN.get(k, k), st.get(k, 0), inn.get(k, 0), out.get(k, 0), end[k]] for k in sorted(end)]
     lst = sorted((o for o in ops if s <= o.get('t', 0) <= e and o.get('type') != 'open'), key=lambda o: o.get('t', 0))
+    live = {o['id'] for o in ops}
     rows = [['Дата', 'Кто', 'Операция', 'Сумма', 'Валюта', 'Статус', 'Комментарий']]
     took, now = {}, now_ms()
     for o in lst:
@@ -472,10 +619,18 @@ def report_sheets(c, s, e):
             what += ' · ' + (o.get('src') or '')
         if ty == 'exch':
             what += ' у ' + (o.get('dealer') or '')
+        if o.get('rev'):
+            what = 'СТОРНО · ' + what
+        if o.get('fixOf'):
+            what += ' · исправление'
+        stt = STN.get(o.get('st'), o.get('st', ''))
+        if o.get('fixedBy') and o['fixedBy'] in live:
+            stt = 'исправлено'
+        note = ' · '.join(x for x in (o.get('note', ''), ('причина: ' + o['fixWhy']) if o.get('fixWhy') else '') if x)
         amts = o.get('amt') or ([o['spent']] if o.get('spent') else [o['pa']] if o.get('pa') else [])
         for i, x in enumerate(amts or [{'c': '', 'a': 0}]):
             rows.append([_fmt_t(o.get('t', 0)), nm(o.get('who', '')) if i == 0 else '', what if i == 0 else '', x.get('a', 0), CURN.get(x.get('c'), x.get('c', '')),
-                         STN.get(o.get('st'), o.get('st', '')) if i == 0 else '', o.get('note', '') if i == 0 else ''])
+                         stt if i == 0 else '', note if i == 0 else ''])
         for it in o.get('items') or []:
             rows.append(['', '', '  — ' + str(it.get('n', '')), it.get('a', 0), CURN.get((amts or [{}])[0].get('c'), ''), '', ''])
         if ty in ('take', 'sal'):

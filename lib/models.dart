@@ -91,7 +91,7 @@ class T {
 const purposes = ['Личное', 'Подотчёт', 'Расход компании', 'Для другого'];
 const directions = ['Мойка', 'Вулканизация', 'Кофейня', 'Столовая', 'Магазин масла', 'Замена масла', 'ВЭД', 'Агентство'];
 const months = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
-const statusNames = {'ok': 'подтверждено', 'self': 'самоподтверждение', 'cancelled': 'отменено', 'pend': 'ждёт подтверждения', 'query': 'на уточнении', 'draft': 'не оформлено'};
+const statusNames = {'ok': 'подтверждено', 'self': 'самоподтверждение', 'cancelled': 'отменено', 'pend': 'ждёт подтверждения', 'query': 'на уточнении', 'draft': 'не оформлено', 'fixwait': 'исправление ждёт CEO'};
 const rightsNames = {'employee': 'Сотрудник', 'treasurer': 'Финансовый менеджер', 'ceo': 'CEO', 'admin': 'Администратор'};
 
 /// Особый «кто» для приёма из другой кассы.
@@ -127,6 +127,12 @@ class Op {
   String? why; // причина отмены автором
   List<Item> items; // «Контекст»: что купили и почём
   bool legacy; // долг перенесён из старого учёта: сейф не меняет
+  String? rev; // сторно: обратная запись к операции с этим номером
+  String? fixOf; // исправленная запись вместо операции с этим номером
+  String? fixedBy; // эту операцию исправили: номер новой записи
+  String? fixWhy; // причина исправления
+  String? fixReq; // автор просит исправить: причина
+  String? want; // какой статус будет после «да» CEO
   List<List<dynamic>> log;
 
   Op({
@@ -157,18 +163,27 @@ class Op {
     this.ack = false,
     this.why,
     this.legacy = false,
+    this.rev,
+    this.fixOf,
+    this.fixedBy,
+    this.fixWhy,
+    this.fixReq,
+    this.want,
     List<Item>? items,
     List<List<dynamic>>? log,
   })  : log = log ?? [],
         items = items ?? [];
 
-  bool get active => st != 'cancelled';
+  bool get active => st != 'cancelled' && st != 'fixwait';
+
+  /// Подтверждённая запись (её можно исправить только сторно).
+  bool get done => st == 'ok' || st == 'self';
 
   /// На ком числится: взял для другого — на взявшем, пока получатель не подтвердил.
   String get owner => via != null && via != who && !ack ? via! : who;
 
   /// Ждёт, что получатель подтвердит «получил».
-  bool get waitAck => via != null && via != who && !ack && type != T.ceo;
+  bool get waitAck => via != null && via != who && !ack && type != T.ceo && rev == null && fixedBy == null;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -198,6 +213,12 @@ class Op {
         if (ack) 'ack': true,
         if (why != null) 'why': why,
         if (legacy) 'legacy': true,
+        if (rev != null) 'rev': rev,
+        if (fixOf != null) 'fixOf': fixOf,
+        if (fixedBy != null) 'fixedBy': fixedBy,
+        if (fixWhy != null) 'fixWhy': fixWhy,
+        if (fixReq != null) 'fixReq': fixReq,
+        if (want != null) 'want': want,
         if (items.isNotEmpty) 'items': items.map((e) => e.toJson()).toList(),
         'log': log,
       };
@@ -230,6 +251,12 @@ class Op {
         ack: m['ack'] == true,
         why: m['why'] as String?,
         legacy: m['legacy'] == true,
+        rev: m['rev'] as String?,
+        fixOf: m['fixOf'] as String?,
+        fixedBy: m['fixedBy'] as String?,
+        fixWhy: m['fixWhy'] as String?,
+        fixReq: m['fixReq'] as String?,
+        want: m['want'] as String?,
         items: ((m['items'] as List?) ?? []).map((e) => Item.fromJson(e as Map)).toList(),
         log: ((m['log'] as List?) ?? []).map((e) => List<dynamic>.from(e as List)).toList(),
       );
@@ -349,8 +376,10 @@ class Xls {
   String id, kind, label, st;
   int s, e, t;
   int? at;
-  Xls({required this.id, required this.kind, required this.label, required this.s, required this.e, this.st = 'wait', this.t = 0, this.at});
-  Map<String, dynamic> toJson() => {'id': id, 'kind': kind, 'label': label, 's': s, 'e': e, 'st': st, 't': t, if (at != null) 'at': at};
+  int v; // версия: 2 и дальше — пересобран после исправления
+  bool old; // есть новая версия
+  Xls({required this.id, required this.kind, required this.label, required this.s, required this.e, this.st = 'wait', this.t = 0, this.at, this.v = 1, this.old = false});
+  Map<String, dynamic> toJson() => {'id': id, 'kind': kind, 'label': label, 's': s, 'e': e, 'st': st, 't': t, if (at != null) 'at': at, if (v > 1) 'v': v, if (old) 'old': true};
   static Xls fromJson(Map m) => Xls(
         id: m['id'] as String,
         kind: (m['kind'] ?? '') as String,
@@ -360,6 +389,8 @@ class Xls {
         st: (m['st'] ?? 'wait') as String,
         t: (m['t'] as num?)?.toInt() ?? 0,
         at: (m['at'] as num?)?.toInt(),
+        v: (m['v'] as num?)?.toInt() ?? 1,
+        old: m['old'] == true,
       );
 }
 
@@ -465,6 +496,26 @@ class AppData {
     return null;
   }
 
+  Op? op(String? id) {
+    if (id == null) return null;
+    for (final o in ops) {
+      if (o.id == id) return o;
+    }
+    return null;
+  }
+
+  /// Операцию исправили, и исправление уже действует.
+  bool voided(Op o) => o.fixedBy != null && (op(o.fixedBy)?.active ?? false);
+
+  /// Запись уже попала в отчёт CEO или в утверждённый Excel — исправление только с «да» CEO.
+  bool inReport(int t) => reports.any((r) => r.s <= t && t <= r.e) || xls.any((x) => x.st == 'ok' && x.kind != 'r' && x.s <= t && t <= x.e);
+
+  /// Исправление, которое ждёт CEO (новая запись или сторно без новой).
+  List<Op> fixWaiting() => sorted().where((o) => o.st == 'fixwait' && (o.fixOf != null || (o.rev != null && op(o.rev)?.fixedBy == o.id))).toList();
+
+  /// Просьбы авторов исправить подтверждённое.
+  List<Op> fixRequests() => sorted().where((o) => o.fixReq != null && o.fixedBy == null && o.done).toList();
+
   Map<String, double> balance({int? until}) {
     final b = <String, double>{};
     for (final o in act) {
@@ -526,7 +577,7 @@ class AppData {
   /// Курсы к доллару: последний обмен с долларом, иначе ручной курс (cfg.rates).
   Map<String, Rate> rates() {
     final r = <String, Rate>{'USD': const Rate(1, 0, 'base')};
-    final ex = act.where((o) => o.type == T.exch).toList()..sort((a, b) => a.t.compareTo(b.t));
+    final ex = act.where((o) => o.type == T.exch && o.rev == null && !voided(o)).toList()..sort((a, b) => a.t.compareTo(b.t));
     for (final o in ex) {
       Amt? u, z;
       for (final x in o.amt) {
@@ -585,8 +636,11 @@ class AppData {
   }
 
   String title(Op o) {
-    final t = _title(o);
-    return o.via != null && o.via != o.who ? '$t · через ${nm(o.via!)}' : t;
+    var t = _title(o);
+    if (o.via != null && o.via != o.who) t = '$t · через ${nm(o.via!)}';
+    if (o.rev != null) return 'Сторно: $t';
+    if (o.fixOf != null) return '$t · исправление';
+    return t;
   }
 
   String _title(Op o) {
@@ -644,7 +698,7 @@ class AppData {
 }
 
 String rateTxt(Amt g, Amt r) {
-  final k = r.a / g.a.abs();
+  final k = (r.a / g.a).abs();
   final v = k >= 1 ? k : 1 / k;
   final s = numTxt(v);
   return k >= 1 ? '1 ${cl(g.c)} = $s ${cl(r.c)}' : '1 ${cl(r.c)} = $s ${cl(g.c)}';

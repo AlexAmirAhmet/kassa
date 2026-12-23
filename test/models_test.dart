@@ -143,4 +143,30 @@ void main() {
     expect(d.ops.last.items.length, 2);
     expect(d.ops.last.items.first.n, 'химия');
   });
+
+  test('сторно: обратная запись гасит исходную, ждущее CEO не считается', () {
+    final o = Op(id: 'o', t: 10, by: 'f', who: 'e', type: T.take, pur: 'Личное', st: 'ok', amt: [const Amt('USD', -500)], fixedBy: 'n');
+    final s = Op(id: 's', t: 10, by: 'f', who: 'e', type: T.take, pur: 'Личное', st: 'ok', amt: [const Amt('USD', 500)], rev: 'o');
+    final n = Op(id: 'n', t: 10, by: 'f', who: 'e', type: T.take, pur: 'Личное', st: 'ok', amt: [const Amt('USD', -50)], fixOf: 'o');
+    final d = AppData.fromJson(AppData(ops: [o, s, n]).toJson());
+    expect(d.balance()['USD'], -50);
+    expect(d.pstat('e').d['USD'], 50);
+    expect(d.voided(d.op('o')!), isTrue);
+    expect(d.title(d.op('s')!).startsWith('Сторно'), isTrue);
+    d.op('s')!.st = 'fixwait';
+    d.op('n')!.st = 'fixwait';
+    expect(d.balance()['USD'], -500);
+    expect(d.voided(d.op('o')!), isFalse);
+    expect(d.fixWaiting().map((x) => x.id), ['n']);
+  });
+
+  test('сторно обмена не меняет курс; отчёт закрывает период', () {
+    final e = Op(id: 'e', t: 5, by: 'f', who: 'f', type: T.exch, st: 'ok', amt: [const Amt('USD', -100), const Amt('TMT', 1950)], fixedBy: 'r');
+    final r = Op(id: 'r', t: 5, by: 'f', who: 'f', type: T.exch, st: 'ok', amt: [const Amt('USD', 100), const Amt('TMT', -1950)], rev: 'e');
+    final d = AppData(ops: [e, r], reports: [Report(id: 'p', t: 9, per: 'x', s: 1, e: 6)]);
+    expect(d.rates()['TMT'], isNull);
+    expect(d.inReport(5), isTrue);
+    expect(d.inReport(7), isFalse);
+    expect(rateTxt(r.amt[0], r.amt[1]).contains('-'), isFalse);
+  });
 }

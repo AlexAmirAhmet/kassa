@@ -33,6 +33,11 @@ def call(path, body, tok=None):
         return e.code, json.loads(e.read() or b'{}')
 
 
+def sqlite_db(d):
+    import sqlite3
+    return sqlite3.connect(os.path.join(d, 'kassa.db'))
+
+
 def check(name, cond):
     global fails
     print(('OK   ' if cond else 'FAIL ') + name)
@@ -271,6 +276,52 @@ def main():
         st, r = call('/api/arch/del', {'id': aid}, tok['fm'])
         st2, r2 = call('/api/arch/get', {'id': aid}, tok['boss'])
         check('архив: автор удалил в течение суток', st == 200 and st2 == 404)
+        # исправление подтверждённого: сторно
+        def op(r, i):
+            x = [d for d in r['docs'] if d['kind'] == 'op' and d['id'] == i]
+            return x[-1]['body'] if x else None
+        T0 = 1700000000000
+        sync = lambda who, docs: call('/api/sync', {'since': 0, 'docs': docs}, tok[who])[1]
+        sync('fm', [{'kind': 'op', 'id': 'f1', 'body': {'id': 'f1', 't': T0, 'who': 'emp', 'type': 'take', 'pur': 'Личное', 'st': 'ok', 'amt': [{'c': 'USD', 'a': -500}]}}])
+        r = sync('emp', [{'kind': 'op', 'id': 'f1', 'body': {'id': 'f1', 't': T0, 'who': 'emp', 'type': 'take', 'st': 'ok', 'amt': [{'c': 'USD', 'a': -5}], 'fixReq': 'было 50'}}])
+        b = op(r, 'f1')
+        check('сторно: автор просит исправить, сумма не меняется', b and b.get('fixReq') == 'было 50' and b['amt'][0]['a'] == -500)
+        r = sync('fm', [{'kind': 'op', 'id': 'f1', 'body': dict(b, amt=[{'c': 'USD', 'a': -1}], st='cancelled')}])
+        check('сторно: подтверждённое напрямую не меняется даже финменеджером', op(r, 'f1')['amt'][0]['a'] == -500 and op(r, 'f1')['st'] == 'ok')
+        r = sync('fm', [{'kind': 'op', 'id': 'f1n', 'body': {'id': 'f1n', 't': T0, 'who': 'emp', 'type': 'take', 'pur': 'Личное', 'st': 'ok', 'fixOf': 'f1', 'amt': [{'c': 'USD', 'a': -50}]}},
+                        {'kind': 'op', 'id': 'f1s', 'body': {'id': 'f1s', 't': 1, 'who': 'x', 'type': 'take', 'st': 'ok', 'rev': 'f1', 'amt': [{'c': 'USD', 'a': 7}]}},
+                        {'kind': 'op', 'id': 'f1', 'body': dict(b, fixedBy='f1n')}])
+        s1 = op(r, 'f1s')
+        check('сторно: обратная запись собрана сервером из исходной', s1 and s1['amt'] == [{'c': 'USD', 'a': 500}] and s1['who'] == 'emp' and s1['t'] == T0 and s1['st'] == 'ok')
+        check('сторно: исходная помечена «исправлено», просьба снята', op(r, 'f1').get('fixedBy') == 'f1n' and 'fixReq' not in op(r, 'f1'))
+        r = sync('fm', [{'kind': 'op', 'id': 'f1z', 'body': {'id': 'f1z', 't': T0, 'who': 'emp', 'type': 'take', 'st': 'ok', 'rev': 'f1', 'amt': []}}])
+        check('сторно: второй раз ту же запись не исправить', {'kind': 'op', 'id': 'f1z'} in r['rejected'])
+        # запись уже в отчёте CEO → ждёт «да» CEO, потом Excel версия 2
+        T1 = 1710000000000
+        sync('fm', [{'kind': 'op', 'id': 'g1', 'body': {'id': 'g1', 't': T1, 'who': 'emp', 'type': 'put', 'st': 'ok', 'amt': [{'c': 'USD', 'a': 300}]}},
+                    {'kind': 'report', 'id': 'rp2', 'body': {'id': 'rp2', 'st': 'Отправлен', 's': T1 - 1000, 'e': T1 + 1000, 'per': 'тест'}}])
+        st, r = call('/api/xls/make', {'s': T1 - 1000, 'e': T1 + 1000}, tok['fm'])
+        with sqlite_db(d) as c:
+            c.execute("UPDATE docs SET body=json_set(body,'$.kind','w') WHERE kind='xls' AND id=?", (r['id'],))
+        xid = r['id']
+        r = sync('fm', [{'kind': 'op', 'id': 'g1n', 'body': {'id': 'g1n', 't': T1, 'who': 'emp', 'type': 'put', 'st': 'ok', 'fixOf': 'g1', 'amt': [{'c': 'USD', 'a': 30}]}},
+                        {'kind': 'op', 'id': 'g1s', 'body': {'id': 'g1s', 't': T1, 'who': 'emp', 'type': 'put', 'st': 'ok', 'rev': 'g1', 'amt': []}}])
+        check('после отчёта: исправление ждёт CEO', op(r, 'g1n')['st'] == 'fixwait' and op(r, 'g1s')['st'] == 'fixwait')
+        r = sync('fm', [{'kind': 'op', 'id': 'g1n', 'body': dict(op(r, 'g1n'), st='ok')}])
+        check('после отчёта: финменеджер сам не утверждает', {'kind': 'op', 'id': 'g1n'} in r['rejected'])
+        r = sync('emp', [{'kind': 'op', 'id': 'g1n', 'body': {'id': 'g1n', 'who': 'emp', 'st': 'pend', 'amt': []}}])
+        check('после отчёта: автор не трогает', {'kind': 'op', 'id': 'g1n'} in r['rejected'])
+        r = sync('boss', [{'kind': 'op', 'id': 'g1n', 'body': {'id': 'g1n', 'st': 'ok'}}])
+        check('CEO «да»: обе записи вступили', op(r, 'g1n')['st'] == 'ok' and op(r, 'g1s')['st'] == 'ok' and op(r, 'g1s')['amt'] == [{'c': 'USD', 'a': -300}])
+        xs = {x['id']: x['body'] for x in r['docs'] if x['kind'] == 'xls'}
+        check('CEO «да»: Excel пересобран версией 2, старый остался', xs.get(xid + '-v2', {}).get('v') == 2 and xs.get(xid, {}).get('old') is True)
+        st, r = call('/api/xls/get', {'id': xid + '-v2'}, tok['boss'])
+        check('Excel версия 2 скачивается', st == 200)
+        sync('fm', [{'kind': 'op', 'id': 'h1', 'body': {'id': 'h1', 't': T1, 'who': 'emp', 'type': 'put', 'st': 'ok', 'amt': [{'c': 'USD', 'a': 70}]}}])
+        r = sync('fm', [{'kind': 'op', 'id': 'h1s', 'body': {'id': 'h1s', 't': T1, 'who': 'emp', 'type': 'put', 'st': 'ok', 'rev': 'h1', 'amt': []}},
+                        {'kind': 'op', 'id': 'h1', 'body': {'id': 'h1', 't': T1, 'who': 'emp', 'type': 'put', 'st': 'ok', 'amt': [{'c': 'USD', 'a': 70}], 'fixedBy': 'h1s'}}])
+        r = sync('boss', [{'kind': 'op', 'id': 'h1s', 'body': {'id': 'h1s', 'st': 'cancelled'}}])
+        check('CEO «нет»: сторно отменено, исходная снова без пометки', op(r, 'h1s')['st'] == 'cancelled' and 'fixedBy' not in op(r, 'h1'))
         # сброс тестовых данных
         st, _ = call('/api/reset', {}, tok['fm'])
         check('сброс: не администратору нельзя', st == 403)

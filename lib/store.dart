@@ -118,6 +118,13 @@ class Store extends ChangeNotifier {
   String newId() => 'o${DateTime.now().microsecondsSinceEpoch}';
 
   Future<void> addOp(Op o, {String? photoTmp}) async {
+    await _attachPhoto(o, photoTmp);
+    data.ops.add(o);
+    _mark('op', o.id);
+    await commit();
+  }
+
+  Future<void> _attachPhoto(Op o, String? photoTmp) async {
     if (photoTmp != null) {
       await photos.create(recursive: true);
       final dst = '${photos.path}/${o.id}.jpg';
@@ -126,9 +133,6 @@ class Store extends ChangeNotifier {
       o.photo = dst;
       if (loggedIn) sync.photosUp.add(o.id);
     }
-    data.ops.add(o);
-    _mark('op', o.id);
-    await commit();
   }
 
   // ---------- заявки ----------
@@ -471,6 +475,106 @@ class Store extends ChangeNotifier {
       ..st = 'cancelled'
       ..why = reason;
     o.log.add([now(), 'Отменил автор ($myName): $reason']);
+    _mark('op', o.id);
+    await commit();
+  }
+
+  // ---------- исправление подтверждённого (сторно) ----------
+  /// Финменеджер может исправить эту подтверждённую запись.
+  bool canFix(Op o) => isTreasurer && !selfSpace && o.done && o.type != T.open && o.rev == null && o.fixedBy == null;
+
+  /// Автор может попросить исправить свою подтверждённую запись.
+  bool canAskFix(Op o) => loggedIn && (o.who == me || o.via == me) && o.done && o.type != T.open && o.rev == null && o.fixedBy == null && o.fixReq == null && !isTreasurer;
+
+  Future<void> askFix(Op o, String why) async {
+    o.fixReq = why;
+    o.log.add([now(), '$myName просит исправить: $why']);
+    _mark('op', o.id);
+    await commit();
+  }
+
+  /// Сторно исходной записи и (если есть) исправленная запись. Без новой — «операции не было».
+  Future<void> fixDone(Op orig, Op? nw, String why, {String? photoTmp}) async {
+    final ts = now();
+    if (nw != null) await _attachPhoto(nw, photoTmp);
+    final ceo = data.inReport(orig.t) || (nw != null && data.inReport(nw.t));
+    Amt? neg(Amt? x) => x == null ? null : Amt(x.c, -x.a);
+    final s = Op(
+      id: '${newId()}s',
+      t: orig.t,
+      by: me,
+      who: orig.who,
+      type: orig.type,
+      amt: [for (final x in orig.amt) Amt(x.c, -x.a)],
+      note: 'Сторно',
+      st: ceo ? 'fixwait' : 'ok',
+      pur: orig.pur,
+      src: orig.src,
+      dirn: orig.dirn,
+      dealer: orig.dealer,
+      dir: orig.dir,
+      kind: orig.kind,
+      month: orig.month,
+      pay: orig.pay,
+      spent: neg(orig.spent),
+      pa: neg(orig.pa),
+      ceoDebt: orig.ceoDebt,
+      via: orig.via,
+      ack: orig.ack,
+      legacy: orig.legacy,
+      rev: orig.id,
+      fixWhy: why,
+      want: ceo ? 'ok' : null,
+      log: [
+        [ts, 'Сторно записал: $myName — $why'],
+        if (ceo) [ts, 'Запись уже в отчёте: ждёт «да» CEO'],
+      ],
+    );
+    if (nw != null) {
+      nw
+        ..fixOf = orig.id
+        ..fixWhy = why
+        ..legacy = orig.legacy;
+      if (ceo) {
+        nw.want = nw.st;
+        nw.st = 'fixwait';
+        nw.log.add([ts, 'Запись уже в отчёте: ждёт «да» CEO']);
+      }
+      data.ops.add(nw);
+      _mark('op', nw.id);
+    }
+    data.ops.add(s);
+    _mark('op', s.id);
+    orig
+      ..fixedBy = nw?.id ?? s.id
+      ..fixReq = null;
+    orig.log.add([ts, nw == null ? 'Операции не было — сторно ($myName): $why' : 'Исправлено ($myName): $why']);
+    _mark('op', orig.id);
+    await commit();
+  }
+
+  /// Пара записей исправления: сторно и новая (если есть).
+  List<Op> fixPair(Op o) {
+    final id = o.fixOf ?? o.rev ?? o.id;
+    return data.ops.where((x) => x.rev == id || x.fixOf == id).toList();
+  }
+
+  /// CEO: «да» или «нет» исправлению после отчёта. Сервер сам меняет вторую запись и пересобирает Excel.
+  Future<void> decideFix(Op o, bool yes) async {
+    final ts = now();
+    final id = o.fixOf ?? o.rev!;
+    for (final x in fixPair(o).where((x) => x.st == 'fixwait')) {
+      x.st = yes ? (x.want ?? 'ok') : 'cancelled';
+      x.want = null;
+      x.log.add([ts, yes ? 'CEO утвердил исправление: $myName' : 'CEO отклонил исправление: $myName']);
+    }
+    if (!yes) {
+      final orig = data.op(id);
+      if (orig != null) {
+        orig.fixedBy = null;
+        orig.log.add([ts, 'Исправление отклонено CEO']);
+      }
+    }
     _mark('op', o.id);
     await commit();
   }

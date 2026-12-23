@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../store.dart';
+import 'op_form.dart';
 import 'roles.dart';
 
 Color muted(BuildContext c) => Theme.of(c).colorScheme.onSurface.withValues(alpha: 0.6);
@@ -124,8 +125,9 @@ Widget opStatus(BuildContext c, Op o) {
       ? (Theme.of(c).brightness == Brightness.dark ? const Color(0xFFB9A3FF) : const Color(0xFF6A4CC8))
       : o.st == 'cancelled' || o.st == 'query'
           ? errC(c)
-          : (o.st == 'pend' ? warnC(c) : (o.st == 'self' ? accent(c) : muted(c)));
-  return statusDot(c, statusNames[o.st] ?? o.st, color);
+          : (o.st == 'pend' || o.st == 'fixwait' ? warnC(c) : (o.st == 'self' ? accent(c) : muted(c)));
+  final fixed = o.fixedBy != null && store.data.voided(o);
+  return statusDot(c, fixed ? 'исправлено' : (statusNames[o.st] ?? o.st), fixed ? errC(c) : color);
 }
 
 class OpTile extends StatelessWidget {
@@ -134,7 +136,7 @@ class OpTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = store.data;
-    final cancelled = !o.active;
+    final cancelled = !o.active || store.data.voided(o);
     return Opacity(
       opacity: cancelled ? 0.55 : 1,
       child: LineRow(
@@ -220,6 +222,7 @@ void showOpSheet(BuildContext context, Op o) {
       const SizedBox(height: 10),
       KV('Кто', d.whoName(o)),
       KV('Записал', d.nm(o.by)),
+      ..._fixInfo(c, context, o),
       if (o.items.isNotEmpty) ...[
         const H2('Контекст'),
         for (final it in o.items) KV(it.n.isEmpty ? '—' : it.n, fmtNum(it.a)),
@@ -291,7 +294,36 @@ void showOpSheet(BuildContext context, Op o) {
             child: const Text('Отменить мою заявку'),
           ),
         ),
-      if (o.active && o.type != T.open && store.isTreasurer && !store.selfSpace) ...[
+      if (store.canFix(o)) ...[
+        const SizedBox(height: 12),
+        FilledButton.tonal(
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          onPressed: () => fixChoice(context, o, c),
+          child: const Text('Исправить ошибку'),
+        ),
+        const SizedBox(height: 6),
+        Muted(d.inReport(o.t)
+            ? 'Запись уже в отчёте CEO: исправление вступит после его «да».'
+            : 'Запись не переписывается: в журнал уйдут сторно и исправленная запись.', size: 13),
+      ],
+      if (store.canAskFix(o))
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: OutlinedButton(
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            onPressed: () async {
+              final why = await askReason(c, 'Запросить исправление?', 'Финансовый менеджер увидит вашу просьбу и исправит запись.', ok: 'Отправить', hint: 'Что не так, например: сумма 500, а не 5000');
+              if (why == null) return;
+              await store.askFix(o, why);
+              if (c.mounted) {
+                Navigator.pop(c);
+                toast(context, 'Просьба отправлена финансовому менеджеру');
+              }
+            },
+            child: const Text('Запросить исправление'),
+          ),
+        ),
+      if (o.active && !o.done && o.type != T.open && store.isTreasurer && !store.selfSpace) ...[
         const SizedBox(height: 12),
         OutlinedButton(
           style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48), foregroundColor: errC(c)),
@@ -403,7 +435,7 @@ class _HoldButtonState extends State<HoldButton> {
 
 
 /// Спросить причину (обязательно). null — передумал.
-Future<String?> askReason(BuildContext context, String title, String text) async {
+Future<String?> askReason(BuildContext context, String title, String text, {String ok = 'Отменить заявку', String hint = 'Причина, например: ошибся, перезапишу'}) async {
   final ctl = TextEditingController();
   return showDialog<String>(
     context: context,
@@ -413,13 +445,121 @@ Future<String?> askReason(BuildContext context, String title, String text) async
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(text),
           const SizedBox(height: 12),
-          TextField(controller: ctl, autofocus: true, onChanged: (_) => set(() {}), decoration: const InputDecoration(hintText: 'Причина, например: ошибся, перезапишу')),
+          TextField(controller: ctl, autofocus: true, onChanged: (_) => set(() {}), decoration: InputDecoration(hintText: hint)),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('Назад')),
-          FilledButton(onPressed: ctl.text.trim().isEmpty ? null : () => Navigator.pop(c, ctl.text.trim()), child: const Text('Отменить заявку')),
+          FilledButton(onPressed: ctl.text.trim().isEmpty ? null : () => Navigator.pop(c, ctl.text.trim()), child: Text(ok)),
         ],
       ),
     ),
   );
+}
+
+
+/// Что видно в карточке про исправление: сторно, новая запись, исходная, просьба автора.
+List<Widget> _fixInfo(BuildContext c, BuildContext root, Op o) {
+  final d = store.data;
+  Widget link(String label, Op? x) => x == null
+      ? const SizedBox.shrink()
+      : Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            style: TextButton.styleFrom(padding: EdgeInsets.zero),
+            onPressed: () {
+              Navigator.pop(c);
+              showOpSheet(root, x);
+            },
+            child: Text(label),
+          ),
+        );
+  String sum(Op x) => [
+        for (final a in x.amt) money(a.a, a.c),
+        if (x.spent != null) 'потратил ${money(x.spent!.a, x.spent!.c)}',
+        if (x.pa != null) 'выдано ${money(x.pa!.a, x.pa!.c)}',
+      ].join(', ');
+  final out = <Widget>[];
+  final orig = d.op(o.fixOf ?? o.rev);
+  if (orig != null) {
+    out.add(const H2('Исправление'));
+    out.add(KV('Причина', o.fixWhy ?? '—'));
+    if (o.fixOf != null) {
+      out.add(KV('Было', '${d.title(orig)} · ${sum(orig)}'));
+      out.add(KV('Стало', '${d.title(o).replaceAll(' · исправление', '')} · ${sum(o)}'));
+    } else {
+      out.add(KV('Отменяет', '${d.title(orig)} · ${sum(orig)}'));
+    }
+    if (o.st == 'fixwait') out.add(Text('Запись уже была в отчёте: ждёт «да» CEO', style: TextStyle(color: warnC(c))));
+    out.add(link('Открыть исходную запись', orig));
+    if (store.role == 'ceo' && o.st == 'fixwait') {
+      out.add(Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Wrap(spacing: 8, children: [
+          FilledButton(
+              onPressed: () async {
+                await store.decideFix(o, true);
+                if (c.mounted) Navigator.pop(c);
+                if (root.mounted) toast(root, 'Исправление утверждено');
+              },
+              child: const Text('Утвердить')),
+          OutlinedButton(
+              onPressed: () async {
+                await store.decideFix(o, false);
+                if (c.mounted) Navigator.pop(c);
+                if (root.mounted) toast(root, 'Исправление отклонено');
+              },
+              child: const Text('Отклонить')),
+        ]),
+      ));
+    }
+  }
+  final nw = d.op(o.fixedBy);
+  if (nw != null) {
+    out.add(Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(nw.st == 'fixwait' ? 'Исправление ждёт «да» CEO' : (nw.rev != null ? 'Исправлено: операции не было' : 'Исправлено → см. новую запись'), style: TextStyle(color: nw.st == 'fixwait' ? warnC(c) : errC(c))),
+    ));
+    if (nw.rev == null) out.add(link('Открыть новую запись', nw));
+  }
+  if (o.fixReq != null && o.fixedBy == null) {
+    out.add(Padding(padding: const EdgeInsets.only(top: 8), child: Text('Просят исправить: ${o.fixReq}', style: TextStyle(color: warnC(c)))));
+  }
+  return out;
+}
+
+/// Финменеджер: исправить данные или «операции не было».
+Future<void> fixChoice(BuildContext root, Op o, [BuildContext? sheetCtx]) async {
+  final c = sheetCtx ?? root;
+  void close() {
+    if (sheetCtx != null && sheetCtx.mounted) Navigator.pop(sheetCtx);
+  }
+
+  final ch = await showModalBottomSheet<String>(
+    context: c,
+    showDragHandle: true,
+    useSafeArea: true,
+    builder: (s) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('Исправить ошибку', style: TextStyle(fontSize: 22)),
+        const SizedBox(height: 12),
+        FilledButton(onPressed: () => Navigator.pop(s, 'edit'), child: const Text('Исправить данные')),
+        const Muted('Сумма, валюта, человек, цель, дата — форма откроется с данными записи.', size: 13),
+        const SizedBox(height: 12),
+        OutlinedButton(onPressed: () => Navigator.pop(s, 'none'), child: const Text('Операции не было')),
+        const Muted('Только сторно: запись перестаёт влиять на остаток и долги.', size: 13),
+      ]),
+    ),
+  );
+  if (ch == null || !c.mounted) return;
+  if (ch == 'edit') {
+    close();
+    await openOpForm(root, fix: o);
+    return;
+  }
+  final why = await askReason(c, 'Операции не было?', 'Будет записано сторно. Исходная запись останется в журнале с пометкой «исправлено».', ok: 'Записать сторно', hint: 'Причина, например: записали дважды');
+  if (why == null) return;
+  await store.fixDone(o, null, why);
+  close();
+  if (root.mounted) toast(root, store.data.inReport(o.t) ? 'Сторно ждёт «да» CEO' : 'Сторно записано');
 }

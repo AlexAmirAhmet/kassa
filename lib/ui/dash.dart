@@ -137,6 +137,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
       if (q.isNotEmpty) (warnC(context), 'На уточнении', '${q.length}', () => _opsSheet('На уточнении', q)),
       if (pend.any((o) => o.st == 'draft')) (warnC(context), 'Не оформлено (диктофон)', '${pend.where((o) => o.st == 'draft').length}', () => _opsSheet('Не оформлено', pend.where((o) => o.st == 'draft').toList())),
       if (wait > 0) (accent(context), 'Новые люди ждут утверждения', '$wait', () => push(context, const ApproveScreen())),
+      if (d.fixWaiting().isNotEmpty) (warnC(context), 'Исправление после отчёта', '${d.fixWaiting().length} · ждёт вашего «да»', () => _opsSheet('Исправления после отчёта', d.fixWaiting())),
     ];
 
     final sp = sel == null ? null : parts.where((p) => p.$1 == sel).firstOrNull;
@@ -217,7 +218,20 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
                   ]),
                 ),
               ),
-            if (parts.isEmpty) const Muted('В сейфе пусто'),
+            for (final c in noRate.where((c) => (b[c] ?? 0) > 0.004))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Container(width: 12, height: 12, margin: const EdgeInsets.only(top: 5, right: 8), decoration: BoxDecoration(border: Border.all(color: muted(context)), borderRadius: BorderRadius.circular(4))),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('${fmtNum((b[c] ?? 0).roundToDouble())} ${cl(c)}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500))),
+                      Muted('курс не задан', size: 12),
+                    ]),
+                  ),
+                ]),
+              ),
+            if (parts.isEmpty && noRate.every((c) => (b[c] ?? 0) <= 0.004)) const Muted('В сейфе пусто'),
           ]),
         ),
       ]),

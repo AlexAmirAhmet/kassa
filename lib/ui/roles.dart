@@ -57,6 +57,14 @@ class ReqCard extends StatelessWidget {
             decoration: BoxDecoration(border: Border(left: BorderSide(color: errC(context), width: 2))),
             child: Text('Уточнение: ${o.q}'),
           ),
+        if (o.fixReq != null && o.fixedBy == null)
+          Container(
+            margin: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.only(left: 10),
+            decoration: BoxDecoration(border: Border(left: BorderSide(color: warnC(context), width: 2))),
+            child: Text('Просит исправить: ${o.fixReq}'),
+          ),
+        if (o.st == 'fixwait') Padding(padding: const EdgeInsets.only(top: 6), child: Text('Исправление записи из отчёта: ждёт «да» CEO. Причина: ${o.fixWhy ?? '—'}', style: TextStyle(color: warnC(context), fontSize: 13))),
         if (o.waitAck) Padding(padding: const EdgeInsets.only(top: 6), child: Muted('Ждёт, что ${d.nm(o.who)} подтвердит «получил». До этого сумма на ${d.nm(o.via!)}.', size: 13)),
         if (o.st == 'draft')
           Padding(
@@ -65,7 +73,12 @@ class ReqCard extends StatelessWidget {
           ),
         const SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          if (o.st == 'draft' && o.who != store.me) ...[
+          if (o.st == 'fixwait') ...[
+            if (store.role == 'ceo') FilledButton(onPressed: () => showOpSheet(context, o), child: const Text('Посмотреть и решить')),
+          ] else if (o.done) ...[
+            if (store.canFix(o)) FilledButton(onPressed: () => fixChoice(context, o), child: const Text('Исправить ошибку')),
+            OutlinedButton(onPressed: () => showOpSheet(context, o), child: const Text('Открыть запись')),
+          ] else if (o.st == 'draft' && o.who != store.me) ...[
             if (store.isTreasurer && !store.selfSpace) OutlinedButton(onPressed: o.remind ? null : () => store.remindOp(o), child: Text(o.remind ? 'Напомнили' : 'Напомнить оформить')),
           ] else if (o.st == 'draft') ...[
             FilledButton(onPressed: () => openOpForm(context, type: o.type, who: o.who, draft: o), child: const Text('Дооформить')),
