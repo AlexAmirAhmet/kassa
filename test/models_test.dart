@@ -133,4 +133,14 @@ void main() {
     ]);
     expect(d.ranked().map((p) => p.id).toList(), ['c', 'a', 't', 'e1', 'e2']);
   });
+
+  test('старый долг не меняет сейф; контекст сохраняется', () {
+    final o = Op(id: 'l', t: 1, by: 'f', who: 'e', type: T.take, pur: 'Личное', st: 'ok', legacy: true, amt: [const Amt('USD', -70)]);
+    final k = Op(id: 'k', t: 2, by: 'e', who: 'e', type: T.take, pur: 'Подотчёт', amt: [const Amt('TMT', -100)], items: [Item('химия', 60), Item('тряпки', 30)]);
+    final d = AppData.fromJson(AppData(ops: [o, k]).toJson());
+    expect(d.balance()['USD'], isNull);
+    expect(d.pstat('e').d['USD'], 70);
+    expect(d.ops.last.items.length, 2);
+    expect(d.ops.last.items.first.n, 'химия');
+  });
 }

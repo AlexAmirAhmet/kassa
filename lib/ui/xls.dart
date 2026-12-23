@@ -52,6 +52,35 @@ class _XlsScreenState extends State<XlsScreen> {
     }
   }
 
+  Future<void> _upload(BuildContext c) async {
+    final r = await FilePicker.platform.pickFiles(withData: true);
+    final f = r?.files.firstOrNull;
+    if (f == null || f.bytes == null || !c.mounted) return;
+    if (f.bytes!.length > 20 * 1024 * 1024) return toast(c, 'Файл больше 20 МБ');
+    final label = TextEditingController(text: f.name.replaceAll(RegExp(r'\.[^.]+$'), ''));
+    final ok = await showDialog<bool>(
+      context: c,
+      builder: (dc) => AlertDialog(
+        title: const Text('За какой период?'),
+        content: TextField(controller: label, autofocus: true, decoration: const InputDecoration(hintText: 'Например: 2025 год')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(dc, true), child: const Text('Загрузить')),
+        ],
+      ),
+    );
+    if (ok != true || !c.mounted) return;
+    setState(() => busy = true);
+    try {
+      await store.archPut(f.name, label.text.trim().isEmpty ? f.name : label.text.trim(), f.bytes!);
+      if (c.mounted) toast(c, 'Загружено в архив');
+    } catch (e) {
+      if (c.mounted) toast(c, 'Не получилось: $e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<DateTime?> _pick(DateTime v) => showDatePicker(context: context, initialDate: v, firstDate: DateTime(2024), lastDate: DateTime.now());
 
   @override
@@ -137,6 +166,16 @@ class _XlsScreenState extends State<XlsScreen> {
                 const SizedBox(height: 8),
                 const Muted('Отчёты собираются на сервере, даже если телефон выключен.', size: 13),
               ],
+              const H2('Архив до Vault'),
+              const Muted('Старые файлы учёта: Excel, PDF, фото. Хранятся на сервере, в остаток и долги не попадают.', size: 13),
+              const SizedBox(height: 6),
+              for (final x in (store.data.arch.toList()..sort((a, b) => b.t.compareTo(a.t))))
+                LineRow(onTap: () => archSheet(c, x), left: TwoLine(x.label, '${x.name} · ${(x.size / 1024).round()} КБ · ${day(x.t)}'), right: Icon(Icons.chevron_right, color: muted(c))),
+              if (store.data.arch.isEmpty) const Muted('Пока пусто'),
+              if (tr) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)), onPressed: store.loggedIn ? () => _upload(c) : null, icon: const Icon(Icons.upload_file), label: const Text('Загрузить файл')),
+              ],
             ]);
           },
         ),
@@ -191,5 +230,46 @@ void xlsSheet(BuildContext context, Xls x) {
         ],
       ]),
     );
+  });
+}
+
+
+/// Файл из архива: скачать, поделиться, удалить (автор в течение суток или администратор).
+void archSheet(BuildContext context, Arch x) {
+  sheet(context, (c) {
+    Future<void> get(bool share) async {
+      final m = ScaffoldMessenger.of(c);
+      try {
+        final (path, name) = await store.archGet(x);
+        if (share) {
+          await SharePlus.instance.share(ShareParams(files: [XFile(path)], text: x.label));
+        } else {
+          final saved = await FilePicker.platform.saveFile(dialogTitle: 'Сохранить файл', fileName: name, bytes: await File(path).readAsBytes());
+          if (saved != null) m.showSnackBar(const SnackBar(content: Text('Файл сохранён'), behavior: SnackBarBehavior.floating));
+        }
+      } catch (e) {
+        m.showSnackBar(SnackBar(content: Text('Не получилось: $e'), behavior: SnackBarBehavior.floating));
+      }
+    }
+
+    final canDel = (store.isTreasurer && x.by == store.me && now() - x.t < 86400000) || (store.isAdmin && !store.checking);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(x.label, style: const TextStyle(fontSize: 22)),
+      Muted('${x.name} · загружен ${when(x.t)}'),
+      const SizedBox(height: 16),
+      FilledButton.icon(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: () => get(false), icon: const Icon(Icons.download), label: const Text('Скачать')),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: () => get(true), icon: const Icon(Icons.share_outlined), label: const Text('Поделиться')),
+      if (canDel) ...[
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: () async {
+            await store.archDel(x);
+            if (c.mounted) Navigator.pop(c);
+          },
+          child: Text('Удалить из архива', style: TextStyle(color: errC(c))),
+        ),
+      ],
+    ]);
   });
 }

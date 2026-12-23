@@ -276,7 +276,8 @@ class _ShellState extends State<Shell> {
                   return false;
                 },
                 child: Column(children: [
-                  if (store.hasSpaces) const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: SpaceSwitch()),
+                  // Без const: подсветка должна меняться вместе с пространством.
+                  if (store.hasSpaces) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: SpaceSwitch(key: ValueKey('sw${store.selfSpace}'))),
                   if (store.checking) CheckBanner(), // ignore: prefer_const_constructors
                   Expanded(child: IndexedStack(index: tab, children: [for (final t in tabs) KeyedSubtree(key: ValueKey('$ui${t.$1}'), child: t.$3)])),
                 ]),

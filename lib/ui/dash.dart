@@ -362,7 +362,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
       final s = t0 - i * _day, e = s + _day;
       var inn = 0.0, out = 0.0;
       for (final o in d.act) {
-        if (o.t < s || o.t >= e || o.type == T.exch || o.type == T.open) continue;
+        if (o.t < s || o.t >= e || o.type == T.exch || o.type == T.open || o.legacy) continue;
         for (final x in o.amt) {
           final k = r[x.c];
           if (k == null) continue;

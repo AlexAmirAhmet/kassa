@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../models.dart';
 import '../store.dart';
+import '../sync.dart';
+import '../update.dart';
 import 'common.dart';
 import 'lock.dart';
 import 'more.dart';
@@ -608,7 +611,7 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
             const FieldLabel('Статус'),
             Chips(opts: const ['on', 'off'], value: st, label: (k) => k == 'on' ? 'активен' : 'отключён', onSel: (v) => set(() => st = v)),
           ],
-          Padding(padding: const EdgeInsets.only(top: 8), child: Muted(p == null ? 'Новый человек сможет войти после утверждения CEO.' : 'Отключённый не входит, история и долги остаются.')),
+          Padding(padding: const EdgeInsets.only(top: 8), child: Muted(p == null ? (store.ceoApprove ? 'Новый человек сможет войти после утверждения CEO.' : 'Человек сразу активен. Потом нажмите на него → «Пригласить».') : 'Отключённый не входит, история и долги остаются.')),
           const SizedBox(height: 16),
           FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
@@ -621,9 +624,18 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
               }
               if (c.mounted) Navigator.pop(c);
             },
-            child: Text(p == null ? 'Добавить и отправить CEO' : 'Сохранить'),
+            child: Text(p == null ? (store.ceoApprove ? 'Добавить и отправить CEO' : 'Добавить') : 'Сохранить'),
           ),
           if (p != null) ...[
+            const SizedBox(height: 10),
+            FilledButton.tonal(
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+              onPressed: () {
+                Navigator.pop(c);
+                _invite(p);
+              },
+              child: const Text('Пригласить по ссылке'),
+            ),
             const SizedBox(height: 10),
             OutlinedButton(
               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
@@ -637,6 +649,57 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
         ]),
       ),
     );
+  }
+
+  /// Приглашение: ссылка на приложение + одноразовый код на 48 ч. Свой код человек задаёт сам.
+  Future<void> _invite(Person p) async {
+    final login = TextEditingController(text: logins[p.id] ?? '');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dc) => AlertDialog(
+        title: Text('Пригласить: ${p.n}'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          TextField(controller: login, autocorrect: false, decoration: const InputDecoration(labelText: 'Логин (латиницей)')),
+          const SizedBox(height: 8),
+          const Muted('Человек получит ссылку на приложение и код приглашения. Свой код входа он придумает сам.', size: 13),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(dc, true), child: const Text('Создать')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      final (lg, code) = await store.invite(p, login.text.trim());
+      await _loadLogins();
+      if (!mounted) return;
+      final text = 'Vault — учёт кассы.\n1) Скачайте приложение: $kUpdateUrl/Vault.apk\n2) Откройте → «У меня приглашение».\n3) Код приглашения: $code (действует 48 часов, один раз).\nЛогин: $lg';
+      await showDialog<void>(
+        context: context,
+        builder: (dc) => AlertDialog(
+          title: const Text('Приглашение готово'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SelectableText(code, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w300, letterSpacing: 2)),
+            const SizedBox(height: 8),
+            Muted('Логин: $lg · действует 48 часов, один раз', size: 13),
+          ]),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await store.revokeInvite(p);
+                if (dc.mounted) Navigator.pop(dc);
+                if (mounted) toast(context, 'Приглашение отозвано');
+              },
+              child: const Text('Отозвать'),
+            ),
+            FilledButton.icon(onPressed: () => SharePlus.instance.share(ShareParams(text: text)), icon: const Icon(Icons.share_outlined), label: const Text('Поделиться')),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (mounted) toast(context, 'Не получилось: ${e is ApiException ? e.message : e}');
+    }
   }
 
   Future<void> _issue(Person p) async {
@@ -739,6 +802,14 @@ class AdminServerTab extends StatelessWidget {
       FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: s.syncing ? null : () => s.syncNow(), child: const Text('Синхронизировать сейчас')),
       const SizedBox(height: 14),
       const Muted('Резервная копия базы — каждую ночь в 03:45.', size: 13),
+      const H2('Новые люди'),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Новых людей утверждает CEO'),
+        subtitle: Text(store.ceoApprove ? 'Добавленный вами человек ждёт «да» от CEO' : 'Добавленный вами человек сразу активен'),
+        value: store.ceoApprove,
+        onChanged: (v) => store.setCeoApprove(v),
+      ),
       const H2('Тестовый период'),
       HoldButton(
         label: 'Сбросить тестовые данные · удерживать 3 с',

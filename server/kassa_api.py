@@ -34,9 +34,10 @@ DB = os.path.join(DATA, 'kassa.db')
 CERT = os.path.join(DATA, 'tls', 'cert.pem')
 KEY = os.path.join(DATA, 'tls', 'key.pem')
 PORT = int(os.environ.get('KASSA_PORT', '8443'))
-KINDS = ('op', 'person', 'recount', 'ticket', 'report', 'cfg', 'xls')
+KINDS = ('op', 'person', 'recount', 'ticket', 'report', 'cfg', 'xls', 'arch')
 ROLES = ('treasurer', 'ceo', 'admin', 'employee')
-MAX_BODY = 4_000_000
+MAX_BODY = 28_000_000  # архив старых файлов до ~20 МБ
+MAX_ARCH = 20_000_000
 TZ = timezone(timedelta(hours=float(os.environ.get('KASSA_TZ', '5'))))  # время компании (Ашхабад)
 MAX_PHOTO = 600_000  # телефон сжимает чек до ~100–150 КБ; больше — просим дожать (413)
 
@@ -67,6 +68,8 @@ def init():
         CREATE TABLE IF NOT EXISTS tokens(
           hash TEXT PRIMARY KEY, login TEXT NOT NULL, created INTEGER NOT NULL, last INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS invites(
+          token TEXT PRIMARY KEY, login TEXT NOT NULL, person TEXT NOT NULL, exp INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS audit(
           at INTEGER NOT NULL, login TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
         ''')
@@ -225,7 +228,8 @@ def allow(c, u, kind, did, b):
             if old:
                 b['lim'] = old.get('lim')  # лимиты ставит только CEO
             else:
-                b['st'] = 'wait'  # нового человека утверждает CEO
+                # Утверждение CEO — по настройке администратора (по умолчанию не нужно).
+                b['st'] = 'wait' if (get_doc(c, 'cfg', 'main') or {}).get('ceoApprove') else 'on'
                 b.pop('lim', None)
             return b
         if not old:
@@ -258,7 +262,13 @@ def allow(c, u, kind, did, b):
             return nb
         return None
     if kind == 'cfg':
-        return b if role in ('treasurer', 'admin') and did == 'main' else None
+        if role not in ('treasurer', 'admin') or did != 'main':
+            return None
+        if role != 'admin':
+            b['ceoApprove'] = (old or {}).get('ceoApprove', False)  # эту настройку меняет только администратор
+        return b
+    if kind == 'arch':
+        return None  # архив меняется только через /api/arch/*
     if kind == 'report':
         if role == 'treasurer':
             return b
@@ -441,6 +451,8 @@ def report_sheets(c, s, e):
         t = o.get('t', 0)
         if t > e:
             continue
+        if o.get('legacy'):
+            continue  # старый долг из прежнего учёта: сейф не менял
         for x in o.get('amt') or []:
             add(end, x['c'], x['a'])
             if t < s or o.get('type') == 'open':
@@ -464,6 +476,8 @@ def report_sheets(c, s, e):
         for i, x in enumerate(amts or [{'c': '', 'a': 0}]):
             rows.append([_fmt_t(o.get('t', 0)), nm(o.get('who', '')) if i == 0 else '', what if i == 0 else '', x.get('a', 0), CURN.get(x.get('c'), x.get('c', '')),
                          STN.get(o.get('st'), o.get('st', '')) if i == 0 else '', o.get('note', '') if i == 0 else ''])
+        for it in o.get('items') or []:
+            rows.append(['', '', '  — ' + str(it.get('n', '')), it.get('a', 0), CURN.get((amts or [{}])[0].get('c'), ''), '', ''])
         if ty in ('take', 'sal'):
             for x in o.get('amt') or []:
                 took.setdefault(o.get('who'), {})
@@ -628,6 +642,115 @@ def api_adduser(c, u, body):
     return {'login': login, 'code': pin}
 
 
+INV_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+
+
+def api_invite(c, u, body):
+    """Администратор приглашает человека: одноразовый код на 48 часов. Свой код входа человек задаёт сам."""
+    if u['role'] != 'admin' or u.get('real'):
+        raise ApiError(403, 'Только администратор')
+    person = str(body.get('person', ''))
+    p = get_doc(c, 'person', person)
+    if not p:
+        raise ApiError(400, 'Нет такого человека')
+    if body.get('revoke'):
+        c.execute('UPDATE invites SET used=1 WHERE person=? AND used=0', (person,))
+        audit(c, u['login'], 'invite_revoke', person)
+        return {'ok': True}
+    login = re.sub(r'[^a-z0-9_]', '', str(body.get('login', '')).strip().lower())
+    if not login:
+        row = c.execute('SELECT login FROM users WHERE person=?', (person,)).fetchone()
+        login = row[0] if row else ''
+    if not login:
+        raise ApiError(400, 'Нужен логин')
+    other = c.execute('SELECT person FROM users WHERE login=?', (login,)).fetchone()
+    if other and other[0] != person:
+        raise ApiError(409, 'Такой логин уже занят')
+    if not other:
+        role = p.get('rights') if p.get('rights') in ROLES else 'employee'
+        set_user(c, login, p.get('n', login), role, person)  # код никто не знает — человек задаст свой
+    c.execute('UPDATE invites SET used=1 WHERE person=? AND used=0', (person,))
+    code = ''.join(secrets.choice(INV_ABC) for _ in range(8))
+    c.execute('INSERT INTO invites VALUES(?,?,?,?,0)', (tok_hash(code), login, person, now_ms() + 48 * 3600 * 1000))
+    audit(c, u['login'], 'invite', login)
+    return {'login': login, 'invite': code[:4] + '-' + code[4:], 'exp': now_ms() + 48 * 3600 * 1000}
+
+
+def api_invite_use(c, body, ip):
+    """Вход по приглашению: код приглашения + свой новый 6-значный код."""
+    f = _fails.get(ip)
+    if f and f[0] >= 8 and time.time() - f[1] < 900:
+        raise ApiError(429, 'Слишком много попыток. Подождите 15 минут')
+    code = re.sub(r'[^A-Z0-9]', '', str(body.get('invite', '')).upper())
+    pin = str(body.get('pin', ''))
+    if not re.fullmatch(r'\d{6}', pin):
+        raise ApiError(400, 'Новый код — ровно 6 цифр')
+    row = c.execute('SELECT login, person, exp, used FROM invites WHERE token=?', (tok_hash(code),)).fetchone()
+    if not row or row[3] or row[2] < now_ms():
+        if not f or time.time() - f[1] >= 900:
+            _fails[ip] = [1, time.time()]
+        else:
+            f[0] += 1
+        audit(c, '?', 'invite_fail', ip)
+        c.commit()
+        raise ApiError(403, 'Приглашение не найдено, уже использовано или истекло')
+    _fails.pop(ip, None)
+    salt = secrets.token_hex(16)
+    c.execute('UPDATE users SET salt=?, hash=?, active=1 WHERE login=?', (salt, pin_hash(pin, salt), row[0]))
+    c.execute('UPDATE invites SET used=1 WHERE token=?', (tok_hash(code),))
+    audit(c, row[0], 'invite_use', ip)
+    return api_login(c, {'login': row[0], 'pin': pin}, ip)
+
+
+def _arch_path(did, name=''):
+    if not PHOTO_ID.match(did or ''):
+        raise ApiError(400, 'Неверный номер файла')
+    d = os.path.join(DATA, 'archive')
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, did + '.bin')
+
+
+def api_arch(c, u, path, body):
+    """Архив до Vault: старые файлы (Excel, PDF, фото). В учёт не попадают."""
+    if path == '/api/arch/put':
+        if u['role'] != 'treasurer':
+            raise ApiError(403, 'Загружает финансовый менеджер')
+        data = base64.b64decode(body.get('data') or '', validate=True)
+        if not data:
+            raise ApiError(400, 'Пустой файл')
+        if len(data) > MAX_ARCH:
+            raise ApiError(413, 'Файл больше 20 МБ')
+        did = 'a' + secrets.token_hex(6)
+        with open(_arch_path(did), 'wb') as f:
+            f.write(data)
+        name = re.sub(r'[\\/\x00-\x1f]', '_', str(body.get('name') or 'file'))[:120]
+        doc = {'id': did, 'label': str(body.get('label') or name)[:120], 'name': name, 'size': len(data), 't': now_ms(), 'by': u['person']}
+        put_doc(c, u, 'arch', did, doc)
+        audit(c, u['login'], 'arch_put', name)
+        return {'id': did}
+    did = str(body.get('id', ''))
+    doc = get_doc(c, 'arch', did)
+    if not doc or doc.get('del'):
+        raise ApiError(404, 'Файла нет')
+    if path == '/api/arch/get':
+        if u['role'] not in ('treasurer', 'ceo'):
+            raise ApiError(403, 'Нет доступа')
+        with open(_arch_path(did), 'rb') as f:
+            return {'name': doc['name'], 'data': base64.b64encode(f.read()).decode()}
+    if path == '/api/arch/del':
+        own = u['role'] == 'treasurer' and doc.get('by') == u['person'] and now_ms() - doc.get('t', 0) < 86400000
+        if not own and not (u['role'] == 'admin' and not u.get('real')):
+            raise ApiError(403, 'Удалить может автор в течение суток или администратор')
+        try:
+            os.remove(_arch_path(did))
+        except OSError:
+            pass
+        put_doc(c, u, 'arch', did, {**doc, 'del': True})
+        audit(c, u['login'], 'arch_del', doc.get('name', ''))
+        return {'ok': True}
+    raise ApiError(404, 'Нет такого адреса')
+
+
 def api_users(c, u):
     if u['role'] not in ('admin', 'ceo'):
         raise ApiError(403, 'Нет доступа')
@@ -644,7 +767,7 @@ def api_users(c, u):
 
 def wipe(c):
     """Сброс тестовых данных: операции, пересчёты, отчёты, обращения, фото. Люди и входы остаются."""
-    c.execute("DELETE FROM docs WHERE kind NOT IN ('person', 'cfg')")
+    c.execute("DELETE FROM docs WHERE kind NOT IN ('person', 'cfg', 'arch')")  # архив до Vault не трогаем
     import shutil
     shutil.rmtree(os.path.join(DATA, 'photos'), ignore_errors=True)
     shutil.rmtree(os.path.join(DATA, 'xlsx'), ignore_errors=True)
@@ -714,6 +837,12 @@ class H(BaseHTTPRequestHandler):
                     res = api_sync(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')), body)
                 elif self.path == '/api/me':
                     res = {'user': user_by_token(c, self.headers.get('Authorization'))}
+                elif self.path == '/api/invite/use':
+                    res = api_invite_use(c, body, self.client_address[0])
+                elif self.path == '/api/invite':
+                    res = api_invite(c, user_by_token(c, self.headers.get('Authorization')), body)
+                elif self.path in ('/api/arch/put', '/api/arch/get', '/api/arch/del'):
+                    res = api_arch(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')), self.path, body)
                 elif self.path in ('/api/xls/make', '/api/xls/get'):
                     u = user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As'))
                     res = api_xls_make(c, u, body) if self.path == '/api/xls/make' else api_xls_get(c, u, body)

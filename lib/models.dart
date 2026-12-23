@@ -125,6 +125,8 @@ class Op {
   String? via; // кто взял физически, если взял для другого
   bool ack; // получатель подтвердил, что получил
   String? why; // причина отмены автором
+  List<Item> items; // «Контекст»: что купили и почём
+  bool legacy; // долг перенесён из старого учёта: сейф не меняет
   List<List<dynamic>> log;
 
   Op({
@@ -154,8 +156,11 @@ class Op {
     this.via,
     this.ack = false,
     this.why,
+    this.legacy = false,
+    List<Item>? items,
     List<List<dynamic>>? log,
-  }) : log = log ?? [];
+  })  : log = log ?? [],
+        items = items ?? [];
 
   bool get active => st != 'cancelled';
 
@@ -192,6 +197,8 @@ class Op {
         if (via != null) 'via': via,
         if (ack) 'ack': true,
         if (why != null) 'why': why,
+        if (legacy) 'legacy': true,
+        if (items.isNotEmpty) 'items': items.map((e) => e.toJson()).toList(),
         'log': log,
       };
 
@@ -222,6 +229,8 @@ class Op {
         via: m['via'] as String?,
         ack: m['ack'] == true,
         why: m['why'] as String?,
+        legacy: m['legacy'] == true,
+        items: ((m['items'] as List?) ?? []).map((e) => Item.fromJson(e as Map)).toList(),
         log: ((m['log'] as List?) ?? []).map((e) => List<dynamic>.from(e as List)).toList(),
       );
 }
@@ -308,6 +317,33 @@ class Report {
       );
 }
 
+/// Пункт «Контекста»: что купили и сколько стоило (в валюте операции).
+class Item {
+  String n;
+  double a;
+  Item(this.n, this.a);
+  Map<String, dynamic> toJson() => {'n': n, 'a': a};
+  static Item fromJson(Map m) => Item((m['n'] ?? '') as String, (m['a'] as num?)?.toDouble() ?? 0);
+}
+
+/// Файл из старого учёта (архив до Vault): хранится на сервере, в учёт не попадает.
+class Arch {
+  String id, label, name, by;
+  int size, t;
+  bool del;
+  Arch({required this.id, required this.label, required this.name, this.by = '', this.size = 0, this.t = 0, this.del = false});
+  Map<String, dynamic> toJson() => {'id': id, 'label': label, 'name': name, 'by': by, 'size': size, 't': t, if (del) 'del': true};
+  static Arch fromJson(Map m) => Arch(
+        id: m['id'] as String,
+        label: (m['label'] ?? '') as String,
+        name: (m['name'] ?? '') as String,
+        by: (m['by'] ?? '') as String,
+        size: (m['size'] as num?)?.toInt() ?? 0,
+        t: (m['t'] as num?)?.toInt() ?? 0,
+        del: m['del'] == true,
+      );
+}
+
 /// Отчёт Excel на сервере (автоотчёт или разовая выгрузка).
 class Xls {
   String id, kind, label, st;
@@ -348,10 +384,11 @@ class AppData {
   /// Настройки с сервера: ручные курсы и т.п. (документ cfg:main).
   Map<String, dynamic> cfg;
   List<Xls> xls;
+  List<Arch> arch;
 
   /// Голосовые записи к операциям: только в этом телефоне, на сервер не уходят.
   Map<String, List<String>> clips;
-  AppData({List<Person>? people, List<Op>? ops, List<Recount>? rc, List<Ticket>? tickets, List<Report>? reports, this.pin, Map<String, dynamic>? cfg, List<Xls>? xls, Map<String, List<String>>? clips})
+  AppData({List<Person>? people, List<Op>? ops, List<Recount>? rc, List<Ticket>? tickets, List<Report>? reports, this.pin, Map<String, dynamic>? cfg, List<Xls>? xls, List<Arch>? arch, Map<String, List<String>>? clips})
       : people = people ?? defaultPeople(),
         ops = ops ?? [],
         rc = rc ?? [],
@@ -359,6 +396,7 @@ class AppData {
         reports = reports ?? [],
         cfg = cfg ?? {},
         xls = xls ?? [],
+        arch = arch ?? [],
         clips = clips ?? {};
 
   Map<String, dynamic> toJson() => {
@@ -371,6 +409,7 @@ class AppData {
         if (pin != null) 'pin': pin,
         'cfg': cfg,
         'xls': xls.map((e) => e.toJson()).toList(),
+        'arch': arch.map((e) => e.toJson()).toList(),
         'clips': clips,
       };
 
@@ -383,6 +422,7 @@ class AppData {
         pin: m['pin'] as String?,
         cfg: Map<String, dynamic>.from((m['cfg'] as Map?) ?? {}),
         xls: ((m['xls'] as List?) ?? []).map((e) => Xls.fromJson(e as Map)).toList(),
+        arch: ((m['arch'] as List?) ?? []).map((e) => Arch.fromJson(e as Map)).toList(),
         clips: ((m['clips'] as Map?) ?? {}).map((k, v) => MapEntry(k as String, List<String>.from(v as List))),
       );
 
@@ -429,6 +469,7 @@ class AppData {
     final b = <String, double>{};
     for (final o in act) {
       if (until != null && o.t > until) continue;
+      if (o.legacy) continue; // старый долг: деньги ушли до Vault, остаток уже их учитывает
       for (final x in o.amt) {
         _add(b, x.c, x.a);
       }

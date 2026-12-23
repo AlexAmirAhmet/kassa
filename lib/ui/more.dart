@@ -29,6 +29,7 @@ class MoreTab extends StatelessWidget {
       item('Отчёты Excel', 'Автоотчёты, утверждение, выгрузка', const XlsScreen()),
       item('Пересчёт сейфа', 'Ввести факт и сверить с расчётом', const RecountScreen()),
       item('Курсы валют', 'Курс к доллару для общей суммы', const RatesScreen()),
+      item('Начальные долги', 'Перенести долги из старого учёта', const OldDebtsScreen()),
       item('Пользователи', 'Добавить, отключить', const UsersScreen()),
       item('Лимиты', 'Сколько можно держать без согласия, в \$', const LimitsScreen()),
       item('Обращение к администратору', 'Ошибка, вопрос, предложение', const TicketsScreen()),
@@ -372,6 +373,80 @@ class LimitsScreen extends StatelessWidget {
             right: p.limUsd == null ? const Muted('без лимита') : Text(money(p.limUsd!, 'USD')),
           ),
       ]);
+}
+
+// ---------------- Начальные долги (из старого учёта) ----------------
+class OldDebtsScreen extends StatefulWidget {
+  const OldDebtsScreen({super.key});
+  @override
+  State<OldDebtsScreen> createState() => _OldDebtsScreenState();
+}
+
+class _OldDebtsScreenState extends State<OldDebtsScreen> {
+  final a = TextEditingController(), note = TextEditingController();
+  String? who;
+  String cur = 'TMT';
+  DateTime at = DateTime.now();
+  String err = '';
+
+  Future<void> _save() async {
+    final n = parseNum(a.text) ?? 0;
+    if (who == null) return setState(() => err = 'Выберите человека');
+    if (n <= 0) return setState(() => err = 'Введите сумму');
+    final t = DateTime(at.year, at.month, at.day, 12).millisecondsSinceEpoch;
+    final o = Op(
+      id: store.newId(),
+      t: t,
+      by: store.me,
+      who: who!,
+      type: T.take,
+      amt: [Amt(cur, -n)],
+      pur: 'Личное',
+      st: 'ok',
+      legacy: true,
+      note: ['перенесено из старого учёта', if (note.text.trim().isNotEmpty) note.text.trim()].join(' · '),
+      log: [
+        [now(), 'Перенёс из старого учёта: ${store.myName}']
+      ],
+    );
+    await store.addOp(o);
+    if (!mounted) return;
+    toast(context, 'Долг перенесён: ${store.data.nm(who!)}');
+    setState(() {
+      a.clear();
+      note.clear();
+      err = '';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => _page(context, 'Начальные долги', () {
+        final d = store.data;
+        final ps = d.ranked(d.people.where((p) => p.st == 'on'));
+        final moved = d.sorted().where((o) => o.note.startsWith('перенесено из старого учёта')).toList();
+        return [
+          const Muted('Кто сколько должен на сегодня по старому учёту. Записывается как личный долг с пометкой «перенесено». Остаток сейфа не меняется: деньги ушли ещё до Vault, поэтому старый долг вводится вместе с настоящим остатком.'),
+          const FieldLabel('Кто должен'),
+          Chips(opts: [for (final p in ps) p.id], value: who ?? '', label: d.nm, onSel: (v) => setState(() => who = v)),
+          const FieldLabel('Сумма долга'),
+          TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: const InputDecoration(hintText: '0')),
+          Chips(opts: const ['TMT', 'USD', 'RUB'], value: cur, label: cl, onSel: (v) => setState(() => cur = v)),
+          const FieldLabel('Когда взял'),
+          OutlinedButton(
+            onPressed: () async {
+              final v = await showDatePicker(context: context, initialDate: at, firstDate: DateTime(2015), lastDate: DateTime.now());
+              if (v != null) setState(() => at = v);
+            },
+            child: Text(day(at.millisecondsSinceEpoch)),
+          ),
+          const FieldLabel('Комментарий'),
+          TextField(controller: note, decoration: const InputDecoration(hintText: 'Необязательно')),
+          if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text(err, style: TextStyle(color: errC(context)))),
+          const SizedBox(height: 16),
+          FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: _save, child: const Text('Перенести долг')),
+          if (moved.isNotEmpty) ...[const H2('Уже перенесено'), for (final o in moved) OpTile(o)],
+        ];
+      });
 }
 
 // ---------------- Курсы валют ----------------

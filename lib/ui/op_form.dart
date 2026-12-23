@@ -62,6 +62,7 @@ class _OpFormState extends State<OpForm> {
   final dealer = TextEditingController(), note = TextEditingController(), cx = TextEditingController();
   late String who = widget.who ?? store.me;
   String c = 'TMT', gc = 'USD', rc = 'TMT';
+  final items = <(TextEditingController, TextEditingController)>[];
   String forWho = 'ceo', forPur = 'Личное';
   final forName = TextEditingController();
   String pur = 'Личное', src = 'Выручка', dirn = 'Мойка', dir = 'Дал', kind = '', pay = 'Сейф';
@@ -78,7 +79,13 @@ class _OpFormState extends State<OpForm> {
   void initState() {
     super.initState();
     kind = widget.type == T.ceo ? 'Вклад' : 'Зарплата';
+    a.addListener(() {
+      if (mounted && items.isNotEmpty) setState(() {});
+    });
     final d = widget.draft;
+    for (final it in d?.items ?? <Item>[]) {
+      items.add((TextEditingController(text: it.n), TextEditingController(text: numTxt(it.a))));
+    }
     if (d != null && d.amt.isNotEmpty) {
       a.text = fmtNum(d.amt[0].a.abs()).replaceAll('\u00A0', '');
       c = d.amt[0].c;
@@ -287,6 +294,10 @@ class _OpFormState extends State<OpForm> {
     } else {
       o.log.add([ts, 'Отправлено на подтверждение']);
     }
+    o.items = [
+      for (final (n, a) in items)
+        if (n.text.trim().isNotEmpty || (parseNum(a.text) ?? 0) > 0) Item(n.text.trim(), parseNum(a.text) ?? 0),
+    ];
     setState(() => saving = true);
     try {
       if (widget.draft != null) {
@@ -318,6 +329,36 @@ class _OpFormState extends State<OpForm> {
     final after = d.heldUsd(who) + n / k.v;
     if (after <= l + 0.5) return null;
     return 'Сверх лимита: у ${p!.n} лимит ${money(l, 'USD')}, с этой суммой будет ≈ ${money(after.roundToDouble(), 'USD')}. Нужно согласие финансового менеджера.';
+  }
+
+  /// «Контекст»: что купили и почём — сколько угодно пунктов, итог и остаток.
+  List<Widget> _items(double total, String cur) {
+    var sum = 0.0;
+    for (final (_, a) in items) {
+      sum += parseNum(a.text) ?? 0;
+    }
+    final left = total - sum;
+    return [
+      const FieldLabel('Контекст: что купили (необязательно)'),
+      for (var i = 0; i < items.length; i++)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Row(children: [
+            Expanded(flex: 3, child: TextField(controller: items[i].$1, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: 'Пункт ${i + 1}'), onChanged: (_) => setState(() {}))),
+            const SizedBox(width: 8),
+            Expanded(flex: 2, child: TextField(controller: items[i].$2, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(hintText: 'цена', suffixText: cl(cur)), onChanged: (_) => setState(() {}))),
+            IconButton(onPressed: () => setState(() => items.removeAt(i)), icon: const Icon(Icons.close), tooltip: 'Убрать'),
+          ]),
+        ),
+      TextButton.icon(onPressed: () => setState(() => items.add((TextEditingController(), TextEditingController()))), icon: const Icon(Icons.add), label: const Text('пункт')),
+      if (items.isNotEmpty)
+        Muted(
+          total > 0
+              ? 'Расписано ${fmtNum(sum)} из ${fmtNum(total)} ${cl(cur)}${left.abs() > 0.004 ? ' · ${left > 0 ? 'остаток' : 'больше суммы на'} ${fmtNum(left.abs())}' : ' · всё сходится'}'
+              : 'Итого по пунктам: ${fmtNum(sum)} ${cl(cur)}',
+          size: 13,
+        ),
+    ];
   }
 
   /// «Для другого»: CEO (или его семья), сотрудник из списка, человек не из списка.
@@ -361,6 +402,7 @@ class _OpFormState extends State<OpForm> {
           const FieldLabel('Цель'),
           Chips(opts: purposes, value: pur, onSel: (v) => setState(() => pur = v)),
           if (pur == 'Для другого') ..._forOther(),
+          if (pur == 'Подотчёт' || pur == 'Расход компании' || (pur == 'Для другого' && forWho == 'other')) ..._items(parseNum(a.text) ?? 0, cur(c)),
           _note(pur == 'Для другого' ? 'Комментарий' : 'На что', pur == 'Для другого' ? 'Пара слов, если нужно' : 'Например: закупка химии для мойки'),
           if (pur == 'Личное' || (pur == 'Для другого' && forWho != 'ceo' && forWho != 'other' && forPur == 'Личное')) ...[
             const FieldLabel('Вернуть до'),
@@ -389,6 +431,7 @@ class _OpFormState extends State<OpForm> {
         f.addAll([
           _who(),
           _amount(a, c, (v) => c = v, 'Потратил по чеку'),
+          ..._items(parseNum(a.text) ?? 0, cur(c)),
           const FieldLabel('Вернул остаток в сейф, в той же валюте'),
           TextField(controller: r, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: const InputDecoration(hintText: '0')),
           const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Без фото чека отчёт не сохранится.')),

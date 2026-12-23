@@ -355,6 +355,58 @@ class Store extends ChangeNotifier {
     return (f.path, name);
   }
 
+  // ---------- архив до Vault ----------
+  Future<void> archPut(String name, String label, List<int> bytes) async {
+    await apiPost('/api/arch/put', {'name': name, 'label': label, 'data': base64Encode(bytes)}, token: sync.token, as: sync.as);
+    await syncNow();
+  }
+
+  Future<(String, String)> archGet(Arch a) async {
+    final j = await apiPost('/api/arch/get', {'id': a.id}, token: sync.token, as: sync.as);
+    final d = Directory('${dir.path}/archive');
+    await d.create(recursive: true);
+    final f = File('${d.path}/${a.name.replaceAll('/', '_')}');
+    await f.writeAsBytes(base64Decode(j['data'] as String), flush: true);
+    return (f.path, a.name);
+  }
+
+  Future<void> archDel(Arch a) async {
+    await apiPost('/api/arch/del', {'id': a.id}, token: sync.token, as: sync.as);
+    data.arch.removeWhere((e) => e.id == a.id);
+    await syncNow();
+    notifyListeners();
+  }
+
+  // ---------- приглашения ----------
+  bool get ceoApprove => data.cfg['ceoApprove'] == true;
+
+  Future<void> setCeoApprove(bool v) async {
+    data.cfg['ceoApprove'] = v;
+    _mark('cfg', 'main');
+    await commit();
+  }
+
+  /// Администратор: одноразовый код приглашения на 48 ч → (логин, код).
+  Future<(String, String)> invite(Person p, String login) async {
+    final j = await apiPost('/api/invite', {'person': p.id, 'login': login}, token: sync.token);
+    return (j['login'] as String, j['invite'] as String);
+  }
+
+  Future<void> revokeInvite(Person p) => apiPost('/api/invite', {'person': p.id, 'revoke': true}, token: sync.token);
+
+  /// Вход по приглашению: свой новый 6-значный код.
+  Future<String?> loginInvite(String code, String pin) async {
+    try {
+      final j = await apiPost('/api/invite/use', {'invite': code, 'pin': pin});
+      await _afterLogin(j);
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Нет связи с сервером';
+    }
+  }
+
   /// Ручной курс к доллару (если обменов этой валюты не было). null — убрать.
   Future<void> setManualRate(String c, double? v) async {
     final r = Map<String, dynamic>.from((data.cfg['rates'] as Map?) ?? {});
@@ -479,6 +531,10 @@ class Store extends ChangeNotifier {
   // ---------- сервер ----------
   Future<void> login(String login, String pin) async {
     final j = await apiPost('/api/login', {'login': login.trim().toLowerCase(), 'pin': pin.trim()});
+    await _afterLogin(j);
+  }
+
+  Future<void> _afterLogin(Map j) async {
     final u = j['user'] as Map;
     final newLogin = u['login'] as String?;
     if (sync.lastLogin != null && sync.lastLogin != newLogin) {
@@ -490,6 +546,7 @@ class Store extends ChangeNotifier {
       data.people = defaultPeople();
       data.cfg = {};
       data.xls.clear();
+      data.arch.clear();
       sync.dirty.clear();
       sync.photosUp.clear();
       _gen.clear();
@@ -581,6 +638,10 @@ class Store extends ChangeNotifier {
         } else {
           data.reports.add(r);
         }
+      } else if (kind == 'arch') {
+        final x = Arch.fromJson(body);
+        data.arch.removeWhere((e) => e.id == x.id);
+        if (!x.del) data.arch.add(x);
       } else if (kind == 'xls') {
         final x = Xls.fromJson(body);
         final i = data.xls.indexWhere((e) => e.id == x.id);
@@ -689,6 +750,7 @@ class Store extends ChangeNotifier {
         data.tickets.clear();
         data.reports.clear();
         data.xls.clear();
+        data.arch.clear();
         data.people.clear();
         sync.dirty.clear();
         sync.photosUp.clear();

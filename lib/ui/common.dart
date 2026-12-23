@@ -220,6 +220,16 @@ void showOpSheet(BuildContext context, Op o) {
       const SizedBox(height: 10),
       KV('Кто', d.whoName(o)),
       KV('Записал', d.nm(o.by)),
+      if (o.items.isNotEmpty) ...[
+        const H2('Контекст'),
+        for (final it in o.items) KV(it.n.isEmpty ? '—' : it.n, fmtNum(it.a)),
+        Builder(builder: (c) {
+          final sum = o.items.fold(0.0, (s, it) => s + it.a);
+          final base = (o.spent ?? (o.amt.isNotEmpty ? o.amt.first : null));
+          final tot = base == null ? 0.0 : base.a.abs();
+          return Muted('Итого ${fmtNum(sum)}${tot > 0 ? ' из ${fmtNum(tot)} ${cl(base!.c)}' : ''}', size: 13);
+        }),
+      ],
       if (o.via != null && o.via != o.who) KV('Взял', '${d.nm(o.via!)}${o.waitAck ? ' · ждёт «получил»' : (o.ack ? ' · получатель подтвердил' : '')}'),
       KV('Когда', when(o.t)),
       if (o.note.isNotEmpty) KV('Комментарий', o.note),

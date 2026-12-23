@@ -16,6 +16,8 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final login = TextEditingController(), code = TextEditingController();
+  final inviteC = TextEditingController(), code2 = TextEditingController();
+  bool inv = false; // вход по приглашению
   bool busy = false;
   bool show = false;
   String err = '';
@@ -24,6 +26,29 @@ class _LoginScreenState extends State<LoginScreen> {
   void initState() {
     super.initState();
     code.addListener(() => setState(() {}));
+  }
+
+  Future<void> _goInvite() async {
+    final i = inviteC.text.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+    final k = code.text.replaceAll(RegExp(r'[^0-9]'), ''), k2 = code2.text.replaceAll(RegExp(r'[^0-9]'), '');
+    if (i.length != 8) return setState(() => err = 'Код приглашения — 8 знаков, сейчас ${i.length}');
+    if (k.length != 6) return setState(() => err = 'Свой код — ровно 6 цифр, сейчас ${k.length}');
+    if (k != k2) return setState(() => err = 'Коды не совпадают');
+    setState(() {
+      busy = true;
+      err = '';
+    });
+    final e = await store.loginInvite(i, k);
+    if (!mounted) return;
+    setState(() => busy = false);
+    if (e != null) return setState(() => err = e);
+    final m = ScaffoldMessenger.of(context);
+    if (widget.onDone != null) {
+      widget.onDone!();
+    } else {
+      Navigator.pop(context);
+    }
+    m.showSnackBar(const SnackBar(content: Text('Вход выполнен. Дальше входите своим логином и кодом'), behavior: SnackBarBehavior.floating));
   }
 
   Future<void> _go() async {
@@ -66,6 +91,19 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 24),
             const Text('Вход на сервер', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w300)),
             const SizedBox(height: 6),
+            if (inv) ...[
+              const Muted('Код приглашения пришёл вам в сообщении вместе со ссылкой на приложение. Свой код входа придумайте сами — его не знает никто.', size: 15),
+              const FieldLabel('Код приглашения'),
+              TextField(controller: inviteC, autocorrect: false, enableSuggestions: false, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(hintText: 'Например: ABCD-EFGH')),
+              const FieldLabel('Придумайте код входа'),
+              TextField(controller: code, obscureText: !show, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)], decoration: InputDecoration(hintText: '6 цифр', suffixIcon: IconButton(icon: Icon(show ? Icons.visibility_off_outlined : Icons.visibility_outlined), onPressed: () => setState(() => show = !show)))),
+              const FieldLabel('Повторите код'),
+              TextField(controller: code2, obscureText: !show, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)], decoration: const InputDecoration(hintText: '6 цифр')),
+              if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(err, style: TextStyle(color: errC(context)))),
+              const SizedBox(height: 20),
+              FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), onPressed: busy ? null : _goInvite, child: Text(busy ? 'Вхожу…' : 'Войти по приглашению')),
+              TextButton(onPressed: () => setState(() { inv = false; err = ''; }), child: const Text('У меня логин и код')),
+            ] else ...[
             const Muted('Логин и код выдаёт администратор. После входа операции сохраняются на сервере и не потеряются вместе с телефоном.', size: 15),
             const FieldLabel('Логин'),
             TextField(controller: login, autocorrect: false, enableSuggestions: false, decoration: const InputDecoration(hintText: 'логин от администратора, латиницей')),
@@ -91,6 +129,8 @@ class _LoginScreenState extends State<LoginScreen> {
               onPressed: busy ? null : _go,
               child: Text(busy ? 'Вхожу…' : 'Войти'),
             ),
+              TextButton(onPressed: () => setState(() { inv = true; err = ''; }), child: const Text('У меня приглашение')),
+            ],
             if (widget.onLater != null)
               TextButton(onPressed: busy ? null : widget.onLater, child: const Text('Позже, работать без сервера')),
           ]),
