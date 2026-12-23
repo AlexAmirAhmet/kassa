@@ -26,7 +26,7 @@ Future<void> openOpForm(BuildContext context, {String? type, String? who}) async
         crossAxisSpacing: 8,
         childAspectRatio: 2.1,
         children: [
-          for (final e in T.names.entries.where((e) => store.isTreasurer || [T.take, T.put, T.ret, T.rep].contains(e.key) || (store.role == 'ceo' && e.key == T.ceo)))
+          for (final e in T.names.entries.where((e) => store.uiRole == 'treasurer' || [T.take, T.put, T.ret, T.rep].contains(e.key) || (store.role == 'ceo' && e.key == T.ceo)))
             OutlinedButton(
               style: OutlinedButton.styleFrom(
                 alignment: Alignment.centerLeft,
@@ -83,10 +83,10 @@ class _OpFormState extends State<OpForm> {
   String cur(String v) => v == 'Другая' ? cx.text.trim().toUpperCase() : v;
 
   Widget _who() {
-    if (!store.isTreasurer) {
+    final ps = store.data.people.where((p) => p.st == 'on').toList();
+    if (store.uiRole != 'treasurer' || ps.isEmpty) {
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const FieldLabel('Кто'), Text(store.data.nm(who), style: const TextStyle(fontSize: 17))]);
     }
-    final ps = store.data.people.where((p) => p.st == 'on').toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const FieldLabel('Кто'),
       DropdownButtonFormField<String>(
@@ -164,7 +164,8 @@ class _OpFormState extends State<OpForm> {
     );
     if (src == null) return;
     try {
-      final f = await ImagePicker().pickImage(source: src, imageQuality: 70, maxWidth: 1600);
+      // Чек сжимается до ~100–150 КБ: текст читается, сервер не забивается.
+      final f = await ImagePicker().pickImage(source: src, imageQuality: 60, maxWidth: 1280, maxHeight: 1280);
       if (f != null) setState(() => photo = f.path);
     } catch (_) {
       setState(() => err = 'Не удалось получить фото');
@@ -210,14 +211,16 @@ class _OpFormState extends State<OpForm> {
         if (gcc == rcc) return fail('Валюты должны отличаться');
         o.amt = [Amt(gcc, -g), Amt(rcc, rr)];
         o.dealer = dealer.text.trim().isEmpty ? 'без имени' : dealer.text.trim();
-        o.who = 'merdan';
+        o.who = store.me;
         break;
       case T.xfer:
-        o.who = 'aylara';
+        o.who = kOtherSafe;
         o.amt = [Amt(cc, n)];
         break;
       case T.ceo:
-        o.who = store.isTreasurer ? 'aziz' : store.me;
+        final ceo = store.data.firstWith('ceo');
+        if (store.isTreasurer && ceo == null) return fail('Нет человека с правами CEO');
+        o.who = store.isTreasurer && !store.selfSpace ? ceo!.id : store.me;
         o.dir = dir == 'Дал' ? 'in' : 'out';
         o.kind = kind;
         o.amt = [Amt(cc, o.dir == 'in' ? n : -n)];
@@ -225,7 +228,7 @@ class _OpFormState extends State<OpForm> {
       case T.sal:
         o.kind = kind;
         o.month = month;
-        o.pay = pay == 'Азиз лично' ? 'ceo' : 'safe';
+        o.pay = pay == 'CEO лично' ? 'ceo' : 'safe';
         if (o.pay == 'safe') {
           o.amt = [Amt(cc, -n)];
         } else {
@@ -237,12 +240,12 @@ class _OpFormState extends State<OpForm> {
     final tr = store.isTreasurer;
     o.st = tr ? (o.who == store.me ? 'self' : 'ok') : 'pend';
     final ts = now();
-    if (type == T.xfer) o.log.add([ts, 'Айлара: отдала']);
+    if (type == T.xfer) o.log.add([ts, '$kOtherSafeName: отдала']);
     o.log.add([ts, 'Записал: ${store.myName}${atEdited ? ' (время операции указано вручную)' : ''}']);
     if (tr) {
       o.log.add([ts, o.st == 'self' ? 'Самоподтверждение' : (type == T.xfer ? '${store.myName}: получил' : 'Подтвердил: ${store.myName}')]);
     } else {
-      o.log.add([ts, 'Отправлено Мердану на подтверждение']);
+      o.log.add([ts, 'Отправлено на подтверждение']);
     }
     setState(() => saving = true);
     try {
@@ -257,16 +260,20 @@ class _OpFormState extends State<OpForm> {
     if (!mounted) return;
     final m = ScaffoldMessenger.of(context);
     Navigator.pop(context);
-    m.showSnackBar(SnackBar(content: Text(o.st == 'pend' ? 'Заявка отправлена Мердану' : 'Записано'), behavior: SnackBarBehavior.floating));
+    m.showSnackBar(SnackBar(content: Text(o.st == 'pend' ? 'Заявка отправлена на подтверждение' : 'Записано'), behavior: SnackBarBehavior.floating));
   }
 
   String? _limitWarn() {
     if (widget.type != T.take) return null;
-    final p = store.data.person(who);
-    final l = p?.lim?[cur(c)];
+    final d = store.data;
+    final p = d.person(who);
+    final l = p?.limUsd;
     final n = parseNum(a.text) ?? 0;
-    if (l == null || n <= l) return null;
-    return 'Сверх лимита: у ${p!.n} лимит ${money(l, cur(c))}. Нужно согласие казначея.';
+    final k = d.rates()[cur(c)];
+    if (l == null || n <= 0 || k == null) return null;
+    final after = d.heldUsd(who) + n / k.v;
+    if (after <= l + 0.5) return null;
+    return 'Сверх лимита: у ${p!.n} лимит ${money(l, 'USD')}, с этой суммой будет ≈ ${money(after.roundToDouble(), 'USD')}. Нужно согласие финансового менеджера.';
   }
 
   String? _rate() {
@@ -343,14 +350,13 @@ class _OpFormState extends State<OpForm> {
         break;
       case T.xfer:
         f.addAll([
-          _amount(a, c, (v) => c = v, 'Сколько принял от Айлары'),
-          const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Когда подключим сервер, Айлара будет отмечать «отдала» у себя, а вы здесь — «получил».')),
+          _amount(a, c, (v) => c = v, 'Сколько принял из другой кассы'),
           _note(),
         ]);
         break;
       case T.ceo:
         f.addAll([
-          const FieldLabel('Азиз'),
+          FieldLabel(store.isTreasurer && !store.selfSpace ? 'CEO: ${store.data.firstWith('ceo')?.n ?? 'не назначен'}' : 'Движение'),
           Chips(opts: const ['Дал', 'Забрал'], value: dir, onSel: (v) => setState(() {
                 dir = v;
                 kind = v == 'Дал' ? 'Вклад' : 'Без возврата';
@@ -373,16 +379,16 @@ class _OpFormState extends State<OpForm> {
             onChanged: (v) => setState(() => month = v ?? month),
           ),
           const FieldLabel('Кто выдал'),
-          Chips(opts: const ['Сейф', 'Азиз лично'], value: pay, onSel: (v) => setState(() => pay = v)),
-          if (pay == 'Азиз лично') ...[
+          Chips(opts: const ['Сейф', 'CEO лично'], value: pay, onSel: (v) => setState(() => pay = v)),
+          if (pay == 'CEO лично') ...[
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
               value: ceoDebt,
               onChanged: (v) => setState(() => ceoDebt = v ?? false),
-              title: const Text('Это долг компании перед Азизом'),
+              title: const Text('Это долг компании перед CEO'),
             ),
-            const Muted('Без галочки считается вкладом Азиза. Остаток сейфа не меняется.'),
+            const Muted('Без галочки считается вкладом CEO. Остаток сейфа не меняется.'),
           ],
           _amount(a, c, (v) => c = v, 'Сумма'),
           _note(),

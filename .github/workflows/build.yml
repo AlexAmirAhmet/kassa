@@ -49,7 +49,7 @@ jobs:
         run: |
           mkdir -p /tmp/kt/tls
           openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout /tmp/kt/tls/key.pem -out /tmp/kt/tls/cert.pem -subj "/CN=localhost" 2>/dev/null
-          KASSA_DATA=/tmp/kt python3 server/kassa_api.py adduser test "Тест" treasurer merdan > /tmp/kt/u.txt
+          KASSA_DATA=/tmp/kt python3 server/kassa_api.py adduser test "Тест" treasurer fm1 > /tmp/kt/u.txt
           (KASSA_DATA=/tmp/kt KASSA_PORT=18443 nohup python3 server/kassa_api.py serve > /tmp/kt/log 2>&1 &)
           sleep 2
           echo "TEST_PIN=$(awk '{print $5}' /tmp/kt/u.txt)" >> "$GITHUB_ENV"
@@ -100,7 +100,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          APK="kassa-$BUILD.apk"
+          APK="vault-$BUILD.apk"
           KP=$(cat /tmp/pass); export KP
           "$BT/apksigner" sign --ks /tmp/test.p12 --ks-type PKCS12 --ks-key-alias kassa \
             --ks-pass env:KP --key-pass env:KP \
@@ -112,7 +112,8 @@ jobs:
           python3 -c 'import json,os; json.dump({"build":int(os.environ["BUILD"]),"name":"0.1."+os.environ["BUILD"],"apk":os.environ["APK"],"sha256":os.environ["SHA"],"notes":os.environ["NOTES"]},open("version.json","w"),ensure_ascii=False)'
           scp -P "$PORT" -q "$APK" "deploy@$HOST:updates/"
           scp -P "$PORT" -q version.json "deploy@$HOST:updates/"
-          ssh -p "$PORT" "deploy@$HOST" 'cd updates && ls -t kassa-*.apk | tail -n +4 | xargs -r rm -f'
+          # Постоянная ссылка на последнюю версию: .../Vault.apk
+          ssh -p "$PORT" "deploy@$HOST" "cd updates && cp -f $APK Vault.apk && ls -t kassa-*.apk vault-*.apk 2>/dev/null | tail -n +4 | xargs -r rm -f"
           gh release create "build-$BUILD" "$APK" --prerelease --title "Сборка $BUILD" \
             --notes "$NOTES"$'\n\n'"sha256 (16): ${SHA:0:16}"
           echo "### Сборка $BUILD · sha256 ${SHA:0:16}" >> "$GITHUB_STEP_SUMMARY"

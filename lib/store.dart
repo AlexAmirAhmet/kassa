@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 
 import 'models.dart';
@@ -26,12 +27,27 @@ class Store extends ChangeNotifier {
   Directory get photos => Directory('${dir.path}/photos');
   bool get loggedIn => sync.token != null;
 
-  /// Кто я и мои права. Без сервера телефон работает как терминал казначея.
-  String get me => loggedIn ? (sync.as ?? sync.person ?? 'merdan') : 'merdan';
+  /// Кто я и мои права. Без сервера телефон работает как терминал финансового менеджера.
+  String get me => loggedIn ? (sync.as ?? sync.person ?? 'me') : 'me';
   bool get isAdmin => (sync.realRole ?? sync.role) == 'admin';
   bool get checking => sync.as != null;
-  String get role => loggedIn ? (sync.role ?? 'treasurer') : 'treasurer';
+
+  /// Роль по правам (на сервере решает она).
+  String get role => loggedIn ? (sync.role ?? 'employee') : 'treasurer';
   bool get isTreasurer => role == 'treasurer';
+
+  /// У финансового менеджера, CEO и администратора два пространства: своя роль и «Сотрудник».
+  bool get hasSpaces => role != 'employee';
+  bool get selfSpace => hasSpaces && sync.space == 'self';
+
+  /// Какой интерфейс показывать сейчас.
+  String get uiRole => selfSpace ? 'employee' : role;
+
+  Future<void> setSpace(String s) async {
+    sync.space = s;
+    await _save();
+    notifyListeners();
+  }
   String get myName => data.nm(me);
   int now() => DateTime.now().millisecondsSinceEpoch;
 
@@ -91,6 +107,11 @@ class Store extends ChangeNotifier {
     await commit();
   }
 
+  Future<void> clearPin() async {
+    data.pin = null;
+    await commit();
+  }
+
   // ---------- изменения ----------
   String newId() => 'o${DateTime.now().microsecondsSinceEpoch}';
 
@@ -99,6 +120,7 @@ class Store extends ChangeNotifier {
       await photos.create(recursive: true);
       final dst = '${photos.path}/${o.id}.jpg';
       await File(photoTmp).copy(dst);
+      if (await File(dst).length() > 350000) await shrinkPhoto(File(dst), side: 1280, quality: 60);
       o.photo = dst;
       if (loggedIn) sync.photosUp.add(o.id);
     }
@@ -144,7 +166,7 @@ class Store extends ChangeNotifier {
   // ---------- обращения ----------
   Future<void> addTicket(String topic, String urg, String text) async {
     final t = Ticket(id: 't${DateTime.now().microsecondsSinceEpoch}', t: now(), who: me, topic: topic, urg: urg, text: text, log: [
-      [now(), 'Отправлено Сердару']
+      [now(), 'Отправлено администратору']
     ]);
     data.tickets.add(t);
     _mark('ticket', t.id);
@@ -168,7 +190,7 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> readReport(Report r) async {
-    r.st = 'Азиз прочитал';
+    r.st = 'Прочитан';
     r.rt = now();
     _mark('report', r.id);
     await commit();
@@ -177,23 +199,50 @@ class Store extends ChangeNotifier {
   // ---------- люди ----------
   Future<void> approvePerson(Person p, bool ok) async {
     p.st = ok ? 'on' : 'rejected';
-    if (ok) p.lim ??= {'USD': 300, 'TMT': 3000};
     _mark('person', p.id);
     await commit();
   }
 
-  Future<void> setLimit(Person p, Map<String, double>? lim) async {
-    p.lim = lim;
+  /// Лимит только в долларах; null — без лимита.
+  Future<void> setLimit(Person p, double? usd) async {
+    p.lim = usd == null ? null : {'USD': usd};
     _mark('person', p.id);
     await commit();
   }
 
-  Future<void> editPerson(Person p, {String? pos, String? rights, String? st}) async {
-    if (pos != null && pos.isNotEmpty) p.r = pos;
+  Future<void> editPerson(Person p, {String? name, String? pos, String? rights, String? st}) async {
+    if (name != null && name.isNotEmpty) p.n = name;
+    if (pos != null) p.r = pos;
     if (rights != null) p.rights = rights;
     if (st != null && p.st != 'wait') p.st = st;
     _mark('person', p.id);
     await commit();
+  }
+
+  /// Ручной курс к доллару (если обменов этой валюты не было). null — убрать.
+  Future<void> setManualRate(String c, double? v) async {
+    final r = Map<String, dynamic>.from((data.cfg['rates'] as Map?) ?? {});
+    if (v == null) {
+      r.remove(c);
+    } else {
+      r[c] = {'v': v, 't': now()};
+    }
+    data.cfg['rates'] = r;
+    _mark('cfg', 'main');
+    await commit();
+  }
+
+  /// Сброс тестовых данных на сервере (администратор, только в тестовый период).
+  Future<String?> serverReset() async {
+    try {
+      await apiPost('/api/reset', {}, token: sync.token);
+      await syncNow();
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Нет связи с сервером';
+    }
   }
 
   /// Администратор выдаёт вход: сервер возвращает код один раз.
@@ -221,7 +270,7 @@ class Store extends ChangeNotifier {
 
   Future<void> cancelOp(Op o, String reason) async {
     o.st = 'cancelled';
-    o.log.add([DateTime.now().millisecondsSinceEpoch, 'Отменил ${sync.name ?? 'Мердан'}: $reason']);
+    o.log.add([DateTime.now().millisecondsSinceEpoch, 'Отменил $myName: $reason']);
     _mark('op', o.id);
     await commit();
   }
@@ -238,13 +287,13 @@ class Store extends ChangeNotifier {
     final o = Op(
       id: newId(),
       t: t,
-      by: 'merdan',
-      who: 'merdan',
+      by: me,
+      who: me,
       type: T.open,
       amt: fact.entries.where((e) => e.value.abs() > 0.004).map((e) => Amt(e.key, e.value)).toList(),
       note: 'После пересчёта сейфа',
       log: [
-        [t, 'Записал: Мердан']
+        [t, 'Записал: $myName']
       ],
     );
     final r = Recount(t, fact, Map.of(fact));
@@ -256,7 +305,7 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> addPerson(String n, String r, {String rights = 'employee'}) async {
-    final p = Person(id: 'u${DateTime.now().millisecondsSinceEpoch}', n: n, r: r, st: loggedIn ? 'wait' : 'on', rights: rights, lim: {'USD': 300, 'TMT': 3000});
+    final p = Person(id: 'u${DateTime.now().millisecondsSinceEpoch}', n: n, r: r, st: loggedIn ? 'wait' : 'on', rights: rights);
     data.people.add(p);
     _mark('person', p.id);
     await commit();
@@ -291,6 +340,7 @@ class Store extends ChangeNotifier {
       data.tickets.clear();
       data.reports.clear();
       data.people = defaultPeople();
+      data.cfg = {};
       sync.dirty.clear();
       sync.photosUp.clear();
       _gen.clear();
@@ -306,7 +356,8 @@ class Store extends ChangeNotifier {
       ..name = u['name'] as String?
       ..role = u['role'] as String?
       ..epoch = null
-      ..seq = 0;
+      ..seq = 0
+      ..space = 'work';
     await _save();
     notifyListeners();
     await syncNow();
@@ -333,7 +384,12 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> logout() async {
-    sync = SyncState();
+    // Неотправленное остаётся в очереди и уйдёт после следующего входа.
+    sync = SyncState()
+      ..dirty = sync.dirty
+      ..photosUp = sync.photosUp
+      ..lastLogin = sync.lastLogin
+      ..space = sync.space;
     online = null;
     await _save();
     notifyListeners();
@@ -376,6 +432,8 @@ class Store extends ChangeNotifier {
         } else {
           data.reports.add(r);
         }
+      } else if (kind == 'cfg') {
+        data.cfg = Map<String, dynamic>.from(body)..remove('id');
       } else if (kind == 'recount') {
         final r = Recount.fromJson(body);
         final i = data.rc.indexWhere((x) => x.id == r.id);
@@ -418,6 +476,8 @@ class Store extends ChangeNotifier {
           if (r.id == id) return {'kind': kind, 'id': id, 'body': r.toJson()};
         }
         break;
+      case 'cfg':
+        return {'kind': kind, 'id': id, 'body': {...data.cfg, 'id': id}};
     }
     return null;
   }
@@ -427,7 +487,6 @@ class Store extends ChangeNotifier {
     final j = await apiPost('/api/sync', {'since': 0, 'docs': []}, token: sync.token, as: sync.as);
     final docs = (j['docs'] as List?) ?? [];
     final have = docs.map((d) => '${d['kind']}:${d['id']}').toSet();
-    final serverHasPeople = docs.any((d) => d['kind'] == 'person');
     for (final o in data.ops) {
       if (!have.contains('op:${o.id}')) _mark('op', o.id);
     }
@@ -439,11 +498,6 @@ class Store extends ChangeNotifier {
     }
     for (final r in data.reports) {
       if (!have.contains('report:${r.id}')) _mark('report', r.id);
-    }
-    if (!serverHasPeople) {
-      for (final p in data.people) {
-        _mark('person', p.id);
-      }
     }
     _apply(docs);
     sync
@@ -470,18 +524,15 @@ class Store extends ChangeNotifier {
         // На сервере сбросили тестовые данные: начинаем с чистого листа.
         data.ops.clear();
         data.rc.clear();
+        data.tickets.clear();
+        data.reports.clear();
         data.people.clear();
         sync.dirty.clear();
+        sync.photosUp.clear();
         _gen.clear();
         if (await photos.exists()) await photos.delete(recursive: true);
         final all = await apiPost('/api/sync', {'since': 0, 'docs': []}, token: sync.token, as: sync.as);
         _apply((all['docs'] as List?) ?? []);
-        if (data.people.isEmpty) {
-          data.people = defaultPeople();
-          for (final p in data.people) {
-            _mark('person', p.id);
-          }
-        }
         sync
           ..epoch = epoch
           ..seq = (all['seq'] as num).toInt();
@@ -532,9 +583,10 @@ class Store extends ChangeNotifier {
         }
         try {
           await apiPost('/api/photo/put', {'id': id, 'data': base64Encode(await f.readAsBytes())}, token: sync.token, as: sync.as);
-          sync.photosUp.remove(id);
+          sync.photosUp.remove(id); // из очереди — только когда сервер подтвердил приём
         } on ApiException catch (e) {
-          if (e.code == 400 || e.code == 403 || e.code == 413) sync.photosUp.remove(id);
+          // Фото остаётся в телефоне и в очереди. Слишком большое — дожимаем и пробуем снова.
+          if (e.code == 413) await shrinkPhoto(f);
         }
       }
       sync.lastOk = DateTime.now().millisecondsSinceEpoch;
@@ -555,6 +607,19 @@ class Store extends ChangeNotifier {
       syncing = false;
       notifyListeners();
     }
+  }
+
+  /// Дожать фото чека: меньше по размеру и качеству, текст остаётся читаемым.
+  static Future<void> shrinkPhoto(File f, {int side = 1000, int quality = 50}) async {
+    try {
+      final src = img.decodeImage(await f.readAsBytes());
+      if (src == null) return;
+      final big = src.width > src.height ? src.width : src.height;
+      final out = big > side ? img.copyResize(src, width: src.width >= src.height ? side : null, height: src.height > src.width ? side : null) : src;
+      final tmp = File('${f.path}.tmp');
+      await tmp.writeAsBytes(img.encodeJpg(out, quality: quality), flush: true);
+      await tmp.rename(f.path);
+    } catch (_) {}
   }
 
   @override

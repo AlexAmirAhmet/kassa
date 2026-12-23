@@ -1,0 +1,535 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../models.dart';
+import '../store.dart';
+import 'common.dart';
+import 'roles.dart';
+import 'tabs.dart';
+
+// Обзор CEO: без имён, только события и суммы. Имена — по нажатию.
+
+const _day = 86400000;
+const _wd = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
+
+Color curColor(BuildContext c, String cur) {
+  final dark = Theme.of(c).brightness == Brightness.dark;
+  switch (cur) {
+    case 'TMT':
+      return dark ? const Color(0xFF338CED) : const Color(0xFF257DE0);
+    case 'USD':
+      return dark ? const Color(0xFF00A888) : const Color(0xFF00B894);
+    case 'RUB':
+      return dark ? const Color(0xFFE76624) : const Color(0xFFF47230);
+    default:
+      return muted(c);
+  }
+}
+
+String usd(double v) => '${v < -0.5 ? '−' : ''}${fmtNum(v.abs().roundToDouble())} \$';
+
+int _sod(int t) {
+  final d = dt(t);
+  return DateTime(d.year, d.month, d.day).millisecondsSinceEpoch;
+}
+
+/// Долги по видам: личные, подотчёт, просроченные. Каждый — список (человек, $, по валютам).
+class DebtGroups {
+  final personal = <(Person, double, Map<String, double>)>[];
+  final advance = <(Person, double, Map<String, double>)>[];
+  final overdue = <(Person, double, Map<String, double>)>[];
+  static double sum(List<(Person, double, Map<String, double>)> l) => l.fold(0.0, (a, r) => a + r.$2);
+
+  DebtGroups(AppData d, Map<String, Rate> r) {
+    Map<String, double> pos(Map<String, double> m) => {for (final e in m.entries) if (e.value > 0.004) e.key: e.value};
+    for (final p in d.people) {
+      final s = d.pstat(p.id);
+      final dd = pos(s.d), vv = pos(s.v);
+      final du = d.toUsd(dd, r), vu = d.toUsd(vv, r);
+      if (du > 0.5) personal.add((p, du, dd));
+      if (vu > 0.5) advance.add((p, vu, vv));
+      if (s.over && du > 0.5) overdue.add((p, du, dd));
+    }
+    for (final l in [personal, advance, overdue]) {
+      l.sort((a, b) => b.$2.compareTo(a.$2));
+    }
+  }
+}
+
+class CeoHomeTab extends StatefulWidget {
+  final VoidCallback toReports;
+  const CeoHomeTab({super.key, required this.toReports});
+  @override
+  State<CeoHomeTab> createState() => _CeoHomeTabState();
+}
+
+class _CeoHomeTabState extends State<CeoHomeTab> {
+  String? sel;
+  int? lineI, weekI;
+
+  void _peopleSheet(String title, List<(Person, double, Map<String, double>)> l, {bool red = false}) {
+    sheet(
+      context,
+      (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(fontSize: 22)),
+        const SizedBox(height: 8),
+        if (l.isEmpty) const Muted('Нет'),
+        for (final (p, u, m) in l)
+          LineRow(
+            onTap: () {
+              Navigator.pop(c);
+              showPersonSheet(context, p);
+            },
+            left: TwoLine(p.n, debtTxt(m)),
+            right: Text(usd(u), style: TextStyle(color: red ? errC(c) : null)),
+          ),
+      ]),
+    );
+  }
+
+  void _opsSheet(String title, List<Op> l) {
+    sheet(
+      context,
+      (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(fontSize: 22)),
+        const SizedBox(height: 8),
+        if (l.isEmpty) const Muted('Нет'),
+        for (final o in l) OpTile(o),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = store.data;
+    final r = d.rates();
+    final b = d.balance();
+    final tot = d.toUsd(b, r);
+    final parts = <(String, double)>[
+      for (final e in b.entries)
+        if (e.value > 0.004 && r[e.key] != null) (e.key, e.value / r[e.key]!.v),
+    ]..sort((x, y) => y.$2.compareTo(x.$2));
+    final psum = parts.fold(0.0, (a, p) => a + p.$2);
+    final noRate = d.noRate(b);
+    final g = DebtGroups(d, r);
+    final dsum = DebtGroups.sum(g.personal) + DebtGroups.sum(g.advance);
+    final owe = d.oweCeo();
+    final oweU = d.toUsd(owe, r);
+    final pend = d.sorted().where((o) => o.st == 'pend' || o.st == 'query').toList();
+    final mineP = pend.where((o) => o.who == store.me).length;
+    final q = pend.where((o) => o.st == 'query').toList();
+    final unread = d.reports.where((x) => x.st == 'Отправлен').toList()..sort((a, b) => a.t.compareTo(b.t));
+    final wait = d.people.where((p) => p.st == 'wait').length;
+    final rc = d.rc.isEmpty ? null : d.rc.last;
+    final ov = DebtGroups.sum(g.overdue);
+
+    final rateTxt = [
+      for (final c in b.keys)
+        if (c != 'USD' && r[c] != null && (b[c] ?? 0).abs() > 0.004)
+          '1 \$ = ${numTxt(r[c]!.v)} ${cl(c)} (${r[c]!.src == 'exch' ? 'обмен ${day(r[c]!.t)}' : 'вручную'})',
+    ].join(' · ');
+
+    final att = <(Color, String, String, VoidCallback?)>[
+      if (unread.isNotEmpty) (accent(context), 'Новый отчёт', unread.last.per, () => reportSheet(context, unread.last)),
+      if (ov > 0.5) (errC(context), 'Просроченные возвраты', '${g.overdue.length} · ${usd(ov)}', () => _peopleSheet('Просроченные возвраты', g.overdue, red: true)),
+      if (rc != null && rc.diff.isNotEmpty) (errC(context), 'Расхождение при пересчёте', when(rc.t), null),
+      if (q.isNotEmpty) (warnC(context), 'На уточнении', '${q.length}', () => _opsSheet('На уточнении', q)),
+      if (wait > 0) (accent(context), 'Новые люди ждут утверждения', '$wait', () => push(context, const ApproveScreen())),
+    ];
+
+    final sp = sel == null ? null : parts.where((p) => p.$1 == sel).firstOrNull;
+    final center1 = sp == null ? '≈ ${fmtNum(tot.roundToDouble())}' : fmtNum((b[sp.$1] ?? 0).roundToDouble());
+    final center2 = sp == null
+        ? '\$ в сейфе'
+        : sp.$1 == 'USD'
+            ? '\$ · ${(sp.$2 / psum * 100).round()}%'
+            : '${cl(sp.$1)} ≈ ${usd(sp.$2)} · ${(sp.$2 / psum * 100).round()}%';
+
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
+      // ---- круг: состав сейфа по валютам в $ ----
+      Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+        Expanded(
+          flex: 11,
+          child: AspectRatio(
+            aspectRatio: 1,
+            child: LayoutBuilder(builder: (c, box) {
+              final size = box.maxWidth;
+              return GestureDetector(
+                onTapUp: (e) {
+                  final o = e.localPosition - Offset(size / 2, size / 2);
+                  final rr = o.distance / (size / 2);
+                  if (rr < 0.55 || rr > 1.05 || psum <= 0) {
+                    setState(() => sel = null);
+                    return;
+                  }
+                  var a = math.atan2(o.dy, o.dx) + math.pi / 2;
+                  if (a < 0) a += 2 * math.pi;
+                  var acc = 0.0;
+                  for (final p in parts) {
+                    acc += p.$2 / psum * 2 * math.pi;
+                    if (a <= acc) {
+                      setState(() => sel = sel == p.$1 ? null : p.$1);
+                      return;
+                    }
+                  }
+                },
+                child: Stack(alignment: Alignment.center, children: [
+                  CustomPaint(
+                    size: Size.square(size),
+                    painter: _Donut([for (final p in parts) (p.$2 / (psum == 0 ? 1 : psum), curColor(context, p.$1), p.$1 == sel)], sel != null, Theme.of(context).scaffoldBackgroundColor),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: size * 0.2),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      FittedBox(child: Text(center1, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w300, height: 1.1))),
+                      FittedBox(child: Muted(center2, size: 12)),
+                    ]),
+                  ),
+                ]),
+              );
+            }),
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          flex: 10,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final (c, u) in parts)
+              InkWell(
+                onTap: () => setState(() => sel = sel == c ? null : c),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Container(width: 12, height: 12, margin: const EdgeInsets.only(top: 5, right: 8), decoration: BoxDecoration(color: curColor(context, c), borderRadius: BorderRadius.circular(4))),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text('${fmtNum((b[c] ?? 0).roundToDouble())} ${cl(c)}', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: sel == c ? accent(context) : null)),
+                        ),
+                        Muted('${c == 'USD' ? '' : '≈ ${usd(u)} · '}${(u / (psum == 0 ? 1 : psum) * 100).round()}%', size: 12),
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+            if (parts.isEmpty) const Muted('В сейфе пусто'),
+          ]),
+        ),
+      ]),
+      if (rateTxt.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Muted(rateTxt, size: 12)),
+      if (noRate.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Muted('Нет курса для: ${noRate.map(cl).join(', ')} — не входят в общую сумму', size: 12)),
+      const SizedBox(height: 12),
+      // ---- три цифры ----
+      Row(children: [
+        _kpi(context, 'Должны сейфу', usd(dsum), () => _peopleSheet('Должны сейфу', [...g.personal, ...g.advance])),
+        const SizedBox(width: 8),
+        _kpi(context, 'Компания должна вам', usd(oweU), () => _opsSheet('Компания должна вам', d.sorted().where((o) => (o.type == T.ceo && (o.kind == 'Долг' || o.kind == 'Возврат долга')) || (o.type == T.sal && o.pay == 'ceo' && o.ceoDebt)).toList())),
+        const SizedBox(width: 8),
+        _kpi(context, 'Ждут подтверждения', '${pend.length}', () => _opsSheet('Ждут подтверждения', pend), hot: pend.isNotEmpty, sub: mineP > 0 ? 'ваших: $mineP' : null),
+      ]),
+      // ---- требует внимания ----
+      if (att.isNotEmpty) ...[
+        const H2('Требует внимания'),
+        for (final (col, t, v, tap) in att)
+          LineRow(
+            onTap: tap,
+            left: Row(children: [
+              Container(width: 8, height: 8, margin: const EdgeInsets.only(right: 10), decoration: BoxDecoration(color: col, shape: BoxShape.circle)),
+              Expanded(child: Text(t, style: const TextStyle(fontSize: 15))),
+            ]),
+            right: Muted(v),
+          ),
+      ] else
+        Padding(
+          padding: const EdgeInsets.only(top: 18),
+          child: Row(children: [
+            Container(width: 8, height: 8, margin: const EdgeInsets.only(right: 10), decoration: BoxDecoration(color: accent(context), shape: BoxShape.circle)),
+            const Muted('Всё спокойно: просрочек и расхождений нет'),
+          ]),
+        ),
+      // ---- динамика ----
+      const H2('Динамика'),
+      _lineCard(context, d, r),
+      const SizedBox(height: 8),
+      _weekCard(context, d, r),
+      // ---- долги по видам ----
+      if (dsum > 0.5) ...[
+        H2('Должны сейфу · ${usd(dsum)}'),
+        _panel(context, Column(children: [
+          if (DebtGroups.sum(g.personal) > 0.5) _debtRow(context, 'Личные долги', DebtGroups.sum(g.personal), dsum, false, () => _peopleSheet('Личные долги', g.personal)),
+          if (DebtGroups.sum(g.advance) > 0.5) _debtRow(context, 'Подотчёт без отчёта', DebtGroups.sum(g.advance), dsum, false, () => _peopleSheet('Подотчёт без отчёта', g.advance)),
+          if (ov > 0.5) _debtRow(context, 'из них просрочено', ov, dsum, true, () => _peopleSheet('Просроченные возвраты', g.overdue, red: true)),
+        ])),
+        const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Всё в \$ по текущему курсу. Нажмите на строку — кто именно.', size: 12)),
+      ],
+      const SizedBox(height: 8),
+      TextButton(onPressed: widget.toReports, child: const Text('Все отчёты')),
+    ]);
+  }
+
+  Widget _kpi(BuildContext c, String t, String v, VoidCallback onTap, {bool hot = false, String? sub}) => Expanded(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 86),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: Theme.of(c).colorScheme.surfaceContainer,
+              border: Border.all(color: hot ? warnC(c) : lineC(c)),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Muted(t, size: 11),
+              const SizedBox(height: 2),
+              FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(v, style: TextStyle(fontSize: 19, color: hot ? warnC(c) : null))),
+              if (sub != null) Muted(sub, size: 11),
+            ]),
+          ),
+        ),
+      );
+
+  Widget _panel(BuildContext c, Widget child) => Container(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+        decoration: BoxDecoration(color: Theme.of(c).colorScheme.surfaceContainer, border: Border.all(color: lineC(c)), borderRadius: BorderRadius.circular(16)),
+        child: child,
+      );
+
+  Widget _debtRow(BuildContext c, String t, double v, double mx, bool red, VoidCallback onTap) => InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(children: [
+            SizedBox(width: 128, child: Text(t, style: const TextStyle(fontSize: 14))),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: (v / (mx == 0 ? 1 : mx)).clamp(0.02, 1.0),
+                  child: Container(height: 10, decoration: BoxDecoration(color: red ? errC(c) : accent(c), borderRadius: const BorderRadius.horizontal(right: Radius.circular(4)))),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text('${usd(v)} ›', style: const TextStyle(fontSize: 14)),
+          ]),
+        ),
+      );
+
+  Widget _lineCard(BuildContext c, AppData d, Map<String, Rate> r) {
+    final t0 = _sod(now());
+    final pts = <(int, double)>[];
+    for (var i = 29; i >= 0; i--) {
+      final e = i == 0 ? now() : t0 - (i - 1) * _day - 1;
+      pts.add((e, d.toUsd(d.balance(until: e), r)));
+    }
+    final first = pts.first.$2, last = pts.last.$2;
+    final ch = first.abs() < 0.5 ? 0 : ((last - first) / first.abs() * 100).round();
+    final li = lineI;
+    return _panel(
+      c,
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Muted(li == null ? 'Остаток за 30 дней' : (li == pts.length - 1 ? 'Сейчас' : day(pts[li].$1)))),
+          Text(usd(li == null ? last : pts[li].$2), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+          if (li == null) Muted(' · ${ch >= 0 ? '+' : '−'}${ch.abs()}%', size: 13),
+        ]),
+        const SizedBox(height: 6),
+        LayoutBuilder(builder: (cc, box) {
+          final w = box.maxWidth;
+          int idx(double x) => ((x / w) * (pts.length - 1)).round().clamp(0, pts.length - 1);
+          return GestureDetector(
+            onTapDown: (e) => setState(() => lineI = idx(e.localPosition.dx)),
+            onHorizontalDragUpdate: (e) => setState(() => lineI = idx(e.localPosition.dx)),
+            onHorizontalDragEnd: (_) => setState(() => lineI = null),
+            child: CustomPaint(size: Size(w, 120), painter: _Line([for (final p in pts) p.$2], li, accent(c), muted(c), Theme.of(c).colorScheme.surfaceContainer)),
+          );
+        }),
+        const SizedBox(height: 4),
+        Row(children: [Muted(day(pts.first.$1), size: 11), const Spacer(), Muted(day(pts[15].$1), size: 11), const Spacer(), const Muted('сегодня', size: 11)]),
+      ]),
+    );
+  }
+
+  Widget _weekCard(BuildContext c, AppData d, Map<String, Rate> r) {
+    final t0 = _sod(now());
+    final days = <(int, double, double)>[];
+    for (var i = 6; i >= 0; i--) {
+      final s = t0 - i * _day, e = s + _day;
+      var inn = 0.0, out = 0.0;
+      for (final o in d.act) {
+        if (o.t < s || o.t >= e || o.type == T.exch || o.type == T.open) continue;
+        for (final x in o.amt) {
+          final k = r[x.c];
+          if (k == null) continue;
+          final v = x.a / k.v;
+          if (v > 0) {
+            inn += v;
+          } else {
+            out -= v;
+          }
+        }
+      }
+      days.add((s, inn, out));
+    }
+    final ti = days.fold(0.0, (a, x) => a + x.$2), to = days.fold(0.0, (a, x) => a + x.$3);
+    final wi = weekI;
+    final shown = wi == null ? (ti, to) : (days[wi].$2, days[wi].$3);
+    return _panel(
+      c,
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Muted(wi == null ? 'Неделя' : dayLabel(days[wi].$1))),
+          Text('+${usd(shown.$1)}', style: TextStyle(fontSize: 15, color: accent(c), fontWeight: FontWeight.w500)),
+          Muted('  ·  ', size: 13),
+          Text('−${usd(shown.$2)}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+        ]),
+        const SizedBox(height: 6),
+        LayoutBuilder(builder: (cc, box) {
+          final w = box.maxWidth;
+          return GestureDetector(
+            onTapDown: (e) {
+              final i = (e.localPosition.dx / w * 7).floor().clamp(0, 6);
+              setState(() => weekI = weekI == i ? null : i);
+            },
+            child: CustomPaint(size: Size(w, 120), painter: _Week([for (final x in days) (x.$2, x.$3)], wi, accent(c), muted(c), lineC(c))),
+          );
+        }),
+        Row(children: [
+          for (var i = 0; i < 7; i++) Expanded(child: Center(child: Muted(i == 6 ? 'сег' : _wd[dt(days[i].$1).weekday - 1], size: 11))),
+        ]),
+        const SizedBox(height: 4),
+        Row(children: [
+          Container(width: 10, height: 10, margin: const EdgeInsets.only(right: 5), decoration: BoxDecoration(color: accent(c), borderRadius: BorderRadius.circular(3))),
+          const Muted('пришло', size: 12),
+          const SizedBox(width: 14),
+          Container(width: 10, height: 10, margin: const EdgeInsets.only(right: 5), decoration: BoxDecoration(color: muted(c).withValues(alpha: 0.55), borderRadius: BorderRadius.circular(3))),
+          const Muted('ушло', size: 12),
+          const Spacer(),
+          const Muted('нажмите на день', size: 12),
+        ]),
+      ]),
+    );
+  }
+}
+
+class _Donut extends CustomPainter {
+  final List<(double, Color, bool)> parts;
+  final bool dim;
+  final Color gapColor;
+  _Donut(this.parts, this.dim, this.gapColor);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final w = size.width * 0.12;
+    final r = size.width / 2 - w / 2 - size.width * 0.02;
+    if (parts.isEmpty) {
+      canvas.drawCircle(c, r, Paint()..style = PaintingStyle.stroke..strokeWidth = w..color = gapColor.withValues(alpha: 0.5));
+      return;
+    }
+    final gap = parts.length > 1 ? 0.025 : 0.0;
+    var a = -math.pi / 2;
+    for (final (f, col, on) in parts) {
+      final sweep = f * 2 * math.pi;
+      final p = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = on ? w * 1.25 : w
+        ..color = dim && !on ? col.withValues(alpha: 0.35) : col;
+      canvas.drawArc(Rect.fromCircle(center: c, radius: r), a + gap / 2, math.max(0.001, sweep - gap), false, p);
+      a += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _Donut o) => true;
+}
+
+class _Line extends CustomPainter {
+  final List<double> v;
+  final int? sel;
+  final Color ac, mu, ring;
+  _Line(this.v, this.sel, this.ac, this.mu, this.ring);
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    if (v.length < 2) return;
+    var mn = v.reduce(math.min), mx = v.reduce(math.max);
+    final pad = (mx - mn) * 0.12;
+    mn -= pad == 0 ? 1 : pad;
+    mx += pad == 0 ? 1 : pad;
+    Offset pt(int i) => Offset(4 + i * (s.width - 8) / (v.length - 1), 6 + (mx - v[i]) / (mx - mn) * (s.height - 12));
+    final path = Path()..moveTo(pt(0).dx, pt(0).dy);
+    for (var i = 1; i < v.length; i++) {
+      path.lineTo(pt(i).dx, pt(i).dy);
+    }
+    final area = Path.from(path)
+      ..lineTo(pt(v.length - 1).dx, s.height)
+      ..lineTo(pt(0).dx, s.height)
+      ..close();
+    canvas.drawPath(area, Paint()..color = ac.withValues(alpha: 0.12));
+    canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..strokeJoin = StrokeJoin.round
+          ..strokeCap = StrokeCap.round
+          ..color = ac);
+    void dot(Offset o) {
+      canvas.drawCircle(o, 6, Paint()..color = ring);
+      canvas.drawCircle(o, 4, Paint()..color = ac);
+    }
+
+    final i = sel;
+    if (i != null) {
+      canvas.drawLine(Offset(pt(i).dx, 0), Offset(pt(i).dx, s.height), Paint()..color = mu.withValues(alpha: 0.5));
+      dot(pt(i));
+    }
+    dot(pt(v.length - 1));
+  }
+
+  @override
+  bool shouldRepaint(covariant _Line o) => true;
+}
+
+class _Week extends CustomPainter {
+  final List<(double, double)> d;
+  final int? sel;
+  final Color ac, mu, line;
+  _Week(this.d, this.sel, this.ac, this.mu, this.line);
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final mid = s.height / 2;
+    final h = s.height / 2 - 6;
+    var mx = 1.0;
+    for (final x in d) {
+      mx = math.max(mx, math.max(x.$1, x.$2));
+    }
+    canvas.drawLine(Offset(0, mid), Offset(s.width, mid), Paint()..color = line);
+    final slot = s.width / 7, bw = math.min(26.0, slot * 0.5);
+    for (var i = 0; i < d.length; i++) {
+      final x = slot * i + (slot - bw) / 2;
+      final dim = sel != null && sel != i;
+      if (d[i].$1 > 0.5) {
+        final hi = math.max(5.0, d[i].$1 / mx * h);
+        canvas.drawRRect(
+            RRect.fromRectAndCorners(Rect.fromLTWH(x, mid - 1 - hi, bw, hi), topLeft: const Radius.circular(4), topRight: const Radius.circular(4)),
+            Paint()..color = dim ? ac.withValues(alpha: 0.35) : ac);
+      }
+      if (d[i].$2 > 0.5) {
+        final ho = math.max(5.0, d[i].$2 / mx * h);
+        canvas.drawRRect(
+            RRect.fromRectAndCorners(Rect.fromLTWH(x, mid + 1, bw, ho), bottomLeft: const Radius.circular(4), bottomRight: const Radius.circular(4)),
+            Paint()..color = mu.withValues(alpha: dim ? 0.2 : 0.55));
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _Week o) => true;
+}

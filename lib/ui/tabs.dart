@@ -50,6 +50,21 @@ class HomeTab extends StatelessWidget {
         ),
       ] else ...[
         const Muted('В сейфе сейчас'),
+        Builder(builder: (c) {
+          final r = d.rates(), nr = d.noRate(b);
+          final rt = [
+            for (final k in b.keys)
+              if (k != 'USD' && r[k] != null && (b[k] ?? 0).abs() > 0.004) '1 \$ = ${numTxt(r[k]!.v)} ${cl(k)} (${r[k]!.src == 'exch' ? 'обмен ${day(r[k]!.t)}' : 'вручную'})',
+          ].join(' · ');
+          return Padding(
+            padding: const EdgeInsets.only(top: 2, bottom: 4),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Всего ≈ ${fmtNum(d.toUsd(b, r).roundToDouble())} \$', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500)),
+              if (rt.isNotEmpty) Muted(rt, size: 12),
+              if (nr.isNotEmpty) Muted('Нет курса: ${nr.map(cl).join(', ')} — задайте в Ещё → Курсы валют', size: 12),
+            ]),
+          );
+        }),
         for (final e in b.entries.where((e) => e.value.abs() > 0.004))
           Container(
             padding: const EdgeInsets.symmetric(vertical: 4),
@@ -103,7 +118,7 @@ class HomeTab extends StatelessWidget {
                 ? Muted('совпало')
                 : Text(d.rc.last.diff.entries.map((e) => money(e.value, e.key, sign: true)).join(', '), style: TextStyle(color: errC(context))),
           ),
-        LineRow(left: const Text('Компания должна Азизу'), right: debtTxt(w).isEmpty ? const Muted('ничего') : Text(debtTxt(w))),
+        LineRow(left: const Text('Компания должна CEO'), right: debtTxt(w).isEmpty ? const Muted('ничего') : Text(debtTxt(w))),
         const H2('Последние операции'),
         for (final o in last) OpTile(o),
         TextButton(onPressed: () => goTab(3), child: const Text('Весь журнал')),
@@ -125,11 +140,11 @@ class _RequestsTabState extends State<RequestsTab> {
   Widget build(BuildContext context) {
     var list = store.data.sorted().where((o) => o.st == 'pend' || o.st == 'query').toList();
     if (tab == 'Сотрудники') list = list.where((o) => o.type != T.ceo && o.st == 'pend').toList();
-    if (tab == 'Азиз') list = list.where((o) => o.type == T.ceo).toList();
+    if (tab == 'CEO') list = list.where((o) => o.type == T.ceo).toList();
     if (tab == 'На уточнении') list = list.where((o) => o.st == 'query').toList();
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
       const H1('Заявки'),
-      Chips(opts: const ['Все', 'Сотрудники', 'Азиз', 'На уточнении'], value: tab, onSel: (v) => setState(() => tab = v)),
+      Chips(opts: const ['Все', 'Сотрудники', 'CEO', 'На уточнении'], value: tab, onSel: (v) => setState(() => tab = v)),
       const SizedBox(height: 12),
       if (!store.loggedIn) const Muted('Заявки от сотрудников приходят через сервер. Войдите: Ещё → Сервер.', size: 15),
       if (store.loggedIn && list.isEmpty) const Padding(padding: EdgeInsets.only(top: 24), child: Center(child: Muted('Всё подтверждено. Новых заявок нет.'))),
@@ -173,12 +188,12 @@ void showPersonSheet(BuildContext context, Person p) {
     final list = d.sorted().where((o) => o.who == p.id).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(p.n, style: const TextStyle(fontSize: 22)),
-      Muted('${p.r}${p.lim != null ? ' · лимит ${p.lim!.entries.map((e) => money(e.value, e.key)).join(', ')}' : ''}'),
+      Muted([p.r, if (p.limUsd != null) 'лимит ${money(p.limUsd!, 'USD')}'].where((x) => x.isNotEmpty).join(' · ')),
       const SizedBox(height: 12),
       KV('Личный долг', debtTxt(s.d).isEmpty ? 'нет' : debtTxt(s.d)),
       KV('Подотчёт', debtTxt(s.v).isEmpty ? 'нет' : debtTxt(s.v)),
       if (s.over) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Просрочен возврат личного долга', style: TextStyle(color: errC(c)))),
-      if (p.st == 'on' && store.isTreasurer) ...[
+      if (p.st == 'on' && store.isTreasurer && !store.selfSpace) ...[
         const SizedBox(height: 14),
         Wrap(spacing: 8, runSpacing: 8, children: [
           FilledButton(onPressed: () { Navigator.pop(c); openOpForm(context, type: T.ret, who: p.id); }, child: const Text('Записать возврат')),
@@ -208,7 +223,7 @@ class _JournalTabState extends State<JournalTab> {
     'Выдачи': (o) => o.type == T.take || o.type == T.sal,
     'Поступления': (o) => [T.put, T.xfer, T.ret, T.rep, T.open].contains(o.type),
     'Обмен': (o) => o.type == T.exch,
-    'Азиз': (o) => o.type == T.ceo || o.pay == 'ceo',
+    'CEO': (o) => o.type == T.ceo || o.pay == 'ceo',
     'Отменённые': (o) => !o.active,
   };
 
@@ -216,7 +231,7 @@ class _JournalTabState extends State<JournalTab> {
   Widget build(BuildContext context) {
     final d = store.data;
     final ql = q.toLowerCase();
-    final list = d.sorted().where(_f[ty]!).where((o) => ql.isEmpty || '${d.title(o)} ${o.note} ${d.nm(o.who)}'.toLowerCase().contains(ql)).toList();
+    final list = d.sorted().where(_f[ty]!).where((o) => ql.isEmpty || '${d.title(o)} ${o.note} ${d.whoName(o)}'.toLowerCase().contains(ql)).toList();
     final rows = <Widget>[];
     String? last;
     for (final o in list) {

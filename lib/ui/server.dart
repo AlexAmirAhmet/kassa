@@ -68,7 +68,7 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 6),
             const Muted('Логин и код выдаёт администратор. После входа операции сохраняются на сервере и не потеряются вместе с телефоном.', size: 15),
             const FieldLabel('Логин'),
-            TextField(controller: login, autocorrect: false, enableSuggestions: false, decoration: const InputDecoration(hintText: 'например, merdan')),
+            TextField(controller: login, autocorrect: false, enableSuggestions: false, decoration: const InputDecoration(hintText: 'логин от администратора, латиницей')),
             const FieldLabel('Код'),
             TextField(
               controller: code,
@@ -200,7 +200,7 @@ class ServerScreen extends StatelessWidget {
                   child: const Text('Войти на сервер'),
                 ),
               const SizedBox(height: 16),
-              const Muted('Без интернета операции копятся в телефоне и уходят на сервер, как только появится связь. Фото чеков пока хранятся только в телефоне.', size: 13),
+              const Muted('Без интернета операции и фото чеков копятся в телефоне и уходят на сервер, как только появится связь.', size: 13),
             ]);
           },
         ),

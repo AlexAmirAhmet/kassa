@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -138,6 +139,7 @@ class OpTile extends StatelessWidget {
         right: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           ...amtTexts(context, o),
           opStatus(context, o),
+          if (store.sync.photosUp.contains(o.id)) statusDot(context, 'фото не отправлено', warnC(context)),
         ]),
       ),
     );
@@ -212,13 +214,13 @@ void showOpSheet(BuildContext context, Op o) {
       const SizedBox(height: 8),
       ...amtTexts(c, o, size: 30),
       const SizedBox(height: 10),
-      KV('Кто', d.nm(o.who)),
+      KV('Кто', d.whoName(o)),
       KV('Записал', d.nm(o.by)),
       KV('Когда', when(o.t)),
       if (o.note.isNotEmpty) KV('Комментарий', o.note),
       if (o.due != null) KV('Вернуть до', day(o.due!)),
       if (o.spent != null) KV('Потратил', '${money(o.spent!.a, o.spent!.c)} по чеку'),
-      if (o.pa != null) KV('Выдано', '${money(o.pa!.a, o.pa!.c)} лично Азизом, ${o.ceoDebt ? 'в долг' : 'как вклад'}'),
+      if (o.pa != null) KV('Выдано', '${money(o.pa!.a, o.pa!.c)} лично CEO, ${o.ceoDebt ? 'в долг' : 'как вклад'}'),
       if (o.dealer != null) KV('Долларист', o.dealer!),
       if (photo != null) ...[
         const SizedBox(height: 12),
@@ -236,8 +238,9 @@ void showOpSheet(BuildContext context, Op o) {
                     : ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.file(snap.data!)),
           ),
         ),
-      if (o.q != null && o.st == 'query') Padding(padding: const EdgeInsets.only(top: 10), child: Text('Мердан: ${o.q}', style: TextStyle(color: errC(c)))),
-      if (store.isTreasurer && (o.st == 'pend' || o.st == 'query'))
+      if (o.q != null && o.st == 'query') Padding(padding: const EdgeInsets.only(top: 10), child: Text('Уточнение: ${o.q}', style: TextStyle(color: errC(c)))),
+      if (store.sync.photosUp.contains(o.id)) Padding(padding: const EdgeInsets.only(top: 10), child: Text('Фото чека ещё не дошло до сервера. Оно хранится в телефоне и уйдёт само, когда будет связь.', style: TextStyle(color: warnC(c)))),
+      if (store.isTreasurer && !store.selfSpace && (o.st == 'pend' || o.st == 'query'))
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: Wrap(spacing: 8, children: [
@@ -245,7 +248,7 @@ void showOpSheet(BuildContext context, Op o) {
             if (o.st == 'pend') OutlinedButton(onPressed: () async { await queryDialog(c, o); if (c.mounted) Navigator.pop(c); }, child: const Text('На уточнение')),
           ]),
         ),
-      if (!store.isTreasurer && o.who == store.me && o.st == 'query')
+      if ((!store.isTreasurer || store.selfSpace) && o.who == store.me && o.st == 'query')
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: FilledButton(onPressed: () { Navigator.pop(c); fixSheet(context, o); }, child: const Text('Исправить')),
@@ -259,7 +262,7 @@ void showOpSheet(BuildContext context, Op o) {
             Text('${l[1]}', style: const TextStyle(fontSize: 14)),
           ]),
         ),
-      if (o.active && o.type != T.open && store.isTreasurer) ...[
+      if (o.active && o.type != T.open && store.isTreasurer && !store.selfSpace) ...[
         const SizedBox(height: 12),
         OutlinedButton(
           style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48), foregroundColor: errC(c)),
@@ -297,4 +300,74 @@ Future<void> _cancelDialog(BuildContext c, Op o) async {
       toast(c, 'Операция отменена');
     }
   }
+}
+
+
+/// Кнопка «удерживать 3 секунды», потом подтверждение (для опасных действий).
+class HoldButton extends StatefulWidget {
+  final String label, title, text;
+  final Future<void> Function(BuildContext) onConfirm;
+  const HoldButton({super.key, required this.label, required this.title, required this.text, required this.onConfirm});
+  @override
+  State<HoldButton> createState() => _HoldButtonState();
+}
+
+class _HoldButtonState extends State<HoldButton> {
+  Timer? _t;
+  double _p = 0;
+
+  void _down() {
+    _p = 0;
+    _t?.cancel();
+    _t = Timer.periodic(const Duration(milliseconds: 50), (t) {
+      setState(() => _p += 50 / 3000);
+      if (_p >= 1) {
+        t.cancel();
+        _p = 0;
+        _confirm();
+      }
+    });
+  }
+
+  void _up() {
+    _t?.cancel();
+    setState(() => _p = 0);
+  }
+
+  Future<void> _confirm() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(widget.title),
+        content: Text(widget.text),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Отмена')),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: errC(c)), onPressed: () => Navigator.pop(c, true), child: const Text('Сбросить')),
+        ],
+      ),
+    );
+    if (ok == true && mounted) await widget.onConfirm(context);
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        onPointerDown: (_) => _down(),
+        onPointerUp: (_) => _up(),
+        onPointerCancel: (_) => _up(),
+        child: Container(
+          height: 48,
+          decoration: BoxDecoration(border: Border.all(color: lineC(context)), borderRadius: BorderRadius.circular(12)),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(children: [
+            FractionallySizedBox(widthFactor: _p.clamp(0, 1), child: Container(color: errC(context).withValues(alpha: 0.25))),
+            Center(child: Text(_p > 0 ? 'Держите…' : widget.label, style: TextStyle(color: errC(context), fontSize: 14))),
+          ]),
+        ),
+      );
 }

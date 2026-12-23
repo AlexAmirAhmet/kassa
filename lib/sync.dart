@@ -64,6 +64,7 @@ class SyncState {
   String? epoch;
   int seq = 0;
   int lastOk = 0;
+  String space = 'work'; // work — рабочее пространство роли, self — «Сотрудник»
   Set<String> dirty = {};
   Set<String> photosUp = {}; // фото чеков, которые ещё не ушли на сервер
 
@@ -80,6 +81,7 @@ class SyncState {
         'photosUp': photosUp.toList(),
         'seq': seq,
         'lastOk': lastOk,
+        'space': space,
         'dirty': dirty.toList(),
       };
 
@@ -96,5 +98,6 @@ class SyncState {
     ..epoch = m['epoch'] as String?
     ..seq = (m['seq'] as num?)?.toInt() ?? 0
     ..lastOk = (m['lastOk'] as num?)?.toInt() ?? 0
+    ..space = (m['space'] as String?) ?? 'work'
     ..dirty = ((m['dirty'] as List?) ?? []).map((e) => e.toString()).toSet();
 }

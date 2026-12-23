@@ -53,17 +53,17 @@ class T {
   static const ret = 'ret'; // вернул личный долг
   static const rep = 'rep'; // отчёт по подотчёту
   static const exch = 'exch'; // обмен
-  static const xfer = 'xfer'; // приём от Айлары
-  static const ceo = 'ceo'; // движение Азиза
+  static const xfer = 'xfer'; // приём из другой кассы
+  static const ceo = 'ceo'; // движение CEO
   static const sal = 'sal'; // зарплата / аванс
   static const names = {
     take: 'Взял',
     put: 'Положил',
     exch: 'Обмен',
-    xfer: 'От Айлары',
+    xfer: 'Из другой кассы',
     ret: 'Возврат долга',
     rep: 'Отчёт по чеку',
-    ceo: 'Азиз',
+    ceo: 'CEO',
     sal: 'Зарплата',
   };
   static const titles = {
@@ -72,28 +72,31 @@ class T {
     ret: 'Возврат долга',
     rep: 'Отчёт по подотчёту',
     exch: 'Обмен валюты',
-    xfer: 'Приём от Айлары',
-    ceo: 'Движение Азиза',
+    xfer: 'Приём из другой кассы',
+    ceo: 'Движение CEO',
     sal: 'Зарплата или аванс',
   };
   static const hints = {
     take: 'личное, подотчёт, расход компании',
     put: 'выручка, возврат, прочее',
     exch: 'валюта у доллариста',
-    xfer: 'передача из её сейфа',
+    xfer: 'передача из другого сейфа',
     ret: 'личного займа',
     rep: 'по подотчётным деньгам',
     ceo: 'дал или забрал',
-    sal: 'из сейфа или лично Азизом',
+    sal: 'из сейфа или лично CEO',
   };
 }
 
 const purposes = ['Личное', 'Подотчёт', 'Расход компании'];
 const directions = ['Мойка', 'Вулканизация', 'Кофейня', 'Столовая', 'Магазин масла', 'Замена масла', 'ВЭД', 'Агентство'];
 const months = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
-const statusNames = {'ok': 'подтверждено', 'self': 'самоподтверждение', 'cancelled': 'отменено', 'pend': 'ждёт Мердана', 'query': 'на уточнении'};
-const rightsNames = {'employee': 'сотрудник', 'treasurer': 'казначей', 'ceo': 'CEO', 'admin': 'администратор'};
-const defaultRights = {'aziz': 'ceo', 'serdar': 'admin', 'merdan': 'treasurer'};
+const statusNames = {'ok': 'подтверждено', 'self': 'самоподтверждение', 'cancelled': 'отменено', 'pend': 'ждёт подтверждения', 'query': 'на уточнении'};
+const rightsNames = {'employee': 'Сотрудник', 'treasurer': 'Финансовый менеджер', 'ceo': 'CEO', 'admin': 'Администратор'};
+
+/// Особый «кто» для приёма из другой кассы.
+const kOtherSafe = 'xsafe';
+const kOtherSafeName = 'Другая касса';
 
 class Op {
   String id;
@@ -117,7 +120,7 @@ class Op {
   Amt? pa;
   bool ceoDebt;
   String? photo;
-  String? q; // комментарий казначея «на уточнении»
+  String? q; // комментарий финансового менеджера «на уточнении»
   List<List<dynamic>> log;
 
   Op({
@@ -208,8 +211,10 @@ class Person {
   String st; // on / off / wait / rejected
   String rights;
   Map<String, double>? lim;
-  Person({required this.id, required this.n, required this.r, this.st = 'on', this.lim, String? rights})
-      : rights = rights ?? defaultRights[id] ?? 'employee';
+  Person({required this.id, required this.n, this.r = '', this.st = 'on', this.lim, String? rights}) : rights = rights ?? 'employee';
+
+  /// Лимит в долларах (старые лимиты по валютам: берём только доллары).
+  double? get limUsd => lim?['USD'];
   Map<String, dynamic> toJson() => {'id': id, 'n': n, 'r': r, 'st': st, 'rights': rights, if (lim != null) 'lim': lim};
   static Person fromJson(Map m) => Person(
         id: m['id'] as String,
@@ -262,7 +267,7 @@ class Ticket {
       );
 }
 
-/// Отчёт казначея для CEO за период.
+/// Отчёт финансового менеджера для CEO за период.
 class Report {
   String id, per, c, st;
   int t, s, e;
@@ -288,15 +293,8 @@ class PStat {
   PStat(this.d, this.v, this.over);
 }
 
-List<Person> defaultPeople() => [
-      Person(id: 'aziz', n: 'Азиз', r: 'Генеральный директор'),
-      Person(id: 'serdar', n: 'Сердар', r: 'Архитектор систем', lim: {'USD': 500, 'TMT': 5000}),
-      Person(id: 'azamat', n: 'Азамат', r: 'Куратор местного бизнеса', lim: {'USD': 500, 'TMT': 5000}),
-      Person(id: 'achil', n: 'Ачил', r: 'Руководитель · Узбекистан', lim: {'USD': 500, 'TMT': 5000}),
-      Person(id: 'merdan', n: 'Мердан', r: 'Казначей, главбух, аудитор'),
-      Person(id: 'mekan', n: 'Мекан', r: 'Специалист по разным вопросам', lim: {'USD': 300, 'TMT': 3000}),
-      Person(id: 'vepa', n: 'Вепа', r: 'Шофёр, курьер, переводы', lim: {'USD': 300, 'TMT': 3000}),
-    ];
+/// Люди задаются в приложении (на сервере); в коде имён нет.
+List<Person> defaultPeople() => [];
 
 class AppData {
   List<Person> people;
@@ -305,12 +303,16 @@ class AppData {
   List<Ticket> tickets;
   List<Report> reports;
   String? pin;
-  AppData({List<Person>? people, List<Op>? ops, List<Recount>? rc, List<Ticket>? tickets, List<Report>? reports, this.pin})
+
+  /// Настройки с сервера: ручные курсы и т.п. (документ cfg:main).
+  Map<String, dynamic> cfg;
+  AppData({List<Person>? people, List<Op>? ops, List<Recount>? rc, List<Ticket>? tickets, List<Report>? reports, this.pin, Map<String, dynamic>? cfg})
       : people = people ?? defaultPeople(),
         ops = ops ?? [],
         rc = rc ?? [],
         tickets = tickets ?? [],
-        reports = reports ?? [];
+        reports = reports ?? [],
+        cfg = cfg ?? {};
 
   Map<String, dynamic> toJson() => {
         'v': 1,
@@ -320,6 +322,7 @@ class AppData {
         'tickets': tickets.map((e) => e.toJson()).toList(),
         'reports': reports.map((e) => e.toJson()).toList(),
         if (pin != null) 'pin': pin,
+        'cfg': cfg,
       };
 
   static AppData fromJson(Map m) => AppData(
@@ -329,6 +332,7 @@ class AppData {
         tickets: ((m['tickets'] as List?) ?? []).map((e) => Ticket.fromJson(e as Map)).toList(),
         reports: ((m['reports'] as List?) ?? []).map((e) => Report.fromJson(e as Map)).toList(),
         pin: m['pin'] as String?,
+        cfg: Map<String, dynamic>.from((m['cfg'] as Map?) ?? {}),
       );
 
   Iterable<Op> get act => ops.where((o) => o.active);
@@ -336,11 +340,23 @@ class AppData {
   List<Op> sorted() => ops.toList()..sort((a, b) => b.t.compareTo(a.t));
 
   String nm(String id) {
-    if (id == 'aylara') return 'Айлара';
+    if (id == kOtherSafe) return kOtherSafeName;
+    if (id == 'me') return 'Я';
     for (final p in people) {
       if (p.id == id) return p.n;
     }
     return id;
+  }
+
+  /// Кого показывать в карточке операции.
+  String whoName(Op o) => o.type == T.xfer ? kOtherSafeName : nm(o.who);
+
+  /// Первый активный человек с этими правами (например, CEO).
+  Person? firstWith(String rights) {
+    for (final p in people) {
+      if (p.rights == rights && p.st == 'on') return p;
+    }
+    return null;
   }
 
   Person? person(String id) {
@@ -393,7 +409,7 @@ class AppData {
     return PStat(d, v, over);
   }
 
-  /// Сколько компания должна Азизу.
+  /// Сколько компания должна CEO.
   Map<String, double> oweCeo() {
     final w = <String, double>{};
     for (final o in act) {
@@ -405,6 +421,59 @@ class AppData {
       if (o.type == T.sal && o.pay == 'ceo' && o.ceoDebt && o.pa != null) _add(w, o.pa!.c, o.pa!.a);
     }
     return w;
+  }
+
+  /// Курсы к доллару: последний обмен с долларом, иначе ручной курс (cfg.rates).
+  Map<String, Rate> rates() {
+    final r = <String, Rate>{'USD': const Rate(1, 0, 'base')};
+    final ex = act.where((o) => o.type == T.exch).toList()..sort((a, b) => a.t.compareTo(b.t));
+    for (final o in ex) {
+      Amt? u, z;
+      for (final x in o.amt) {
+        if (x.c == 'USD') {
+          u = x;
+        } else {
+          z = x;
+        }
+      }
+      if (u != null && z != null && u.a != 0) r[z.c] = Rate((z.a / u.a).abs(), o.t, 'exch');
+    }
+    final man = (cfg['rates'] as Map?) ?? {};
+    man.forEach((c, v) {
+      if (r.containsKey(c) || v is! Map) return;
+      final k = (v['v'] as num?)?.toDouble();
+      if (k != null && k > 0) r[c as String] = Rate(k, (v['t'] as num?)?.toInt() ?? 0, 'manual');
+    });
+    return r;
+  }
+
+  /// Сумма по валютам в долларах; валюты без курса пропускаются.
+  double toUsd(Map<String, double> m, [Map<String, Rate>? rs]) {
+    final r = rs ?? rates();
+    var t = 0.0;
+    m.forEach((c, a) {
+      final k = r[c];
+      if (k != null && k.v > 0) t += a / k.v;
+    });
+    return t;
+  }
+
+  /// Валюты без курса к доллару (их нет в общей сумме).
+  List<String> noRate(Map<String, double> m) {
+    final r = rates();
+    return m.entries.where((e) => e.value.abs() > 0.004 && !r.containsKey(e.key)).map((e) => e.key).toList();
+  }
+
+  /// Сколько человек держит у себя (личный долг + подотчёт), в долларах.
+  double heldUsd(String id) {
+    final s = pstat(id);
+    final m = <String, double>{};
+    for (final x in [s.d, s.v]) {
+      x.forEach((c, a) {
+        if (a > 0) _add(m, c, a);
+      });
+    }
+    return toUsd(m);
   }
 
   List<String> dealers() {
@@ -431,11 +500,11 @@ class AppData {
       case T.exch:
         return 'Обмен у ${o.dealer} · ${rateTxt(o.amt[0], o.amt[1])}';
       case T.xfer:
-        return 'Передача от Айлары';
+        return 'Передача из другой кассы';
       case T.ceo:
-        return '${o.dir == 'in' ? 'Азиз дал' : 'Азиз забрал'} · ${o.kind}';
+        return '$w ${o.dir == 'in' ? 'дал' : 'забрал'} · ${o.kind}';
       case T.sal:
-        return '$w · ${(o.kind ?? '').toLowerCase()} за ${(o.month ?? '').toLowerCase()}${o.pay == 'ceo' ? ' · лично от Азиза' : ''}';
+        return '$w · ${(o.kind ?? '').toLowerCase()} за ${(o.month ?? '').toLowerCase()}${o.pay == 'ceo' ? ' · лично от CEO' : ''}';
     }
     return o.type;
   }
@@ -472,8 +541,22 @@ class AppData {
 String rateTxt(Amt g, Amt r) {
   final k = r.a / g.a.abs();
   final v = k >= 1 ? k : 1 / k;
-  final s = ((v * 1000).round() / 1000).toString().replaceAll('.', ',');
+  final s = numTxt(v);
   return k >= 1 ? '1 ${cl(g.c)} = $s ${cl(r.c)}' : '1 ${cl(r.c)} = $s ${cl(g.c)}';
+}
+
+/// Число без лишних нулей: 18 → «18», 19,5 → «19,5».
+String numTxt(double v) {
+  final r = (v * 1000).round() / 1000;
+  if (r == r.roundToDouble()) return r.round().toString();
+  return r.toString().replaceAll('.', ',');
+}
+
+class Rate {
+  final double v; // сколько единиц валюты за 1 $
+  final int t;
+  final String src; // exch / manual / base
+  const Rate(this.v, this.t, this.src);
 }
 
 class Summary {

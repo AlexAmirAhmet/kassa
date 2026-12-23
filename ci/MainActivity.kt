@@ -1,11 +1,12 @@
 package com.amirahmet.kassa
 
 import android.os.Bundle
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import java.io.File
 
-/** Ловушка падений: причина записывается в файл, при следующем запуске «Касса» показывает её на экране. */
-class MainActivity : FlutterActivity() {
+/** Ловушка падений: причина записывается в файл, при следующем запуске приложение показывает её на экране.
+ *  FragmentActivity нужна для входа по отпечатку (local_auth). */
+class MainActivity : FlutterFragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->

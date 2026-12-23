@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:local_auth/local_auth.dart';
+
+import '../models.dart';
 
 import '../store.dart';
 import 'common.dart';
 
 enum PinMode { set, enter, change }
 
-/// Вход по PIN, первая установка и смена PIN.
+/// PIN приложения: запасной способ входа (установка, ввод, смена).
 class PinScreen extends StatefulWidget {
   final PinMode mode;
   final VoidCallback? onDone;
@@ -17,7 +20,7 @@ class PinScreen extends StatefulWidget {
 class _PinScreenState extends State<PinScreen> {
   String pin = '';
   String? first;
-  bool oldOk = false;
+  late bool oldOk = store.data.pin == null; // PIN ещё нет — сразу задаём новый
   String msg = '';
 
   String get title {
@@ -73,7 +76,7 @@ class _PinScreenState extends State<PinScreen> {
     if (!mounted) return;
     if (widget.mode == PinMode.change) {
       Navigator.pop(context);
-      toast(context, 'PIN изменён');
+      toast(context, 'PIN сохранён');
     } else {
       widget.onDone?.call();
     }
@@ -102,8 +105,8 @@ class _PinScreenState extends State<PinScreen> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Text('Касса', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w300)),
-              const Muted('Мердан · казначей', size: 15),
+              const Text('Vault', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w300)),
+              Muted(whoLine(), size: 15),
               const SizedBox(height: 28),
               Text(title, style: const TextStyle(fontSize: 17)),
               const SizedBox(height: 16),
@@ -141,12 +144,140 @@ class _PinScreenState extends State<PinScreen> {
                   ],
                 ),
               ),
-              if (widget.mode == PinMode.set)
-                const Padding(padding: EdgeInsets.only(top: 12), child: Muted('Вход по отпечатку пальца добавим в следующей сборке.', size: 13)),
             ]),
           ),
         ),
       ),
     );
   }
+}
+
+
+/// Кто вошёл: имя и роль (если вход на сервер выполнен).
+String whoLine() {
+  if (!store.loggedIn) return '';
+  final r = rightsNames[store.role] ?? '';
+  return [store.myName, r].where((x) => x.isNotEmpty).join(' · ');
+}
+
+/// Вход в приложение: отпечаток пальца или лицо (или код разблокировки телефона).
+/// PIN приложения — только запасной, если включён в настройках.
+class LockScreen extends StatefulWidget {
+  final VoidCallback onDone;
+  const LockScreen({super.key, required this.onDone});
+  @override
+  State<LockScreen> createState() => _LockScreenState();
+}
+
+class _LockScreenState extends State<LockScreen> {
+  final auth = LocalAuthentication();
+  bool busy = false, supported = true, pin = false;
+  String msg = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  Future<void> _start() async {
+    try {
+      supported = await auth.isDeviceSupported();
+    } catch (_) {
+      supported = false;
+    }
+    if (!mounted) return;
+    if (!supported) {
+      // На телефоне нет ни отпечатка, ни блокировки экрана — остаётся PIN приложения.
+      setState(() => pin = true);
+      return;
+    }
+    setState(() {});
+    _bio();
+  }
+
+  Future<void> _bio() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      msg = '';
+    });
+    try {
+      final ok = await auth.authenticate(localizedReason: 'Вход в Vault');
+      if (!mounted) return;
+      if (ok) {
+        widget.onDone();
+        return;
+      }
+      setState(() => msg = 'Не получилось. Попробуйте ещё раз.');
+    } catch (e) {
+      if (mounted) setState(() => msg = 'Отпечаток сейчас недоступен. ${store.data.pin != null ? 'Можно войти по PIN.' : 'Попробуйте ещё раз.'}');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (pin) {
+      return PinScreen(mode: store.data.pin == null ? PinMode.set : PinMode.enter, onDone: widget.onDone);
+    }
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Vault', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w300)),
+              Muted(whoLine(), size: 15),
+              const SizedBox(height: 40),
+              IconButton.filledTonal(
+                iconSize: 56,
+                padding: const EdgeInsets.all(22),
+                onPressed: busy ? null : _bio,
+                icon: const Icon(Icons.fingerprint),
+              ),
+              const SizedBox(height: 14),
+              const Text('Отпечаток пальца или лицо', style: TextStyle(fontSize: 16)),
+              SizedBox(height: 40, child: Center(child: Text(msg, textAlign: TextAlign.center, style: TextStyle(color: errC(context))))),
+              if (store.data.pin != null) TextButton(onPressed: () => setState(() => pin = true), child: const Text('Войти по PIN приложения')),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Ещё → Вход: PIN приложения как запасной способ.
+class LockSettingsScreen extends StatelessWidget {
+  const LockSettingsScreen({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Вход в приложение')),
+        body: AnimatedBuilder(
+          animation: store,
+          builder: (c, _) => ListView(padding: const EdgeInsets.all(16), children: [
+            const Muted('Приложение открывается по отпечатку пальца или лицу. Если они не срабатывают, телефон предложит свой код разблокировки.', size: 15),
+            const SizedBox(height: 8),
+            const Muted('Спрашивается только после полного закрытия приложения. Свернуть, опустить шторку или выключить экран — можно.', size: 13),
+            const SizedBox(height: 12),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Запасной PIN приложения'),
+              subtitle: const Text('Свой код из 4 цифр на случай, если отпечаток недоступен'),
+              value: store.data.pin != null,
+              onChanged: (v) async {
+                if (v) {
+                  Navigator.push(c, MaterialPageRoute(builder: (_) => const PinScreen(mode: PinMode.change)));
+                } else {
+                  await store.clearPin();
+                }
+              },
+            ),
+            if (store.data.pin != null)
+              LineRow(onTap: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const PinScreen(mode: PinMode.change))), left: const Text('Сменить PIN'), right: Icon(Icons.chevron_right, color: muted(c))),
+          ]),
+        ),
+      );
 }

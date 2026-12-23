@@ -12,7 +12,7 @@ import 'server.dart';
 
 // ======================= общие куски =======================
 
-/// Карточка заявки: у казначея — подтвердить или на уточнение, у автора — исправить.
+/// Карточка заявки: у финансового менеджера — подтвердить или на уточнение, у автора — исправить.
 class ReqCard extends StatelessWidget {
   final Op o;
   const ReqCard(this.o, {super.key});
@@ -23,14 +23,15 @@ class ReqCard extends StatelessWidget {
     final mine = o.who == store.me;
     final x = o.amt.isNotEmpty ? o.amt[0] : null;
     final p = d.person(o.who);
-    final over = o.type == T.take && x != null && p?.lim?[x.c] != null && -x.a > p!.lim![x.c]!;
+    final lim = p?.limUsd;
+    final over = o.type == T.take && x != null && lim != null && o.st != 'ok' && d.heldUsd(o.who) > lim + 0.5;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainer, border: Border.all(color: lineC(context)), borderRadius: BorderRadius.circular(16)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Expanded(child: Text(d.nm(o.who), style: const TextStyle(fontWeight: FontWeight.w500))),
+          Expanded(child: Text(d.whoName(o), style: const TextStyle(fontWeight: FontWeight.w500))),
           if (o.type == T.ceo) Padding(padding: const EdgeInsets.only(right: 8), child: statusDot(context, 'движение CEO', accent(context))),
           Muted(when(o.t), size: 13),
         ]),
@@ -40,18 +41,18 @@ class ReqCard extends StatelessWidget {
         if (o.note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(o.note)),
         if (o.due != null) Muted('Вернуть до ${day(o.due!)}'),
         if (o.spent != null) Muted('Потратил ${money(o.spent!.a, o.spent!.c)} по чеку'),
-        if (over) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Сверх лимита ${money(p!.lim![x!.c]!, x.c)}', style: TextStyle(color: warnC(context)))),
+        if (over) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Сверх лимита ${money(lim ?? 0, 'USD')}: держит ≈ ${money(d.heldUsd(o.who).roundToDouble(), 'USD')}', style: TextStyle(color: warnC(context)))),
         if (o.photo != null) TextButton.icon(onPressed: () => showOpSheet(context, o), icon: const Icon(Icons.receipt_long_outlined, size: 18), label: const Text('Фото чека')),
         if (o.st == 'query' && o.q != null)
           Container(
             margin: const EdgeInsets.only(top: 8),
             padding: const EdgeInsets.only(left: 10),
             decoration: BoxDecoration(border: Border(left: BorderSide(color: errC(context), width: 2))),
-            child: Text('Мердан: ${o.q}'),
+            child: Text('Уточнение: ${o.q}'),
           ),
         const SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          if (store.isTreasurer) ...[
+          if (store.isTreasurer && !store.selfSpace) ...[
             FilledButton(onPressed: () => store.confirmOp(o), child: Text(o.type == T.xfer ? 'Получил' : 'Подтвердить')),
             if (o.st == 'pend') OutlinedButton(onPressed: () => queryDialog(context, o), child: const Text('На уточнение')),
           ] else if (mine && o.st == 'query')
@@ -87,10 +88,10 @@ Future<void> fixSheet(BuildContext context, Op o) async {
     (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('Исправить', style: TextStyle(fontSize: 22)),
       Muted(store.data.title(o)),
-      if (o.q != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Мердан: ${o.q}')),
+      if (o.q != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Уточнение: ${o.q}')),
       FieldLabel('Сумма, ${cl(x.c)}'),
       TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w300)),
-      const FieldLabel('Комментарий для Мердана'),
+      const FieldLabel('Комментарий для финансового менеджера'),
       TextField(controller: n, decoration: const InputDecoration(hintText: 'Например: пересчитал, было 300')),
       const SizedBox(height: 16),
       FilledButton(
@@ -185,7 +186,8 @@ void push(BuildContext c, Widget w) => Navigator.push(c, MaterialPageRoute(build
 /// «Ещё» для сотрудника, CEO и администратора.
 class RoleMoreTab extends StatelessWidget {
   final List<(String, String, Widget, int)> items;
-  const RoleMoreTab(this.items, {super.key});
+  final bool tickets;
+  const RoleMoreTab(this.items, {super.key, this.tickets = true});
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
         const H1('Ещё'),
@@ -195,11 +197,11 @@ class RoleMoreTab extends StatelessWidget {
             left: TwoLine(t, s),
             right: n > 0 ? Text('$n', style: TextStyle(fontSize: 20, color: accent(context))) : Icon(Icons.chevron_right, color: muted(context)),
           ),
-        LineRow(onTap: () => push(context, const TicketsScreen()), left: const TwoLine('Обращение к сисадмину', 'Ошибка, вопрос, предложение'), right: Icon(Icons.chevron_right, color: muted(context))),
-        LineRow(onTap: () => push(context, const PinScreen(mode: PinMode.change)), left: const TwoLine('Сменить PIN', 'Код входа в приложение'), right: Icon(Icons.chevron_right, color: muted(context))),
+        if (tickets) LineRow(onTap: () => push(context, const TicketsScreen()), left: const TwoLine('Обращение к администратору', 'Ошибка, вопрос, предложение'), right: Icon(Icons.chevron_right, color: muted(context))),
+        LineRow(onTap: () => push(context, const LockSettingsScreen()), left: const TwoLine('Вход в приложение', 'Отпечаток пальца, запасной PIN'), right: Icon(Icons.chevron_right, color: muted(context))),
         LineRow(onTap: () => push(context, const ServerScreen()), left: TwoLine('Сервер', 'Вход: ${store.sync.login ?? ''}'), right: Icon(Icons.chevron_right, color: muted(context))),
         LineRow(onTap: () => push(context, const UpdateScreen()), left: const TwoLine('Обновления', 'Версия и обновление'), right: Icon(Icons.chevron_right, color: muted(context))),
-        const LineRow(left: TwoLine('Язык', 'Русский · туркменский добавим позже')),
+        const LineRow(left: TwoLine('Язык', 'Русский · другие языки — в следующей сборке')),
       ]);
 }
 
@@ -216,13 +218,13 @@ class EmpHomeTab extends StatelessWidget {
     final mine = d.sorted().where((o) => o.who == me && o.type != T.open).toList();
     final pend = mine.where((o) => o.st == 'pend').length, q = mine.where((o) => o.st == 'query').length;
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
-      Muted(p?.r ?? ''),
+      if ((p?.r ?? '').isNotEmpty) Muted(p!.r),
       const SizedBox(height: 8),
       KV('Мой долг', debtTxt(s.d).isEmpty ? 'нет' : debtTxt(s.d)),
       KV('Подотчёт', debtTxt(s.v).isEmpty ? 'нет' : debtTxt(s.v)),
       if (s.over) Text('Просрочен возврат личного долга', style: TextStyle(color: errC(context))),
       if (pend + q > 0)
-        bigCard(context, 'Мои заявки', [if (pend > 0) 'ждут Мердана: $pend', if (q > 0) 'на уточнении: $q'].join(' · '), pend + q, toRequests ?? () {}, err: q > 0),
+        bigCard(context, 'Мои заявки', [if (pend > 0) 'ждут подтверждения: $pend', if (q > 0) 'на уточнении: $q'].join(' · '), pend + q, toRequests ?? () {}, err: q > 0),
       const H2('Записать'),
       GridView.count(
         crossAxisCount: 4,
@@ -241,13 +243,13 @@ class EmpHomeTab extends StatelessWidget {
         ],
       ),
       const SizedBox(height: 8),
-      const Muted('Заявка сразу уходит Мердану. Если его нет на месте, деньги можно взять — главное записать.', size: 13),
+      Muted(store.isTreasurer ? 'Свои операции вы подтверждаете сами.' : 'Заявка сразу уходит на подтверждение. Если финансового менеджера нет на месте, деньги можно взять — главное записать.', size: 13),
       const H2('Мои операции'),
       for (final o in mine.where((o) => o.st == 'query')) ReqCard(o),
       for (final o in mine.where((o) => o.st != 'query').take(10)) OpTile(o),
       if (mine.isEmpty) const Muted('Пока нет операций'),
       const SizedBox(height: 16),
-      const Muted('Остаток всего сейфа видят казначей и CEO.', size: 13),
+      if (!store.hasSpaces) const Muted('Остаток всего сейфа видят финансовый менеджер и CEO.', size: 13),
     ]);
   }
 }
@@ -259,7 +261,7 @@ class MyRequestsTab extends StatelessWidget {
     final list = store.data.sorted().where((o) => o.who == store.me && o.type != T.open).toList();
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
       const H1('Мои заявки'),
-      const Muted('Ждёт Мердана, подтверждено или на уточнении.'),
+      const Muted('Ждёт подтверждения, подтверждено или на уточнении.'),
       const SizedBox(height: 8),
       for (final o in list.where((o) => o.st == 'query')) ReqCard(o),
       for (final o in list.where((o) => o.st != 'query')) OpTile(o),
@@ -280,8 +282,8 @@ class TicketsScreen extends StatelessWidget {
       context,
       (c) => StatefulBuilder(
         builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Обращение к сисадмину', style: TextStyle(fontSize: 22)),
-          const Muted('Сердар получит его сразу. Пароли и коды сюда не пишите.'),
+          const Text('Обращение к администратору', style: TextStyle(fontSize: 22)),
+          const Muted('Администратор получит его сразу. Пароли и коды сюда не пишите.'),
           const FieldLabel('Тема'),
           Chips(opts: const ['Ошибка', 'Вопрос', 'Предложение', 'Доступ'], value: topic, onSel: (v) => set(() => topic = v)),
           const FieldLabel('Срочность'),
@@ -296,7 +298,7 @@ class TicketsScreen extends StatelessWidget {
               await store.addTicket(topic, urg, text.text.trim());
               if (c.mounted) Navigator.pop(c);
             },
-            child: const Text('Отправить Сердару'),
+            child: const Text('Отправить администратору'),
           ),
         ]),
       ),
@@ -343,7 +345,7 @@ void ticketSheet(BuildContext context, Ticket t, {required bool admin}) {
       statusDot(c, t.st.toLowerCase(), ticketColor(c, t.st)),
       const SizedBox(height: 10),
       Text(t.text),
-      if (!admin && t.reply != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text('Ответ Сердара: ${t.reply}', style: TextStyle(color: accent(c)))),
+      if (!admin && t.reply != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text('Ответ администратора: ${t.reply}', style: TextStyle(color: accent(c)))),
       if (admin) ...[
         const FieldLabel('Ответ'),
         TextField(controller: reply, maxLines: 3, minLines: 2, decoration: const InputDecoration(hintText: 'Что сделал или что ответить')),
@@ -361,53 +363,15 @@ void ticketSheet(BuildContext context, Ticket t, {required bool admin}) {
 
 // ======================= CEO =======================
 
-class CeoHomeTab extends StatelessWidget {
-  final VoidCallback toReports;
-  const CeoHomeTab({super.key, required this.toReports});
-  @override
-  Widget build(BuildContext context) {
-    final d = store.data;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final pend = d.ops.where((o) => o.st == 'pend' || o.st == 'query').toList();
-    final minePend = pend.where((o) => o.who == store.me).length;
-    final debt = <String, double>{}, adv = <String, double>{};
-    for (final p in d.people) {
-      final x = d.pstat(p.id);
-      x.d.forEach((c, a) { if (a > 0) debt[c] = (debt[c] ?? 0) + a; });
-      x.v.forEach((c, a) { if (a > 0) adv[c] = (adv[c] ?? 0) + a; });
-    }
-    final over = d.people.where((p) => d.pstat(p.id).over).map((p) => p.n).toList();
-    final unread = d.reports.where((r) => r.st == 'Отправлен').toList()..sort((a, b) => a.t.compareTo(b.t));
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
-      balances(context),
-      if (unread.isNotEmpty) bigCard(context, 'Новый отчёт от Мердана', '${unread.last.per} · ${when(unread.last.t)}', unread.length, () => reportSheet(context, unread.last)),
-      const H2('За неделю'),
-      SummaryBars(now - 7 * 86400000, now),
-      const H2('Состояние'),
-      LineRow(left: const Text('Ждут подтверждения Мердана'), right: Text('${pend.length}${minePend > 0 ? ' · ваших $minePend' : ''}')),
-      LineRow(left: const Text('Компания должна вам'), right: debtTxt(d.oweCeo()).isEmpty ? const Muted('ничего') : Text(debtTxt(d.oweCeo()))),
-      LineRow(left: const Text('Люди должны сейфу'), right: debtTxt(debt).isEmpty ? const Muted('никто') : Text(debtTxt(debt))),
-      LineRow(left: const Text('Подотчёт без отчёта'), right: debtTxt(adv).isEmpty ? const Muted('нет') : Text(debtTxt(adv))),
-      LineRow(left: const Text('Просрочки'), right: over.isEmpty ? const Muted('нет') : Text(over.join(', '), style: TextStyle(color: errC(context)))),
-      if (d.rc.isNotEmpty)
-        LineRow(
-          left: Text('Последний пересчёт · ${when(d.rc.last.t)}'),
-          right: d.rc.last.diff.isEmpty ? const Muted('совпало') : Text(d.rc.last.diff.entries.map((e) => money(e.value, e.key, sign: true)).join(', '), style: TextStyle(color: errC(context))),
-        ),
-      TextButton(onPressed: toReports, child: const Text('Все отчёты')),
-    ]);
-  }
-}
-
 void reportSheet(BuildContext context, Report r) {
   sheet(
     context,
     (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('Отчёт: ${r.per.toLowerCase()}', style: const TextStyle(fontSize: 22)),
-      Muted('${day(r.s)} — ${day(r.e)} · прислал Мердан ${when(r.t)}'),
+      Muted('${day(r.s)} — ${day(r.e)} · прислан ${when(r.t)}'),
       const SizedBox(height: 8),
       SummaryBars(r.s, r.e),
-      if (r.c.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text('Мердан: ${r.c}', style: TextStyle(color: accent(c)))),
+      if (r.c.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text('Комментарий: ${r.c}', style: TextStyle(color: accent(c)))),
       const SizedBox(height: 16),
       if (store.role == 'ceo' && r.st == 'Отправлен')
         FilledButton(
@@ -431,7 +395,7 @@ class CeoReportsTab extends StatelessWidget {
     final list = store.data.reports.toList()..sort((a, b) => b.t.compareTo(a.t));
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
       const H1('Отчёты'),
-      const Muted('Отчёты, которые прислал Мердан.'),
+      const Muted('Отчёты от финансового менеджера.'),
       const SizedBox(height: 8),
       if (list.isEmpty) const Muted('Пока не присылал'),
       for (final r in list)
@@ -453,7 +417,7 @@ class CeoMovesTab extends StatelessWidget {
     final list = store.data.sorted().where((o) => o.who == store.me).toList();
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
       const H1('Мои движения'),
-      const Muted('Что вы дали в кассу или забрали. Каждое движение подтверждает Мердан.'),
+      const Muted('Что вы дали в кассу или забрали. Каждое движение подтверждает финансовый менеджер.'),
       const SizedBox(height: 12),
       FilledButton(
         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
@@ -478,12 +442,12 @@ class ApproveScreen extends StatelessWidget {
           builder: (c, _) {
             final w = store.data.people.where((p) => p.st == 'wait').toList();
             return ListView(padding: const EdgeInsets.all(16), children: [
-              const Muted('Их добавили Мердан или Сердар. До утверждения человек не может войти.'),
+              const Muted('Их добавили финансовый менеджер или администратор. До утверждения человек не может войти.'),
               const SizedBox(height: 8),
               if (w.isEmpty) const Muted('Никто не ждёт'),
               for (final p in w)
                 LineRow(
-                  left: TwoLine(p.n, '${p.r} · ${rightsNames[p.rights] ?? p.rights}'),
+                  left: TwoLine(p.n, [p.r, rightsNames[p.rights] ?? p.rights].where((x) => x.isNotEmpty).join(' · ')),
                   right: Wrap(spacing: 6, children: [
                     TextButton(onPressed: () => store.approvePerson(p, false), child: const Text('Отклонить')),
                     FilledButton(onPressed: () => store.approvePerson(p, true), child: const Text('Утвердить')),
@@ -499,25 +463,20 @@ class CeoLimitsScreen extends StatelessWidget {
   const CeoLimitsScreen({super.key});
 
   Future<void> _edit(BuildContext context, Person p) async {
-    final u = TextEditingController(text: p.lim?['USD'] == null ? '' : fmtNum(p.lim!['USD']!).replaceAll('\u00A0', ''));
-    final m = TextEditingController(text: p.lim?['TMT'] == null ? '' : fmtNum(p.lim!['TMT']!).replaceAll('\u00A0', ''));
+    final u = TextEditingController(text: p.limUsd == null ? '' : fmtNum(p.limUsd!).replaceAll('\u00A0', ''));
     await sheet(
       context,
       (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Лимит: ${p.n}', style: const TextStyle(fontSize: 22)),
-        const FieldLabel('Доллары'),
-        TextField(controller: u, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(hintText: 'без лимита')),
-        const FieldLabel('Манаты'),
-        TextField(controller: m, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(hintText: 'без лимита')),
+        const Muted('Один лимит в долларах. Любая валюта, которую человек берёт, пересчитывается в \$ по текущему курсу.'),
+        const FieldLabel('Лимит, \$'),
+        TextField(controller: u, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: const InputDecoration(hintText: 'пусто — без лимита')),
         const SizedBox(height: 16),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
           onPressed: () async {
-            final l = <String, double>{};
-            final a = parseNum(u.text), b = parseNum(m.text);
-            if (a != null && a > 0) l['USD'] = a;
-            if (b != null && b > 0) l['TMT'] = b;
-            await store.setLimit(p, l.isEmpty ? null : l);
+            final a = parseNum(u.text);
+            await store.setLimit(p, a != null && a > 0 ? a : null);
             if (c.mounted) Navigator.pop(c);
           },
           child: const Text('Сохранить'),
@@ -532,12 +491,12 @@ class CeoLimitsScreen extends StatelessWidget {
         body: AnimatedBuilder(
           animation: store,
           builder: (c, _) => ListView(padding: const EdgeInsets.all(16), children: [
-            const Muted('Нажмите на человека, чтобы изменить лимит.'),
+            const Muted('Сколько человек может держать у себя без согласия (личный долг и подотчёт вместе), в долларах. Нажмите на человека, чтобы изменить.'),
             for (final p in store.data.people.where((p) => p.st == 'on'))
               LineRow(
                 onTap: () => _edit(c, p),
                 left: TwoLine(p.n, p.r),
-                right: p.lim == null ? const Muted('без лимита') : Text(p.lim!.entries.map((e) => money(e.value, e.key)).join('\n'), textAlign: TextAlign.end),
+                right: p.limUsd == null ? const Muted('без лимита') : Text(money(p.limUsd!, 'USD')),
               ),
           ]),
         ),
@@ -569,7 +528,7 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
   }
 
   Future<void> _edit(Person? p) async {
-    final name = TextEditingController();
+    final name = TextEditingController(text: p?.n ?? '');
     final pos = TextEditingController(text: p?.r ?? '');
     var rights = p?.rights ?? 'employee', st = p?.st ?? 'wait';
     await sheet(
@@ -577,29 +536,30 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
       (c) => StatefulBuilder(
         builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(p?.n ?? 'Новый человек', style: const TextStyle(fontSize: 22)),
-          if (p == null) ...[const FieldLabel('Имя'), TextField(controller: name, textCapitalization: TextCapitalization.words)],
-          const FieldLabel('Должность'),
-          TextField(controller: pos, decoration: const InputDecoration(hintText: 'Например: Куратор местного бизнеса')),
+          const FieldLabel('Имя'),
+          TextField(controller: name, textCapitalization: TextCapitalization.words),
+          const FieldLabel('Должность (необязательно)'),
+          TextField(controller: pos, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(hintText: 'Как называется его работа')),
           const FieldLabel('Права'),
           Chips(opts: rightsNames.keys.toList(), value: rights, label: (k) => rightsNames[k]!, onSel: (v) => set(() => rights = v)),
           if (p != null && p.st != 'wait') ...[
             const FieldLabel('Статус'),
             Chips(opts: const ['on', 'off'], value: st, label: (k) => k == 'on' ? 'активен' : 'отключён', onSel: (v) => set(() => st = v)),
           ],
-          Padding(padding: const EdgeInsets.only(top: 8), child: Muted(p == null ? 'Новый человек сможет войти после утверждения Азизом.' : 'Отключённый не входит, история и долги остаются.')),
+          Padding(padding: const EdgeInsets.only(top: 8), child: Muted(p == null ? 'Новый человек сможет войти после утверждения CEO.' : 'Отключённый не входит, история и долги остаются.')),
           const SizedBox(height: 16),
           FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
             onPressed: () async {
               if (p == null) {
                 if (name.text.trim().isEmpty) return;
-                await store.addPerson(name.text.trim(), pos.text.trim().isEmpty ? 'Сотрудник' : pos.text.trim(), rights: rights);
+                await store.addPerson(name.text.trim(), pos.text.trim(), rights: rights);
               } else {
-                await store.editPerson(p, pos: pos.text.trim(), rights: rights, st: st);
+                await store.editPerson(p, name: name.text.trim(), pos: pos.text.trim(), rights: rights, st: st);
               }
               if (c.mounted) Navigator.pop(c);
             },
-            child: Text(p == null ? 'Добавить и отправить Азизу' : 'Сохранить'),
+            child: Text(p == null ? 'Добавить и отправить CEO' : 'Сохранить'),
           ),
           if (p != null) ...[
             const SizedBox(height: 10),
@@ -618,7 +578,7 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
   }
 
   Future<void> _issue(Person p) async {
-    final login = TextEditingController(text: logins[p.id] ?? p.id);
+    final login = TextEditingController(text: logins[p.id] ?? '');
     final ok = await showDialog<bool>(
       context: context,
       builder: (dc) => AlertDialog(
@@ -645,7 +605,7 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
             SelectableText('Код: ${r['code']}', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300)),
             const SizedBox(height: 10),
             const Muted('Код показывается один раз. Передайте его человеку лично, не в чат.'),
-            if (p.st == 'wait') const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Войти получится после утверждения Азизом.')),
+            if (p.st == 'wait') const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Войти получится после утверждения CEO.')),
           ]),
           actions: [FilledButton(onPressed: () => Navigator.pop(dc), child: const Text('Готово'))],
         ),
@@ -660,20 +620,20 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
         animation: store,
         builder: (c, _) => ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
           const H1('Люди и права'),
-          const Muted('Должность и права меняешь только ты. Позже — и Азиз.'),
+          const Muted('Имя, должность и права меняет администратор. Нажмите на человека.'),
           const SizedBox(height: 8),
           for (final p in store.data.people.where((p) => p.st != 'rejected'))
             LineRow(
               onTap: () => _edit(p),
-              left: TwoLine('${p.n}${p.st == 'off' ? ' · отключён' : p.st == 'wait' ? ' · ждёт Азиза' : ''}', '${p.r}${logins[p.id] != null ? ' · вход: ${logins[p.id]}' : ''}'),
+              left: TwoLine('${p.n}${p.st == 'off' ? ' · отключён' : p.st == 'wait' ? ' · ждёт CEO' : ''}', [p.r, if (logins[p.id] != null) 'вход: ${logins[p.id]}'].where((x) => x.isNotEmpty).join(' · ')),
               right: statusDot(c, rightsNames[p.rights] ?? p.rights, p.rights == 'employee' ? muted(c) : accent(c)),
             ),
           const SizedBox(height: 14),
           FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: () => _edit(null), child: const Text('Добавить человека')),
           const H2('Что дают права'),
           const LineRow(left: Text('Сотрудник'), right: Muted('свои операции и заявки')),
-          const LineRow(left: Text('Казначей'), right: Muted('подтверждает, ведёт учёт')),
-          const LineRow(left: Text('CEO'), right: Muted('видит всё, люди, лимиты')),
+          const LineRow(left: Text('Финансовый менеджер'), right: Muted('подтверждает, ведёт учёт')),
+          const LineRow(left: Text('CEO'), right: Muted('видит всё, утверждает людей, лимиты')),
           const LineRow(left: Text('Администратор'), right: Muted('права, входы, обращения')),
         ]),
       );
@@ -712,7 +672,19 @@ class AdminServerTab extends StatelessWidget {
       const SizedBox(height: 14),
       FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: s.syncing ? null : () => s.syncNow(), child: const Text('Синхронизировать сейчас')),
       const SizedBox(height: 14),
-      const Muted('Резервная копия базы — каждую ночь в 03:45. Сброс тестовых данных — командой на сервере.', size: 13),
+      const Muted('Резервная копия базы — каждую ночь в 03:45.', size: 13),
+      const H2('Тестовый период'),
+      HoldButton(
+        label: 'Сбросить тестовые данные · удерживать 3 с',
+        title: 'Сбросить тестовые данные на сервере?',
+        text: 'Удалятся все операции, пересчёты, отчёты, обращения и фото чеков у всех. Люди и входы останутся. Перед сбросом сервер сделает резервную копию.',
+        onConfirm: (c) async {
+          final err = await store.serverReset();
+          if (c.mounted) toast(c, err ?? 'Тестовые данные сброшены');
+        },
+      ),
+      const SizedBox(height: 8),
+      const Muted('Работает только в тестовый период. После него кнопка перестанет действовать.', size: 13),
     ]);
   }
 }

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'crash.dart';
+import 'models.dart';
 import 'store.dart';
 import 'sync.dart';
+import 'ui/dash.dart';
 import 'ui/lock.dart';
 import 'ui/more.dart';
 import 'ui/op_form.dart';
@@ -69,7 +72,7 @@ class KassaApp extends StatelessWidget {
   const KassaApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Касса',
+        title: 'Vault',
         debugShowCheckedModeBanner: false,
         theme: _theme(Brightness.light),
         darkTheme: _theme(Brightness.dark),
@@ -85,7 +88,7 @@ class KassaApp extends StatelessWidget {
       );
 }
 
-/// Загрузка данных, PIN и блокировка после минуты в фоне.
+/// Загрузка данных и вход по отпечатку. Блокировка — только после полного закрытия приложения.
 class Root extends StatefulWidget {
   const Root({super.key});
   @override
@@ -95,7 +98,6 @@ class Root extends StatefulWidget {
 class _RootState extends State<Root> with WidgetsBindingObserver {
   bool unlocked = false;
   bool later = false;
-  DateTime? pausedAt;
 
   @override
   void initState() {
@@ -113,11 +115,8 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.paused) pausedAt = DateTime.now();
+    // Свернуть, шторка, другое приложение, выключенный экран — не блокируют.
     if (s == AppLifecycleState.resumed) {
-      if (pausedAt != null && DateTime.now().difference(pausedAt!) > const Duration(minutes: 1)) {
-        setState(() => unlocked = false);
-      }
       checkUpdateSilently();
       store.syncNow();
     }
@@ -130,12 +129,7 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
           final crash = lastCrash;
           if (crash != null) return CrashScreen(text: crash, onContinue: () => setState(() => lastCrash = null));
           if (!store.loaded) return const Scaffold(body: SizedBox());
-          if (!unlocked) {
-            return PinScreen(
-              mode: store.data.pin == null ? PinMode.set : PinMode.enter,
-              onDone: () => setState(() => unlocked = true),
-            );
-          }
+          if (!unlocked) return LockScreen(onDone: () => setState(() => unlocked = true));
           if (serverConfigured && !store.loggedIn && !later) {
             return LoginScreen(onLater: () => setState(() => later = true), onDone: () => setState(() {}));
           }
@@ -154,7 +148,8 @@ typedef _Tab = (String, IconData, Widget, int);
 
 class _ShellState extends State<Shell> {
   int tab = 0;
-  String? lastRole;
+  String? lastUi;
+  bool fab = true;
 
   // Без const: вкладки должны перестраиваться при каждом изменении данных.
   // ignore: prefer_const_constructors
@@ -163,22 +158,30 @@ class _ShellState extends State<Shell> {
     void go(int i) => setState(() => tab = i);
     final openReq = d.ops.where((o) => o.st == 'pend' || o.st == 'query').length;
     final myQuery = d.ops.where((o) => o.who == me && o.st == 'query').length;
+    final mine = ('Мои заявки', Icons.inbox_outlined, MyRequestsTab(), myQuery);
+    if (store.selfSpace) {
+      // Пространство «Сотрудник»: свои операции, долг, подотчёт, заявки.
+      return [
+        ('Главная', Icons.home_outlined, EmpHomeTab(toRequests: () => go(1)), 0),
+        if (store.role == 'ceo') ('Мои движения', Icons.swap_horiz, CeoMovesTab(), 0) else mine,
+        ('Ещё', Icons.more_horiz, RoleMoreTab([], tickets: store.role != 'admin'), 0),
+      ];
+    }
     switch (store.role) {
       case 'employee':
         return [
           ('Главная', Icons.home_outlined, EmpHomeTab(toRequests: () => go(1)), 0),
-          ('Мои заявки', Icons.inbox_outlined, MyRequestsTab(), myQuery),
+          mine,
           ('Ещё', Icons.more_horiz, RoleMoreTab([]), 0),
         ];
       case 'ceo':
         final unread = d.reports.where((r) => r.st == 'Отправлен').length;
         final wait = d.people.where((p) => p.st == 'wait').length;
         return [
-          ('Обзор', Icons.bar_chart, CeoHomeTab(toReports: () => go(1)), 0),
+          ('Обзор', Icons.donut_large_outlined, CeoHomeTab(toReports: () => go(1)), 0),
           ('Отчёты', Icons.receipt_long_outlined, CeoReportsTab(), unread),
-          ('Движения', Icons.swap_horiz, CeoMovesTab(), myQuery),
           ('Люди', Icons.people_outline, PeopleTab(), 0),
-          ('Ещё', Icons.more_horiz, RoleMoreTab([('Новые люди', 'Утвердить или отклонить', ApproveScreen(), wait), ('Лимиты', 'Сколько можно взять без согласия', CeoLimitsScreen(), 0)]), wait),
+          ('Ещё', Icons.more_horiz, RoleMoreTab([('Новые люди', 'Утвердить или отклонить', ApproveScreen(), wait), ('Лимиты', 'Сколько можно держать без согласия, в \$', CeoLimitsScreen(), 0)]), wait),
         ];
       case 'admin':
         final openT = d.tickets.where((t) => t.st != 'Решено').length;
@@ -186,8 +189,7 @@ class _ShellState extends State<Shell> {
           ('Люди', Icons.manage_accounts_outlined, AdminUsersTab(), 0),
           ('Обращения', Icons.chat_bubble_outline, AdminTicketsTab(), openT),
           ('Сервер', Icons.dns_outlined, AdminServerTab(), 0),
-          ('Мои', Icons.person_outline, EmpHomeTab(toRequests: () {}), myQuery),
-          ('Ещё', Icons.more_horiz, RoleMoreTab([('Режим проверки', 'Посмотреть приложение глазами другого', const ViewAsScreen(), 0)]), 0),
+          ('Ещё', Icons.more_horiz, RoleMoreTab([('Режим проверки', 'Посмотреть приложение глазами другого', const ViewAsScreen(), 0)], tickets: false), 0),
         ];
       default:
         return [
@@ -204,28 +206,73 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: store,
         builder: (context, _) {
-          if (lastRole != store.role) {
-            lastRole = store.role;
+          final ui = '${store.role}/${store.selfSpace}';
+          if (lastUi != ui) {
+            lastUi = ui;
             tab = 0;
           }
           final tabs = _tabs();
           if (tab >= tabs.length) tab = 0;
-          final roleLabel = {'employee': 'сотрудник', 'ceo': 'CEO', 'admin': 'администратор'}[store.role] ?? 'казначей · главный сейф';
+          final c = Theme.of(context).colorScheme;
+          final pill = roleColor(context, store.uiRole);
           return Scaffold(
             appBar: AppBar(
-              toolbarHeight: 60,
+              toolbarHeight: 66,
               titleSpacing: 16,
-              title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(store.myName, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500)),
-                Text(roleLabel, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w400)),
+              title: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(store.myName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, height: 1.1)),
+                const SizedBox(height: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                  decoration: BoxDecoration(color: pill.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(99)),
+                  child: Text(rightsNames[store.uiRole] ?? store.uiRole, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: pill)),
+                ),
               ]),
               actions: const [SyncChip()],
+              bottom: store.hasSpaces
+                  ? PreferredSize(
+                      preferredSize: const Size.fromHeight(48),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: SegmentedButton<String>(
+                            showSelectedIcon: false,
+                            style: SegmentedButton.styleFrom(selectedBackgroundColor: c.primary.withValues(alpha: 0.15), visualDensity: VisualDensity.compact),
+                            segments: [
+                              ButtonSegment(value: 'work', label: Text(rightsNames[store.role] ?? store.role)),
+                              const ButtonSegment(value: 'self', label: Text('Сотрудник')),
+                            ],
+                            selected: {store.selfSpace ? 'self' : 'work'},
+                            onSelectionChanged: (v) => store.setSpace(v.first),
+                          ),
+                        ),
+                      ),
+                    )
+                  : null,
             ),
             // KeyedSubtree: при каждом изменении данных вкладки строятся заново.
-            body: SafeArea(top: false, child: Column(children: [if (store.checking) CheckBanner() // ignore: prefer_const_constructors
-            , Expanded(child: IndexedStack(index: tab, children: [for (final t in tabs) KeyedSubtree(key: ValueKey('${store.role}${t.$1}'), child: t.$3)]))])),
-            floatingActionButton: store.isTreasurer && store.data.ops.isNotEmpty
-                ? FloatingActionButton(onPressed: () => openOpForm(context), shape: const CircleBorder(), child: const Icon(Icons.add))
+            body: SafeArea(
+              top: false,
+              child: NotificationListener<UserScrollNotification>(
+                // Кнопка «+» прячется, пока листаешь вниз, и не закрывает суммы.
+                onNotification: (n) {
+                  final show = n.direction != ScrollDirection.reverse;
+                  if (n.direction != ScrollDirection.idle && show != fab) setState(() => fab = show);
+                  return false;
+                },
+                child: Column(children: [
+                  if (store.checking) CheckBanner(), // ignore: prefer_const_constructors
+                  Expanded(child: IndexedStack(index: tab, children: [for (final t in tabs) KeyedSubtree(key: ValueKey('$ui${t.$1}'), child: t.$3)])),
+                ]),
+              ),
+            ),
+            floatingActionButton: store.uiRole == 'treasurer' && store.data.ops.isNotEmpty
+                ? AnimatedSlide(
+                    offset: fab ? Offset.zero : const Offset(0, 2),
+                    duration: const Duration(milliseconds: 200),
+                    child: FloatingActionButton(onPressed: () => openOpForm(context), shape: const CircleBorder(), child: const Icon(Icons.add)),
+                  )
                 : null,
             bottomNavigationBar: NavigationBar(
               selectedIndex: tab,
@@ -241,4 +288,19 @@ class _ShellState extends State<Shell> {
           );
         },
       );
+}
+
+/// Цвет плашки роли в шапке.
+Color roleColor(BuildContext c, String role) {
+  final dark = Theme.of(c).brightness == Brightness.dark;
+  switch (role) {
+    case 'treasurer':
+      return Theme.of(c).colorScheme.primary;
+    case 'ceo':
+      return dark ? const Color(0xFFE2B65C) : const Color(0xFFA86A12);
+    case 'admin':
+      return dark ? const Color(0xFFB9A3FF) : const Color(0xFF6A4CC8);
+    default:
+      return Theme.of(c).colorScheme.onSurface;
+  }
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Сервер учёта «Касса». Только стандартная библиотека Python 3.
+"""Сервер учёта Vault. Только стандартная библиотека Python 3.
 
 Хранит документы (операции, люди, пересчёты) в SQLite. Каждое изменение
 получает номер seq; телефон забирает всё, что новее его последнего номера.
@@ -31,9 +31,10 @@ DB = os.path.join(DATA, 'kassa.db')
 CERT = os.path.join(DATA, 'tls', 'cert.pem')
 KEY = os.path.join(DATA, 'tls', 'key.pem')
 PORT = int(os.environ.get('KASSA_PORT', '8443'))
-KINDS = ('op', 'person', 'recount', 'ticket', 'report')
+KINDS = ('op', 'person', 'recount', 'ticket', 'report', 'cfg')
 ROLES = ('treasurer', 'ceo', 'admin', 'employee')
 MAX_BODY = 4_000_000
+MAX_PHOTO = 600_000  # телефон сжимает чек до ~100–150 КБ; больше — просим дожать (413)
 
 _lock = threading.Lock()
 _fails = {}  # ip -> [count, first_time]
@@ -68,6 +69,16 @@ def init():
         c.execute("INSERT OR IGNORE INTO meta VALUES('seq','0')")
         c.execute("INSERT OR IGNORE INTO meta VALUES('epoch',?)", (secrets.token_hex(8),))
         c.execute("INSERT OR IGNORE INTO meta VALUES('test_mode','1')")
+        migrate(c)
+
+
+def migrate(c):
+    """Права людей берутся из документа человека; если их там нет — из роли входа."""
+    for person, role in c.execute('SELECT person, role FROM users').fetchall():
+        p = get_doc(c, 'person', person)
+        if p is not None and p.get('rights') not in ROLES and role in ROLES:
+            p['rights'] = role
+            put_doc(c, {'login': 'server'}, 'person', person, p)
 
 
 def pin_hash(pin, salt):
@@ -111,7 +122,8 @@ def user_by_token(c, auth, as_=None):
     if (get_doc(c, 'person', row[3]) or {}).get('st') in ('off', 'rejected'):
         raise ApiError(401, 'Вход отключён')
     c.execute('UPDATE tokens SET last=? WHERE hash=?', (now_ms(), h))
-    u = {'login': row[0], 'name': row[1], 'role': row[2], 'person': row[3]}
+    pd = get_doc(c, 'person', row[3]) or {}
+    u = {'login': row[0], 'name': pd.get('n') or row[1], 'role': row[2], 'person': row[3]}
     if as_ and u['role'] == 'admin' and as_ != u['person']:
         # Режим проверки: администратор действует глазами другого человека (только в тестовый период).
         if c.execute("SELECT v FROM meta WHERE k='test_mode'").fetchone()[0] != '1':
@@ -144,13 +156,14 @@ def api_login(c, body, ip):
     _fails.pop(ip, None)
     st = (get_doc(c, 'person', row[5]) or {}).get('st', 'on')
     if st == 'wait':
-        raise ApiError(403, 'Вход ещё не утверждён Азизом')
+        raise ApiError(403, 'Вход ещё не утверждён CEO')
     if st in ('off', 'rejected'):
         raise ApiError(403, 'Вход отключён')
     tok = secrets.token_urlsafe(32)
     c.execute('INSERT INTO tokens VALUES(?,?,?,?)', (tok_hash(tok), login, now_ms(), now_ms()))
     audit(c, login, 'login', ip)
-    return {'token': tok, 'user': {'login': login, 'name': row[3], 'role': row[4], 'person': row[5]}}
+    pn = (get_doc(c, 'person', row[5]) or {}).get('n') or row[3]
+    return {'token': tok, 'user': {'login': login, 'name': pn, 'role': row[4], 'person': row[5]}}
 
 
 def get_doc(c, kind, did):
@@ -171,7 +184,7 @@ def allow(c, u, kind, did, b):
         if b.get('who') != me or (old and old.get('who') != me):
             return None
         if old and old.get('st') in DONE:
-            return None  # подтверждённое меняет только казначей
+            return None  # подтверждённое меняет только финансовый менеджер
         b['st'] = 'pend'
         b['by'] = (old or {}).get('by', me)
         return b
@@ -179,10 +192,16 @@ def allow(c, u, kind, did, b):
         if role == 'admin':
             if b.get('rights') in ROLES:
                 c.execute('UPDATE users SET role=? WHERE person=?', (b['rights'], did))
+            if old:
+                b['lim'] = old.get('lim')  # лимиты ставит только CEO
+            else:
+                b['st'] = 'wait'  # нового человека утверждает CEO
+                b.pop('lim', None)
             return b
         if not old:
             if role == 'treasurer':  # новый человек — ждёт утверждения
                 b.update(st='wait', rights='employee')
+                b.pop('lim', None)
                 return b
             return None
         nb = dict(old)
@@ -206,13 +225,15 @@ def allow(c, u, kind, did, b):
         else:
             b['st'] = 'Отправлено'
         return b
+    if kind == 'cfg':
+        return b if role in ('treasurer', 'admin') and did == 'main' else None
     if kind == 'report':
         if role == 'treasurer':
             return b
         if role == 'ceo' and old:
             nb = dict(old)
-            if b.get('st') == 'Азиз прочитал':
-                nb.update(st=b['st'], rt=b.get('rt'))
+            if b.get('st') and b.get('st') != 'Отправлен':
+                nb.update(st='Прочитан', rt=b.get('rt'))
             return nb
         return None
     return None
@@ -292,8 +313,10 @@ def api_photo_put(c, u, body):
     if not photo_allowed(c, u, did):
         raise ApiError(403, 'Нет доступа')
     data = base64.b64decode(body.get('data') or '', validate=True)
-    if not data or len(data) > 3_000_000:
+    if not data:
         raise ApiError(400, 'Неверное фото')
+    if len(data) > MAX_PHOTO:
+        raise ApiError(413, 'Фото слишком большое')
     with open(path + '.tmp', 'wb') as f:
         f.write(data)
     os.replace(path + '.tmp', path)
@@ -348,6 +371,26 @@ def api_users(c, u):
     return {'users': [{'login': r[0], 'person': r[1], 'role': r[2], 'active': bool(r[3])} for r in rows]}
 
 
+def wipe(c):
+    """Сброс тестовых данных: операции, пересчёты, отчёты, обращения, фото. Люди и входы остаются."""
+    c.execute("DELETE FROM docs WHERE kind!='person'")
+    import shutil
+    shutil.rmtree(os.path.join(DATA, 'photos'), ignore_errors=True)
+    c.execute("UPDATE meta SET v=? WHERE k='epoch'", (secrets.token_hex(8),))
+
+
+def api_reset(c, u):
+    if u['role'] != 'admin' or u.get('real'):
+        raise ApiError(403, 'Только администратор')
+    if c.execute("SELECT v FROM meta WHERE k='test_mode'").fetchone()[0] != '1':
+        raise ApiError(403, 'Тестовый период закончен: сброс выключен')
+    c.commit()
+    backup(quiet=True)
+    wipe(c)
+    audit(c, u['login'], 'reset')
+    return {'ok': True}
+
+
 class H(BaseHTTPRequestHandler):
     server_version = 'kassa'
     sys_version = ''
@@ -399,6 +442,8 @@ class H(BaseHTTPRequestHandler):
                     res = api_sync(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')), body)
                 elif self.path == '/api/me':
                     res = {'user': user_by_token(c, self.headers.get('Authorization'))}
+                elif self.path == '/api/reset':
+                    res = api_reset(c, user_by_token(c, self.headers.get('Authorization')))
                 elif self.path in ('/api/photo/put', '/api/photo/get', '/api/adduser', '/api/users'):
                     u = user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As'))
                     if self.path == '/api/photo/put':
@@ -476,18 +521,15 @@ def users():
 
 
 def reset():
-    """Сброс тестовых данных: удаляет операции, людей и пересчёты. Входы остаются."""
+    """Сброс тестовых данных (с резервной копией). Люди и входы остаются."""
     backup()
     with db() as c:
-        c.execute('DELETE FROM docs')
-        import shutil
-        shutil.rmtree(os.path.join(DATA, 'photos'), ignore_errors=True)
-        c.execute("UPDATE meta SET v=? WHERE k='epoch'", (secrets.token_hex(8),))
+        wipe(c)
         audit(c, 'server', 'reset')
     print('reset ok')
 
 
-def backup():
+def backup(quiet=False):
     init()
     d = os.path.join(DATA, 'backup')
     os.makedirs(d, exist_ok=True)
@@ -500,7 +542,8 @@ def backup():
     files = sorted(f for f in os.listdir(d) if f.startswith('kassa-'))
     for f in files[:-30]:
         os.remove(os.path.join(d, f))
-    print('backup ok', dst)
+    if not quiet:
+        print('backup ok', dst)
 
 
 if __name__ == '__main__':

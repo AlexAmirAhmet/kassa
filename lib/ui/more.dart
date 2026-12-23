@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:ota_update/ota_update.dart';
 
@@ -28,94 +26,30 @@ class MoreTab extends StatelessWidget {
       const H1('Ещё'),
       item('Отчёт CEO', 'Сводка за период', const ReportScreen()),
       item('Пересчёт сейфа', 'Ввести факт и сверить с расчётом', const RecountScreen()),
+      item('Курсы валют', 'Курс к доллару для общей суммы', const RatesScreen()),
       item('Пользователи', 'Добавить, отключить', const UsersScreen()),
-      item('Мои операции', 'Личные операции казначея', const MineScreen()),
-      item('Лимиты', 'Сколько можно взять без согласия', const LimitsScreen()),
-      item('Обращение к сисадмину', 'Ошибка, вопрос, предложение', const TicketsScreen()),
-      item('Сменить PIN', 'Код входа в приложение', const PinScreen(mode: PinMode.change)),
+      item('Лимиты', 'Сколько можно держать без согласия, в \$', const LimitsScreen()),
+      item('Обращение к администратору', 'Ошибка, вопрос, предложение', const TicketsScreen()),
+      item('Вход в приложение', 'Отпечаток пальца, запасной PIN', const LockSettingsScreen()),
       item('Сервер', store.loggedIn ? 'Вход: ${store.sync.login}' : 'Вход и синхронизация', const ServerScreen()),
       item('Обновления', 'Версия $kVersionName · сборка $kBuild', const UpdateScreen()),
-      const LineRow(left: TwoLine('Язык', 'Русский · туркменский добавим позже')),
-      const SizedBox(height: 24),
-      const _ResetHold(),
-      const SizedBox(height: 10),
-      const Muted('Пробная версия. Данные хранятся только в этом телефоне.', size: 13),
+      const LineRow(left: TwoLine('Язык', 'Русский · другие языки — в следующей сборке')),
+      if (!store.loggedIn) ...[
+        const SizedBox(height: 24),
+        HoldButton(
+          label: 'Сбросить тестовые данные · удерживать 3 с',
+          title: 'Сбросить тестовые данные?',
+          text: 'Удалятся все операции, пересчёты и фото чеков в этом телефоне. Вернуть данные будет нельзя.',
+          onConfirm: (c) async {
+            await store.resetTest();
+            if (c.mounted) toast(c, 'Тестовые данные сброшены');
+          },
+        ),
+        const SizedBox(height: 10),
+        const Muted('Без входа на сервер данные хранятся только в этом телефоне.', size: 13),
+      ],
     ]);
   }
-}
-
-/// Сброс тестовых данных: держать 3 секунды, потом подтвердить.
-class _ResetHold extends StatefulWidget {
-  const _ResetHold();
-  @override
-  State<_ResetHold> createState() => _ResetHoldState();
-}
-
-class _ResetHoldState extends State<_ResetHold> {
-  Timer? _t;
-  double _p = 0;
-
-  void _down() {
-    _p = 0;
-    _t?.cancel();
-    _t = Timer.periodic(const Duration(milliseconds: 50), (t) {
-      setState(() => _p += 50 / 3000);
-      if (_p >= 1) {
-        t.cancel();
-        _p = 0;
-        _confirm();
-      }
-    });
-  }
-
-  void _up() {
-    _t?.cancel();
-    setState(() => _p = 0);
-  }
-
-  Future<void> _confirm() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Сбросить тестовые данные?'),
-        content: const Text('Удалятся все операции, пересчёты и фото чеков. PIN и список людей останутся. Вернуть данные будет нельзя.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Отмена')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: errC(c)),
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Сбросить'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true) {
-      final done = await store.resetTest();
-      if (mounted) toast(context, done ? 'Тестовые данные сброшены' : 'Данные на сервере: сброс делает администратор на сервере');
-    }
-  }
-
-  @override
-  void dispose() {
-    _t?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Listener(
-        onPointerDown: (_) => _down(),
-        onPointerUp: (_) => _up(),
-        onPointerCancel: (_) => _up(),
-        child: Container(
-          height: 48,
-          decoration: BoxDecoration(border: Border.all(color: lineC(context)), borderRadius: BorderRadius.circular(12)),
-          clipBehavior: Clip.antiAlias,
-          child: Stack(children: [
-            FractionallySizedBox(widthFactor: _p.clamp(0, 1), child: Container(color: errC(context).withValues(alpha: 0.25))),
-            Center(child: Text(_p > 0 ? 'Держите…' : 'Сбросить тестовые данные · удерживать 3 с', style: TextStyle(color: errC(context), fontSize: 14))),
-          ]),
-        ),
-      );
 }
 
 Scaffold _page(BuildContext c, String title, List<Widget> Function() children) => Scaffold(
@@ -203,7 +137,7 @@ class _ReportScreenState extends State<ReportScreen> {
               ),
             const SizedBox(height: 6),
             const Muted('Было → стало. Обмены считаются отдельно, ниже.', size: 13),
-            const H2('Движения Азиза'),
+            const H2('Движения CEO'),
             if (ceo.isEmpty) const Muted('не было'),
             for (final o in ceo) OpTile(o),
             const H2('Обмены'),
@@ -227,17 +161,17 @@ class _ReportScreenState extends State<ReportScreen> {
             LineRow(left: const Text('Расхождения при пересчёте'), right: Text(rcs == 0 ? 'нет' : '$rcs')),
             const SizedBox(height: 16),
             if (store.loggedIn) ...[
-              const FieldLabel('Комментарий для Азиза'),
-              TextField(controller: comment, maxLines: 3, minLines: 2, decoration: const InputDecoration(hintText: 'Например: у Вепы просрочка, поговорю')),
+              const FieldLabel('Комментарий для CEO'),
+              TextField(controller: comment, maxLines: 3, minLines: 2, decoration: const InputDecoration(hintText: 'Например: по просрочке поговорю')),
               const SizedBox(height: 12),
               FilledButton(
                 style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
                 onPressed: () async {
                   await store.sendReport(per, s, e, comment.text.trim());
                   comment.clear();
-                  if (c.mounted) toast(c, 'Отчёт отправлен Азизу');
+                  if (c.mounted) toast(c, 'Отчёт отправлен CEO');
                 },
-                child: const Text('Отправить Азизу'),
+                child: const Text('Отправить CEO'),
               ),
               const H2('Отправленные'),
               for (final r in (store.data.reports.toList()..sort((a, b) => b.t.compareTo(a.t))))
@@ -246,7 +180,7 @@ class _ReportScreenState extends State<ReportScreen> {
                   right: statusDot(c, r.st == 'Отправлен' ? 'отправлен' : 'прочитан ${r.rt != null ? day(r.rt!) : ''}', r.st == 'Отправлен' ? warnC(c) : muted(c)),
                 ),
             ] else
-              const Muted('Чтобы отправить отчёт Азизу, войдите на сервер: Ещё → Сервер.', size: 13),
+              const Muted('Чтобы отправить отчёт CEO, войдите на сервер: Ещё → Сервер.', size: 13),
             const SizedBox(height: 10),
             const Muted('Архив Excel появится в следующих сборках.', size: 13),
           ]);
@@ -358,7 +292,7 @@ class UsersScreen extends StatelessWidget {
 
   Future<void> _add(BuildContext c) async {
     final n = TextEditingController();
-    var role = 'Сотрудник';
+    final pos = TextEditingController();
     final ok = await showDialog<bool>(
       context: c,
       builder: (dc) => StatefulBuilder(
@@ -367,12 +301,7 @@ class UsersScreen extends StatelessWidget {
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: n, autofocus: true, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Имя')),
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: role,
-              items: [for (final r in const ['Сотрудник', 'Руководитель', 'Курьер', 'Специалист']) DropdownMenuItem(value: r, child: Text(r))],
-              onChanged: (v) => set(() => role = v ?? role),
-              decoration: const InputDecoration(labelText: 'Роль'),
-            ),
+            TextField(controller: pos, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Должность (необязательно)')),
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('Отмена')),
@@ -381,7 +310,7 @@ class UsersScreen extends StatelessWidget {
         ),
       ),
     );
-    if (ok == true && n.text.trim().isNotEmpty) await store.addPerson(n.text.trim(), role);
+    if (ok == true && n.text.trim().isNotEmpty) await store.addPerson(n.text.trim(), pos.text.trim());
   }
 
   @override
@@ -393,8 +322,8 @@ class UsersScreen extends StatelessWidget {
           builder: (c, _) => ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 100), children: [
             for (final p in store.data.people)
               LineRow(
-                left: TwoLine(p.n, '${p.r} · ${p.st == 'on' ? 'активен' : p.st == 'wait' ? 'ждёт утверждения Азиза' : p.st == 'rejected' ? 'отклонён' : 'отключён'}'),
-                right: p.id == 'merdan' || p.id == 'aziz' || p.st == 'wait' || p.st == 'rejected'
+                left: TwoLine(p.n, [p.r, p.st == 'on' ? 'активен' : p.st == 'wait' ? 'ждёт утверждения CEO' : p.st == 'rejected' ? 'отклонён' : 'отключён'].where((x) => x.isNotEmpty).join(' · ')),
+                right: p.rights != 'employee' || p.id == store.me || p.st == 'wait' || p.st == 'rejected'
                     ? null
                     : TextButton(
                         onPressed: () => store.setPersonSt(p, p.st == 'on' ? 'off' : 'on'),
@@ -402,7 +331,7 @@ class UsersScreen extends StatelessWidget {
                       ),
               ),
             const SizedBox(height: 14),
-            const Muted('Отключённый не попадает в списки выбора, но вся его история и долги остаются. Новых людей утверждает Азиз, права и входы выдаёт Сердар.', size: 13),
+            const Muted('Отключённый не попадает в списки выбора, но вся его история и долги остаются. Новых людей утверждает CEO, права и входы выдаёт администратор.', size: 13),
           ]),
         ),
       );
@@ -415,14 +344,14 @@ class MineScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return _page(context, 'Мои операции', () {
       final d = store.data;
-      final s = d.pstat('merdan');
+      final s = d.pstat(store.me);
       return [
       KV('Мой долг', debtTxt(s.d).isEmpty ? 'нет' : debtTxt(s.d)),
       KV('Подотчёт', debtTxt(s.v).isEmpty ? 'нет' : debtTxt(s.v)),
       const SizedBox(height: 8),
-      for (final o in d.sorted().where((o) => o.who == 'merdan')) OpTile(o),
+      for (final o in d.sorted().where((o) => o.who == store.me)) OpTile(o),
       const SizedBox(height: 14),
-      const Muted('Свои операции казначей подтверждает сам. Они помечены «самоподтверждение».', size: 13),
+      const Muted('Свои операции финансовый менеджер подтверждает сам. Они помечены «самоподтверждение».', size: 13),
     ];
     });
   }
@@ -433,14 +362,59 @@ class LimitsScreen extends StatelessWidget {
   const LimitsScreen({super.key});
   @override
   Widget build(BuildContext context) => _page(context, 'Лимиты', () => [
-        const Muted('Сколько человек может взять без предварительного согласия. Задаёт Азиз; изменение лимитов появится в его панели.'),
+        const Muted('Сколько человек может держать у себя без согласия (личный долг и подотчёт), в долларах. Лимиты задаёт CEO.'),
         const SizedBox(height: 8),
         for (final p in store.data.people.where((p) => p.st == 'on'))
           LineRow(
             left: TwoLine(p.n, p.r),
-            right: p.lim == null ? const Muted('без лимита') : Text(p.lim!.entries.map((e) => money(e.value, e.key)).join('\n'), textAlign: TextAlign.end),
+            right: p.limUsd == null ? const Muted('без лимита') : Text(money(p.limUsd!, 'USD')),
           ),
       ]);
+}
+
+// ---------------- Курсы валют ----------------
+class RatesScreen extends StatelessWidget {
+  const RatesScreen({super.key});
+
+  Future<void> _edit(BuildContext context, String c, Rate? cur) async {
+    final ctl = TextEditingController(text: cur?.src == 'manual' ? numTxt(cur!.v) : '');
+    await sheet(
+      context,
+      (sc) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Курс: ${cl(c)}', style: const TextStyle(fontSize: 22)),
+        const Muted('Сколько этой валюты за 1 \$. Ручной курс нужен, только если обменов этой валюты ещё не было: курс из обмена важнее.'),
+        FieldLabel('1 \$ = … ${cl(c)}'),
+        TextField(controller: ctl, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300)),
+        const SizedBox(height: 16),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+          onPressed: () async {
+            final v = parseNum(ctl.text);
+            await store.setManualRate(c, v != null && v > 0 ? v : null);
+            if (sc.mounted) Navigator.pop(sc);
+          },
+          child: const Text('Сохранить'),
+        ),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => _page(context, 'Курсы валют', () {
+        final d = store.data;
+        final r = d.rates();
+        final cs = <String>{...d.balance().keys, 'TMT', 'RUB', ...((d.cfg['rates'] as Map?) ?? {}).keys.cast<String>()}..remove('USD');
+        return [
+          const Muted('По этим курсам считается общая сумма в долларах и лимиты. Берётся курс последнего обмена; если обменов не было — ручной.'),
+          const SizedBox(height: 8),
+          for (final c in cs)
+            LineRow(
+              onTap: () => _edit(context, c, r[c]),
+              left: TwoLine(cl(c), r[c] == null ? 'нет курса' : (r[c]!.src == 'exch' ? 'из обмена ${day(r[c]!.t)}' : 'вручную ${day(r[c]!.t)}')),
+              right: Text(r[c] == null ? '—' : '1 \$ = ${numTxt(r[c]!.v)} ${cl(c)}'),
+            ),
+        ];
+      });
 }
 
 // ---------------- Обновления ----------------
@@ -503,7 +477,7 @@ class _UpdateScreenState extends State<UpdateScreen> {
       _status = 'Скачиваю…';
     });
     OtaUpdate()
-        .execute(i.apkUrl(kUpdateUrl), destinationFilename: 'kassa-update.apk', sha256checksum: i.sha256.isEmpty ? null : i.sha256)
+        .execute(i.apkUrl(kUpdateUrl), destinationFilename: 'vault-update.apk', sha256checksum: i.sha256.isEmpty ? null : i.sha256)
         .listen((e) {
       if (!mounted) return;
       final s = e.status.name;
