@@ -1,7 +1,9 @@
+import 'i18n_core.dart';
+
 // Данные и расчёты кассы. Без Flutter, чтобы легко тестировать.
 
 const curLabels = {'TMT': 'ман', 'USD': r'$', 'RUB': '₽'};
-String cl(String c) => curLabels[c] ?? c;
+String cl(String c) => tx(curLabels[c] ?? c);
 
 String fmtNum(double v) {
   final r = (v.abs() * 100).round();
@@ -462,8 +464,8 @@ class AppData {
   List<Op> sorted() => ops.toList()..sort((a, b) => b.t.compareTo(a.t));
 
   String nm(String id) {
-    if (id == kOtherSafe) return kOtherSafeName;
-    if (id == 'me') return 'Я';
+    if (id == kOtherSafe) return tx(kOtherSafeName);
+    if (id == 'me') return tx('Я');
     for (final p in people) {
       if (p.id == id) return p.n;
     }
@@ -637,9 +639,9 @@ class AppData {
 
   String title(Op o) {
     var t = _title(o);
-    if (o.via != null && o.via != o.who) t = '$t · через ${nm(o.via!)}';
-    if (o.rev != null) return 'Сторно: $t';
-    if (o.fixOf != null) return '$t · исправление';
+    if (o.via != null && o.via != o.who) t = txf('{0} · через {1}', [t, nm(o.via!)]);
+    if (o.rev != null) return txf('Сторно: {0}', [t]);
+    if (o.fixOf != null) return t + tx(' · исправление');
     return t;
   }
 
@@ -647,23 +649,23 @@ class AppData {
     final w = nm(o.who);
     switch (o.type) {
       case T.open:
-        return 'Стартовый остаток';
+        return tx('Стартовый остаток');
       case T.take:
-        return '$w взял · ${o.pur}';
+        return txf('{0} взял · {1}', [w, tx(o.pur ?? '')]);
       case T.put:
-        return '$w положил · ${o.src}${o.dirn != null ? ' · ${o.dirn}' : ''}';
+        return txf('{0} положил · {1}', [w, tx(o.src ?? '')]) + (o.dirn != null ? ' · ${tx(o.dirn!)}' : '');
       case T.ret:
-        return '$w вернул долг';
+        return txf('{0} вернул долг', [w]);
       case T.rep:
-        return '$w · отчёт по подотчёту';
+        return txf('{0} · отчёт по подотчёту', [w]);
       case T.exch:
-        return 'Обмен у ${o.dealer} · ${rateTxt(o.amt[0], o.amt[1])}';
+        return txf('Обмен у {0} · {1}', [o.dealer, rateTxt(o.amt[0], o.amt[1])]);
       case T.xfer:
-        return 'Передача из другой кассы';
+        return tx('Передача из другой кассы');
       case T.ceo:
-        return '$w ${o.dir == 'in' ? 'дал' : 'забрал'} · ${o.kind}';
+        return txf('{0} {1} · {2}', [w, tx(o.dir == 'in' ? 'дал' : 'забрал'), tx(o.kind ?? '')]);
       case T.sal:
-        return '$w · ${(o.kind ?? '').toLowerCase()} за ${(o.month ?? '').toLowerCase()}${o.pay == 'ceo' ? ' · лично от CEO' : ''}';
+        return txf('{0} · {1} за {2}', [w, tx(o.kind ?? '').toLowerCase(), tx(o.month ?? '').toLowerCase()]) + (o.pay == 'ceo' ? tx(' · лично от CEO') : '');
     }
     return o.type;
   }

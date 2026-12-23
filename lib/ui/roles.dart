@@ -1,3 +1,4 @@
+import '../i18n.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -37,7 +38,7 @@ class ReqCard extends StatelessWidget {
       decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainer, border: Border.all(color: lineC(context)), borderRadius: BorderRadius.circular(16)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Expanded(child: Text(d.whoName(o), style: const TextStyle(fontWeight: FontWeight.w500))),
+          Expanded(child: Tx(d.whoName(o), style: const TextStyle(fontWeight: FontWeight.w500))),
           if (o.type == T.ceo) Padding(padding: const EdgeInsets.only(right: 8), child: statusDot(context, 'движение CEO', accent(context))),
           if (o.st == 'draft') Padding(padding: const EdgeInsets.only(right: 8), child: statusDot(context, 'не оформлено', draftC(context))),
           Muted(when(o.t), size: 13),
@@ -45,27 +46,27 @@ class ReqCard extends StatelessWidget {
         Muted(d.title(o)),
         const SizedBox(height: 6),
         ...amtTexts(context, o, size: 24),
-        if (o.note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(o.note)),
-        if (o.due != null) Muted('Вернуть до ${day(o.due!)}'),
-        if (o.spent != null) Muted('Потратил ${money(o.spent!.a, o.spent!.c)} по чеку'),
-        if (over) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Сверх лимита ${money(lim ?? 0, 'USD')}: держит ≈ ${money(d.heldUsd(o.who).roundToDouble(), 'USD')}', style: TextStyle(color: warnC(context)))),
-        if (o.photo != null) TextButton.icon(onPressed: () => showOpSheet(context, o), icon: const Icon(Icons.receipt_long_outlined, size: 18), label: const Text('Фото чека')),
+        if (o.note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Tx(o.note)),
+        if (o.due != null) Muted(txf('Вернуть до {0}', [day(o.due!)])),
+        if (o.spent != null) Muted(txf('Потратил {0} по чеку', [money(o.spent!.a, o.spent!.c)])),
+        if (over) Padding(padding: const EdgeInsets.only(top: 6), child: Tx(txf('Сверх лимита {0}: держит ≈ {1}', [money(lim ?? 0, 'USD'), money(d.heldUsd(o.who).roundToDouble(), 'USD')]), style: TextStyle(color: warnC(context)))),
+        if (o.photo != null) TextButton.icon(onPressed: () => showOpSheet(context, o), icon: const Icon(Icons.receipt_long_outlined, size: 18), label: const Tx('Фото чека')),
         if (o.st == 'query' && o.q != null)
           Container(
             margin: const EdgeInsets.only(top: 8),
             padding: const EdgeInsets.only(left: 10),
             decoration: BoxDecoration(border: Border(left: BorderSide(color: errC(context), width: 2))),
-            child: Text('Уточнение: ${o.q}'),
+            child: Tx(txf('Уточнение: {0}', [o.q])),
           ),
         if (o.fixReq != null && o.fixedBy == null)
           Container(
             margin: const EdgeInsets.only(top: 8),
             padding: const EdgeInsets.only(left: 10),
             decoration: BoxDecoration(border: Border(left: BorderSide(color: warnC(context), width: 2))),
-            child: Text('Просит исправить: ${o.fixReq}'),
+            child: Tx('Просит исправить: ${o.fixReq}'),
           ),
-        if (o.st == 'fixwait') Padding(padding: const EdgeInsets.only(top: 6), child: Text('Исправление записи из отчёта: ждёт «да» CEO. Причина: ${o.fixWhy ?? '—'}', style: TextStyle(color: warnC(context), fontSize: 13))),
-        if (o.waitAck) Padding(padding: const EdgeInsets.only(top: 6), child: Muted('Ждёт, что ${d.nm(o.who)} подтвердит «получил». До этого сумма на ${d.nm(o.via!)}.', size: 13)),
+        if (o.st == 'fixwait') Padding(padding: const EdgeInsets.only(top: 6), child: Tx(txf('Исправление записи из отчёта: ждёт «да» CEO. Причина: {0}', [o.fixWhy ?? '—']), style: TextStyle(color: warnC(context), fontSize: 13))),
+        if (o.waitAck) Padding(padding: const EdgeInsets.only(top: 6), child: Muted(txf('Ждёт, что {0} подтвердит «получил». До этого сумма на {1}.', [d.nm(o.who), d.nm(o.via!)]), size: 13)),
         if (o.st == 'draft')
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -74,19 +75,19 @@ class ReqCard extends StatelessWidget {
         const SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 8, children: [
           if (o.st == 'fixwait') ...[
-            if (store.role == 'ceo') FilledButton(onPressed: () => showOpSheet(context, o), child: const Text('Посмотреть и решить')),
+            if (store.role == 'ceo') FilledButton(onPressed: () => showOpSheet(context, o), child: const Tx('Посмотреть и решить')),
           ] else if (o.done) ...[
-            if (store.canFix(o)) FilledButton(onPressed: () => fixChoice(context, o), child: const Text('Исправить ошибку')),
-            OutlinedButton(onPressed: () => showOpSheet(context, o), child: const Text('Открыть запись')),
+            if (store.canFix(o)) FilledButton(onPressed: () => fixChoice(context, o), child: const Tx('Исправить ошибку')),
+            OutlinedButton(onPressed: () => showOpSheet(context, o), child: const Tx('Открыть запись')),
           ] else if (o.st == 'draft' && o.who != store.me) ...[
-            if (store.isTreasurer && !store.selfSpace) OutlinedButton(onPressed: o.remind ? null : () => store.remindOp(o), child: Text(o.remind ? 'Напомнили' : 'Напомнить оформить')),
+            if (store.isTreasurer && !store.selfSpace) OutlinedButton(onPressed: o.remind ? null : () => store.remindOp(o), child: Tx(o.remind ? 'Напомнили' : 'Напомнить оформить')),
           ] else if (o.st == 'draft') ...[
-            FilledButton(onPressed: () => openOpForm(context, type: o.type, who: o.who, draft: o), child: const Text('Дооформить')),
+            FilledButton(onPressed: () => openOpForm(context, type: o.type, who: o.who, draft: o), child: const Tx('Дооформить')),
           ] else if (store.isTreasurer && !store.selfSpace) ...[
-            FilledButton(onPressed: () => store.confirmOp(o), child: Text(o.type == T.xfer ? 'Получил' : 'Подтвердить')),
-            if (o.st == 'pend') OutlinedButton(onPressed: () => queryDialog(context, o), child: const Text('На уточнение')),
+            FilledButton(onPressed: () => store.confirmOp(o), child: Tx(o.type == T.xfer ? 'Получил' : 'Подтвердить')),
+            if (o.st == 'pend') OutlinedButton(onPressed: () => queryDialog(context, o), child: const Tx('На уточнение')),
           ] else if (mine && o.st == 'query')
-            FilledButton(onPressed: () => fixSheet(context, o), child: const Text('Исправить')),
+            FilledButton(onPressed: () => fixSheet(context, o), child: const Tx('Исправить')),
         ]),
       ]),
     );
@@ -98,11 +99,11 @@ Future<void> queryDialog(BuildContext c, Op o) async {
   final ok = await showDialog<bool>(
     context: c,
     builder: (dc) => AlertDialog(
-      title: const Text('На уточнение'),
-      content: TextField(controller: ctl, autofocus: true, decoration: const InputDecoration(hintText: 'Например: в сейфе 300, а не 350')),
+      title: const Tx('На уточнение'),
+      content: TextField(controller: ctl, autofocus: true, decoration: InputDecoration(hintText: tx('Например: в сейфе 300, а не 350'))),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('Отмена')),
-        FilledButton(onPressed: () => Navigator.pop(dc, true), child: Text('Отправить ${store.data.nm(o.who)}')),
+        TextButton(onPressed: () => Navigator.pop(dc, false), child: const Tx('Отмена')),
+        FilledButton(onPressed: () => Navigator.pop(dc, true), child: Tx(txf('Отправить {0}', [store.data.nm(o.who)]))),
       ],
     ),
   );
@@ -116,13 +117,13 @@ Future<void> fixSheet(BuildContext context, Op o) async {
   await sheet(
     context,
     (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Исправить', style: TextStyle(fontSize: 22)),
+      const Tx('Исправить', style: TextStyle(fontSize: 22)),
       Muted(store.data.title(o)),
-      if (o.q != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Уточнение: ${o.q}')),
-      FieldLabel('Сумма, ${cl(x.c)}'),
+      if (o.q != null) Padding(padding: const EdgeInsets.only(top: 8), child: Tx(txf('Уточнение: {0}', [o.q]))),
+      FieldLabel(txf('Сумма, {0}', [cl(x.c)])),
       TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w300)),
       const FieldLabel('Комментарий для финансового менеджера'),
-      TextField(controller: n, decoration: const InputDecoration(hintText: 'Например: пересчитал, было 300')),
+      TextField(controller: n, decoration: InputDecoration(hintText: tx('Например: пересчитал, было 300'))),
       const SizedBox(height: 16),
       FilledButton(
         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
@@ -132,7 +133,7 @@ Future<void> fixSheet(BuildContext context, Op o) async {
           await store.fixOp(o, v, n.text.trim());
           if (c.mounted) Navigator.pop(c);
         },
-        child: const Text('Отправить снова'),
+        child: const Tx('Отправить снова'),
       ),
     ]),
   );
@@ -165,13 +166,13 @@ class SummaryBars extends StatelessWidget {
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: lineC(c)))),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Text(cl(k), style: const TextStyle(fontWeight: FontWeight.w500)),
+              Tx(cl(k), style: const TextStyle(fontWeight: FontWeight.w500)),
               const Spacer(),
-              Text('${fmtNum(sm.st[k] ?? 0)} → ', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w300)),
-              Text(fmtNum(sm.end[k] ?? 0), style: const TextStyle(fontSize: 18)),
+              Tx('${fmtNum(sm.st[k] ?? 0)} → ', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w300)),
+              Tx(fmtNum(sm.end[k] ?? 0), style: const TextStyle(fontSize: 18)),
             ]),
             bar(sm.inn[k] ?? 0, accent(c)),
-            Row(children: [const Muted('Пришло', size: 13), const Spacer(), Text((sm.inn[k] ?? 0) > 0 ? '+${fmtNum(sm.inn[k]!)}' : '0', style: TextStyle(color: accent(c), fontSize: 13))]),
+            Row(children: [const Muted('Пришло', size: 13), const Spacer(), Tx((sm.inn[k] ?? 0) > 0 ? '+${fmtNum(sm.inn[k]!)}' : '0', style: TextStyle(color: accent(c), fontSize: 13))]),
             bar(-(sm.out[k] ?? 0), muted(c)),
             Row(children: [const Muted('Ушло', size: 13), const Spacer(), Muted((sm.out[k] ?? 0) < 0 ? '−${fmtNum(sm.out[k]!)}' : '0', size: 13)]),
           ]),
@@ -189,9 +190,9 @@ Widget balances(BuildContext context) {
         padding: const EdgeInsets.symmetric(vertical: 4),
         decoration: BoxDecoration(border: Border(bottom: BorderSide(color: lineC(context)))),
         child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-          Text('${e.value < 0 ? '−' : ''}${fmtNum(e.value)}', style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w300, height: 1.2)),
+          Tx('${e.value < 0 ? '−' : ''}${fmtNum(e.value)}', style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w300, height: 1.2)),
           const SizedBox(width: 10),
-          Text(cl(e.key), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w300, color: muted(context))),
+          Tx(cl(e.key), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w300, color: muted(context))),
         ]),
       ),
   ]);
@@ -206,7 +207,7 @@ Widget bigCard(BuildContext c, String title, String sub, int n, VoidCallback onT
         decoration: BoxDecoration(color: Theme.of(c).colorScheme.surfaceContainer, border: Border.all(color: lineC(c)), borderRadius: BorderRadius.circular(16)),
         child: Row(children: [
           Expanded(child: TwoLine(title, sub)),
-          Text('$n', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w300, color: err ? errC(c) : accent(c))),
+          Tx('$n', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w300, color: err ? errC(c) : accent(c))),
         ]),
       ),
     );
@@ -225,7 +226,7 @@ class RoleMoreTab extends StatelessWidget {
           LineRow(
             onTap: () => push(context, w),
             left: TwoLine(t, s),
-            right: n > 0 ? Text('$n', style: TextStyle(fontSize: 20, color: accent(context))) : Icon(Icons.chevron_right, color: muted(context)),
+            right: n > 0 ? Tx('$n', style: TextStyle(fontSize: 20, color: accent(context))) : Icon(Icons.chevron_right, color: muted(context)),
           ),
         if (tickets) LineRow(onTap: () => push(context, const TicketsScreen()), left: const TwoLine('Обращение к администратору', 'Ошибка, вопрос, предложение'), right: Icon(Icons.chevron_right, color: muted(context))),
         LineRow(onTap: () => push(context, const LockSettingsScreen()), left: const TwoLine('Вход в приложение', 'Отпечаток пальца, запасной PIN'), right: Icon(Icons.chevron_right, color: muted(context))),
@@ -253,28 +254,28 @@ class EmpHomeTab extends StatelessWidget {
       const SizedBox(height: 8),
       KV('Мой долг', debtTxt(s.d).isEmpty ? 'нет' : debtTxt(s.d)),
       KV('Подотчёт', debtTxt(s.v).isEmpty ? 'нет' : debtTxt(s.v)),
-      if (s.over) Text('Просрочен возврат личного долга', style: TextStyle(color: errC(context))),
+      if (s.over) Tx('Просрочен возврат личного долга', style: TextStyle(color: errC(context))),
       for (final o in toAck)
         Container(
           margin: const EdgeInsets.only(top: 12),
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainer, border: Border.all(color: warnC(context)), borderRadius: BorderRadius.circular(16)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${d.nm(o.via!)} взял для вас', style: const TextStyle(fontWeight: FontWeight.w500)),
+            Tx(txf('{0} взял для вас', [d.nm(o.via!)]), style: const TextStyle(fontWeight: FontWeight.w500)),
             ...amtTexts(context, o, size: 24),
             Muted('${o.pur == 'Подотчёт' ? 'подотчёт' : 'в долг'} · ${when(o.t)}${o.note.isNotEmpty ? ' · ${o.note}' : ''}'),
             const SizedBox(height: 10),
-            FilledButton(onPressed: () => store.ackOp(o), child: const Text('Подтверждаю: получил')),
+            FilledButton(onPressed: () => store.ackOp(o), child: const Tx('Подтверждаю: получил')),
             const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Пока не подтвердите, сумма числится на том, кто взял.', size: 13)),
           ]),
         ),
       const MicCard(),
       if (mine.any((o) => o.st == 'draft')) ...[
-        H2('Не оформлено · ${mine.where((o) => o.st == 'draft').length}'),
+        H2(txf('Не оформлено · {0}', [mine.where((o) => o.st == 'draft').length])),
         for (final o in mine.where((o) => o.st == 'draft')) DraftCard(o),
       ],
       if (pend + q > 0)
-        bigCard(context, 'Мои заявки', [if (pend > 0) 'ждут подтверждения: $pend', if (q > 0) 'на уточнении: $q'].join(' · '), pend + q, toRequests ?? () {}, err: q > 0),
+        bigCard(context, 'Мои заявки', [if (pend > 0) txf('ждут подтверждения: {0}', [pend]), if (q > 0) txf('на уточнении: {0}', [q])].join(' · '), pend + q, toRequests ?? () {}, err: q > 0),
       const H2('Записать'),
       GridView.count(
         crossAxisCount: 4,
@@ -288,7 +289,7 @@ class EmpHomeTab extends StatelessWidget {
             OutlinedButton(
               style: OutlinedButton.styleFrom(padding: const EdgeInsets.all(4), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
               onPressed: () => openOpForm(context, type: t, who: me),
-              child: Text(T.names[t]!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, height: 1.2)),
+              child: Tx(T.names[t]!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, height: 1.2)),
             ),
         ],
       ),
@@ -332,7 +333,7 @@ class TicketsScreen extends StatelessWidget {
       context,
       (c) => StatefulBuilder(
         builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Обращение к администратору', style: TextStyle(fontSize: 22)),
+          const Tx('Обращение к администратору', style: TextStyle(fontSize: 22)),
           const Muted('Администратор получит его сразу. Пароли и коды сюда не пишите.'),
           const FieldLabel('Тема'),
           Chips(opts: const ['Ошибка', 'Вопрос', 'Предложение', 'Доступ'], value: topic, onSel: (v) => set(() => topic = v)),
@@ -348,7 +349,7 @@ class TicketsScreen extends StatelessWidget {
               await store.addTicket(topic, urg, text.text.trim());
               if (c.mounted) Navigator.pop(c);
             },
-            child: const Text('Отправить администратору'),
+            child: const Tx('Отправить администратору'),
           ),
         ]),
       ),
@@ -357,8 +358,8 @@ class TicketsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Обращения')),
-        floatingActionButton: FloatingActionButton.extended(onPressed: () => _new(context), icon: const Icon(Icons.add), label: const Text('Новое')),
+        appBar: AppBar(title: const Tx('Обращения')),
+        floatingActionButton: FloatingActionButton.extended(onPressed: () => _new(context), icon: const Icon(Icons.add), label: const Tx('Новое')),
         body: AnimatedBuilder(
           animation: store,
           builder: (c, _) {
@@ -381,7 +382,7 @@ class TicketTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LineRow(
         onTap: () => ticketSheet(context, t, admin: admin),
-        left: TwoLine('${admin ? '${store.data.nm(t.who)} · ' : ''}${t.topic}${t.urg == 'Срочно' ? ' · срочно' : ''}', '${when(t.t)} · ${t.text}'),
+        left: TwoLine('${admin ? '${store.data.nm(t.who)} · ' : ''}${t.topic}${t.urg == 'Срочно' ? tx(' · срочно') : ''}', '${when(t.t)} · ${t.text}'),
         right: statusDot(context, t.st.toLowerCase(), ticketColor(context, t.st)),
       );
 }
@@ -391,22 +392,22 @@ void ticketSheet(BuildContext context, Ticket t, {required bool admin}) {
   sheet(
     context,
     (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('${t.topic} · ${store.data.nm(t.who)}', style: const TextStyle(fontSize: 22)),
+      Tx('${t.topic} · ${store.data.nm(t.who)}', style: const TextStyle(fontSize: 22)),
       statusDot(c, t.st.toLowerCase(), ticketColor(c, t.st)),
       const SizedBox(height: 10),
-      Text(t.text),
-      if (!admin && t.reply != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text('Ответ администратора: ${t.reply}', style: TextStyle(color: accent(c)))),
+      Tx(t.text),
+      if (!admin && t.reply != null) Padding(padding: const EdgeInsets.only(top: 10), child: Tx(txf('Ответ администратора: {0}', [t.reply]), style: TextStyle(color: accent(c)))),
       if (admin) ...[
         const FieldLabel('Ответ'),
-        TextField(controller: reply, maxLines: 3, minLines: 2, decoration: const InputDecoration(hintText: 'Что сделал или что ответить')),
+        TextField(controller: reply, maxLines: 3, minLines: 2, decoration: InputDecoration(hintText: tx('Что сделал или что ответить'))),
         const SizedBox(height: 12),
         Wrap(spacing: 8, children: [
-          OutlinedButton(onPressed: () async { await store.setTicket(t, 'В работе', reply.text.trim()); if (c.mounted) Navigator.pop(c); }, child: const Text('В работу')),
-          FilledButton(onPressed: () async { await store.setTicket(t, 'Решено', reply.text.trim()); if (c.mounted) Navigator.pop(c); }, child: const Text('Решено')),
+          OutlinedButton(onPressed: () async { await store.setTicket(t, 'В работе', reply.text.trim()); if (c.mounted) Navigator.pop(c); }, child: const Tx('В работу')),
+          FilledButton(onPressed: () async { await store.setTicket(t, 'Решено', reply.text.trim()); if (c.mounted) Navigator.pop(c); }, child: const Tx('Решено')),
         ]),
       ],
       const H2('История'),
-      for (final l in t.log) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('${when((l[0] as num).toInt())} · ${l[1]}', style: const TextStyle(fontSize: 14))),
+      for (final l in t.log) Padding(padding: const EdgeInsets.only(bottom: 6), child: Tx('${when((l[0] as num).toInt())} · ${l[1]}', style: const TextStyle(fontSize: 14))),
     ]),
   );
 }
@@ -417,11 +418,11 @@ void reportSheet(BuildContext context, Report r) {
   sheet(
     context,
     (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Отчёт: ${r.per.toLowerCase()}', style: const TextStyle(fontSize: 22)),
-      Muted('${day(r.s)} — ${day(r.e)} · прислан ${when(r.t)}'),
+      Tx(txf('Отчёт: {0}', [r.per.toLowerCase()]), style: const TextStyle(fontSize: 22)),
+      Muted(txf('{0} — {1} · прислан {2}', [day(r.s), day(r.e), when(r.t)])),
       const SizedBox(height: 8),
       SummaryBars(r.s, r.e),
-      if (r.c.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text('Комментарий: ${r.c}', style: TextStyle(color: accent(c)))),
+      if (r.c.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Tx(txf('Комментарий: {0}', [r.c]), style: TextStyle(color: accent(c)))),
       const SizedBox(height: 16),
       if (store.role == 'ceo' && r.st == 'Отправлен')
         FilledButton(
@@ -430,10 +431,10 @@ void reportSheet(BuildContext context, Report r) {
             await store.readReport(r);
             if (c.mounted) Navigator.pop(c);
           },
-          child: const Text('Прочитано'),
+          child: const Tx('Прочитано'),
         )
       else if (r.rt != null)
-        Muted('Прочитано ${when(r.rt!)}'),
+        Muted(txf('Прочитано {0}', [when(r.rt!)])),
     ]),
   );
 }
@@ -451,11 +452,11 @@ class CeoReportsTab extends StatelessWidget {
       for (final r in list)
         LineRow(
           onTap: () => reportSheet(context, r),
-          left: TwoLine('${r.per} · ${day(r.s)} — ${day(r.e)}', 'прислал ${when(r.t)}${r.c.isNotEmpty ? ' · ${r.c}' : ''}'),
+          left: TwoLine('${r.per} · ${day(r.s)} — ${day(r.e)}', txf('прислал {0}{1}', [when(r.t), r.c.isNotEmpty ? ' · ${r.c}' : ''])),
           right: statusDot(context, r.st == 'Отправлен' ? 'новый' : 'прочитан', r.st == 'Отправлен' ? warnC(context) : muted(context)),
         ),
       const SizedBox(height: 16),
-      OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)), onPressed: () => push(context, const XlsScreen()), icon: const Icon(Icons.table_chart_outlined), label: const Text('Архив Excel')),
+      OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)), onPressed: () => push(context, const XlsScreen()), icon: const Icon(Icons.table_chart_outlined), label: const Tx('Архив Excel')),
     ]);
   }
 }
@@ -472,7 +473,7 @@ class CeoMovesTab extends StatelessWidget {
       FilledButton(
         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
         onPressed: () => openOpForm(context, type: T.ceo, who: store.me),
-        child: const Text('Дал / Забрал'),
+        child: const Tx('Дал / Забрал'),
       ),
       const SizedBox(height: 8),
       for (final o in list.where((o) => o.st == 'query')) ReqCard(o),
@@ -486,7 +487,7 @@ class ApproveScreen extends StatelessWidget {
   const ApproveScreen({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Новые люди')),
+        appBar: AppBar(title: const Tx('Новые люди')),
         body: AnimatedBuilder(
           animation: store,
           builder: (c, _) {
@@ -499,8 +500,8 @@ class ApproveScreen extends StatelessWidget {
                 LineRow(
                   left: TwoLine(p.n, [p.r, rightsNames[p.rights] ?? p.rights].where((x) => x.isNotEmpty).join(' · ')),
                   right: Wrap(spacing: 6, children: [
-                    TextButton(onPressed: () => store.approvePerson(p, false), child: const Text('Отклонить')),
-                    FilledButton(onPressed: () => store.approvePerson(p, true), child: const Text('Утвердить')),
+                    TextButton(onPressed: () => store.approvePerson(p, false), child: const Tx('Отклонить')),
+                    FilledButton(onPressed: () => store.approvePerson(p, true), child: const Tx('Утвердить')),
                   ]),
                 ),
             ]);
@@ -517,10 +518,10 @@ class CeoLimitsScreen extends StatelessWidget {
     await sheet(
       context,
       (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Лимит: ${p.n}', style: const TextStyle(fontSize: 22)),
+        Tx(txf('Лимит: {0}', [p.n]), style: const TextStyle(fontSize: 22)),
         const Muted('Один лимит в долларах. Любая валюта, которую человек берёт, пересчитывается в \$ по текущему курсу.'),
         const FieldLabel('Лимит, \$'),
-        TextField(controller: u, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: const InputDecoration(hintText: 'пусто — без лимита')),
+        TextField(controller: u, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: InputDecoration(hintText: tx('пусто — без лимита'))),
         const SizedBox(height: 16),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
@@ -529,7 +530,7 @@ class CeoLimitsScreen extends StatelessWidget {
             await store.setLimit(p, a != null && a > 0 ? a : null);
             if (c.mounted) Navigator.pop(c);
           },
-          child: const Text('Сохранить'),
+          child: const Tx('Сохранить'),
         ),
       ]),
     );
@@ -537,7 +538,7 @@ class CeoLimitsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Лимиты')),
+        appBar: AppBar(title: const Tx('Лимиты')),
         body: AnimatedBuilder(
           animation: store,
           builder: (c, _) => ListView(padding: const EdgeInsets.all(16), children: [
@@ -546,7 +547,7 @@ class CeoLimitsScreen extends StatelessWidget {
               LineRow(
                 onTap: () => _edit(c, p),
                 left: TwoLine(p.n, p.r),
-                right: p.limUsd == null ? const Muted('без лимита') : Text(money(p.limUsd!, 'USD')),
+                right: p.limUsd == null ? const Muted('без лимита') : Tx(money(p.limUsd!, 'USD')),
               ),
           ]),
         ),
@@ -601,7 +602,7 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
     if (a == null) return const Muted('ещё не входил', size: 12);
     if (a < 120) return statusDot(c, 'онлайн', const Color(0xFF2FA866));
     final t = DateTime.now().subtract(Duration(seconds: a)).millisecondsSinceEpoch;
-    final txt = a < 3600 ? 'был ${a ~/ 60} мин назад' : 'был ${when(t)}';
+    final txt = a < 3600 ? txf('был {0} мин назад', [a ~/ 60]) : txf('был {0}', [when(t)]);
     return statusDot(c, txt, muted(c));
   }
 
@@ -613,16 +614,16 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
       context,
       (c) => StatefulBuilder(
         builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(p?.n ?? 'Новый человек', style: const TextStyle(fontSize: 22)),
+          Tx(p?.n ?? 'Новый человек', style: const TextStyle(fontSize: 22)),
           const FieldLabel('Имя'),
           TextField(controller: name, textCapitalization: TextCapitalization.words),
           const FieldLabel('Должность (необязательно)'),
-          TextField(controller: pos, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(hintText: 'Как называется его работа')),
+          TextField(controller: pos, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: tx('Как называется его работа'))),
           const FieldLabel('Права'),
           Chips(opts: rightsNames.keys.toList(), value: rights, label: (k) => rightsNames[k]!, onSel: (v) => set(() => rights = v)),
           if (p != null && p.st != 'wait') ...[
             const FieldLabel('Статус'),
-            Chips(opts: const ['on', 'off'], value: st, label: (k) => k == 'on' ? 'активен' : 'отключён', onSel: (v) => set(() => st = v)),
+            Chips(opts: const ['on', 'off'], value: st, label: (k) => k == 'on' ? tx('активен') : tx('отключён'), onSel: (v) => set(() => st = v)),
           ],
           Padding(padding: const EdgeInsets.only(top: 8), child: Muted(p == null ? (store.ceoApprove ? 'Новый человек сможет войти после утверждения CEO.' : 'Человек сразу активен. Потом нажмите на него → «Пригласить».') : 'Отключённый не входит, история и долги остаются.')),
           const SizedBox(height: 16),
@@ -637,7 +638,7 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
               }
               if (c.mounted) Navigator.pop(c);
             },
-            child: Text(p == null ? (store.ceoApprove ? 'Добавить и отправить CEO' : 'Добавить') : 'Сохранить'),
+            child: Tx(p == null ? (store.ceoApprove ? 'Добавить и отправить CEO' : 'Добавить') : 'Сохранить'),
           ),
           if (p != null) ...[
             const SizedBox(height: 10),
@@ -647,7 +648,7 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
                 Navigator.pop(c);
                 _invite(p);
               },
-              child: const Text('Пригласить по ссылке'),
+              child: const Tx('Пригласить по ссылке'),
             ),
             const SizedBox(height: 10),
             OutlinedButton(
@@ -656,7 +657,7 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
                 Navigator.pop(c);
                 _issue(p);
               },
-              child: Text(logins[p.id] == null ? 'Выдать вход' : 'Новый код входа (${logins[p.id]})'),
+              child: Tx(logins[p.id] == null ? 'Выдать вход' : 'Новый код входа (${logins[p.id]})'),
             ),
           ],
         ]),
@@ -670,15 +671,15 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dc) => AlertDialog(
-        title: Text('Пригласить: ${p.n}'),
+        title: Tx(txf('Пригласить: {0}', [p.n])),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          TextField(controller: login, autocorrect: false, decoration: const InputDecoration(labelText: 'Логин (латиницей)')),
+          TextField(controller: login, autocorrect: false, decoration: InputDecoration(labelText: tx('Логин (латиницей)'))),
           const SizedBox(height: 8),
           const Muted('Человек получит ссылку на приложение и код приглашения. Свой код входа он придумает сам.', size: 13),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('Отмена')),
-          FilledButton(onPressed: () => Navigator.pop(dc, true), child: const Text('Создать')),
+          TextButton(onPressed: () => Navigator.pop(dc, false), child: const Tx('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(dc, true), child: const Tx('Создать')),
         ],
       ),
     );
@@ -687,15 +688,15 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
       final (lg, code) = await store.invite(p, login.text.trim());
       await _loadLogins();
       if (!mounted) return;
-      final text = 'Vault — учёт кассы.\n1) Скачайте приложение: $kUpdateUrl/Vault.apk\n2) Откройте → «У меня приглашение».\n3) Код приглашения: $code (действует 48 часов, один раз).\nЛогин: $lg';
+      final text = txf('Vault — учёт кассы.\n1) Скачайте приложение: {0}\n2) Откройте → «У меня приглашение».\n3) Код приглашения: {1} (действует 48 часов, один раз).\nЛогин: {2}', [kDownloadUrl, code, lg]);
       await showDialog<void>(
         context: context,
         builder: (dc) => AlertDialog(
-          title: const Text('Приглашение готово'),
+          title: const Tx('Приглашение готово'),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             SelectableText(code, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w300, letterSpacing: 2)),
             const SizedBox(height: 8),
-            Muted('Логин: $lg · действует 48 часов, один раз', size: 13),
+            Muted(txf('Логин: {0} · действует 48 часов, один раз', [lg]), size: 13),
           ]),
           actions: [
             TextButton(
@@ -704,9 +705,9 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
                 if (dc.mounted) Navigator.pop(dc);
                 if (mounted) toast(context, 'Приглашение отозвано');
               },
-              child: const Text('Отозвать'),
+              child: const Tx('Отозвать'),
             ),
-            FilledButton.icon(onPressed: () => SharePlus.instance.share(ShareParams(text: text)), icon: const Icon(Icons.share_outlined), label: const Text('Поделиться')),
+            FilledButton.icon(onPressed: () => SharePlus.instance.share(ShareParams(text: text)), icon: const Icon(Icons.share_outlined), label: const Tx('Поделиться')),
           ],
         ),
       );
@@ -720,11 +721,11 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dc) => AlertDialog(
-        title: Text('Вход для ${p.n}'),
-        content: TextField(controller: login, autocorrect: false, decoration: const InputDecoration(labelText: 'Логин (латиницей)')),
+        title: Tx(txf('Вход для {0}', [p.n])),
+        content: TextField(controller: login, autocorrect: false, decoration: InputDecoration(labelText: tx('Логин (латиницей)'))),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('Отмена')),
-          FilledButton(onPressed: () => Navigator.pop(dc, true), child: const Text('Выдать')),
+          TextButton(onPressed: () => Navigator.pop(dc, false), child: const Tx('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(dc, true), child: const Tx('Выдать')),
         ],
       ),
     );
@@ -736,20 +737,20 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
       await showDialog<void>(
         context: context,
         builder: (dc) => AlertDialog(
-          title: const Text('Вход выдан'),
+          title: const Tx('Вход выдан'),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Логин: ${r['login']}'),
+            Tx('Логин: ${r['login']}'),
             const SizedBox(height: 6),
-            SelectableText('Код: ${r['code']}', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300)),
+            SelectableText(txf('Код: {0}', [r['code']]), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300)),
             const SizedBox(height: 10),
             const Muted('Код показывается один раз. Передайте его человеку лично, не в чат.'),
             if (p.st == 'wait') const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Войти получится после утверждения CEO.')),
           ]),
-          actions: [FilledButton(onPressed: () => Navigator.pop(dc), child: const Text('Готово'))],
+          actions: [FilledButton(onPressed: () => Navigator.pop(dc), child: const Tx('Готово'))],
         ),
       );
     } catch (e) {
-      if (mounted) toast(context, 'Не получилось: $e');
+      if (mounted) toast(context, txf('Не получилось: {0}', [e]));
     }
   }
 
@@ -771,12 +772,12 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
               ]),
             ),
           const SizedBox(height: 14),
-          FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: () => _edit(null), child: const Text('Добавить человека')),
+          FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: () => _edit(null), child: const Tx('Добавить человека')),
           const H2('Что дают права'),
-          const LineRow(left: Text('Сотрудник'), right: Muted('свои операции и заявки')),
-          const LineRow(left: Text('Финансовый менеджер'), right: Muted('подтверждает, ведёт учёт')),
-          const LineRow(left: Text('CEO'), right: Muted('видит всё, утверждает людей, лимиты')),
-          const LineRow(left: Text('Администратор'), right: Muted('права, входы, обращения')),
+          const LineRow(left: Tx('Сотрудник'), right: Muted('свои операции и заявки')),
+          const LineRow(left: Tx('Финансовый менеджер'), right: Muted('подтверждает, ведёт учёт')),
+          const LineRow(left: Tx('CEO'), right: Muted('видит всё, утверждает людей, лимиты')),
+          const LineRow(left: Tx('Администратор'), right: Muted('права, входы, обращения')),
         ]),
       );
 }
@@ -812,22 +813,22 @@ class AdminServerTab extends StatelessWidget {
       KV('Обращений', '${d.tickets.length}'),
       KV('Не отправлено', '${s.sync.dirty.length}'),
       const SizedBox(height: 14),
-      FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: s.syncing ? null : () => s.syncNow(), child: const Text('Синхронизировать сейчас')),
+      FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: s.syncing ? null : () => s.syncNow(), child: const Tx('Синхронизировать сейчас')),
       const SizedBox(height: 14),
       const Muted('Резервная копия базы — каждую ночь в 03:45.', size: 13),
       const H2('Новые люди'),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
-        title: const Text('Новых людей утверждает CEO'),
-        subtitle: Text(store.ceoApprove ? 'Добавленный вами человек ждёт «да» от CEO' : 'Добавленный вами человек сразу активен'),
+        title: const Tx('Новых людей утверждает CEO'),
+        subtitle: Tx(store.ceoApprove ? 'Добавленный вами человек ждёт «да» от CEO' : 'Добавленный вами человек сразу активен'),
         value: store.ceoApprove,
         onChanged: (v) => store.setCeoApprove(v),
       ),
       const H2('Тестовый период'),
       HoldButton(
-        label: 'Сбросить тестовые данные · удерживать 3 с',
-        title: 'Сбросить тестовые данные на сервере?',
-        text: 'Удалятся все операции, пересчёты, отчёты, обращения и фото чеков у всех. Люди и входы останутся. Перед сбросом сервер сделает резервную копию.',
+        label: tx('Сбросить тестовые данные · удерживать 3 с'),
+        title: tx('Сбросить тестовые данные на сервере?'),
+        text: tx('Удалятся все операции, пересчёты, отчёты, обращения и фото чеков у всех. Люди и входы останутся. Перед сбросом сервер сделает резервную копию.'),
         onConfirm: (c) async {
           final err = await store.serverReset();
           if (c.mounted) toast(c, err ?? 'Тестовые данные сброшены');
@@ -852,7 +853,7 @@ class ViewAsScreen extends StatelessWidget {
   const ViewAsScreen({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Режим проверки')),
+        appBar: AppBar(title: const Tx('Режим проверки')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
           const Muted('Выберите человека: приложение откроется так, как видит его он, со всеми его кнопками. Каждое действие на сервере записывается как ваше.'),
           const SizedBox(height: 8),
@@ -863,7 +864,7 @@ class ViewAsScreen extends StatelessWidget {
                 final m = ScaffoldMessenger.of(context);
                 final err = await store.viewAs(p.id);
                 if (err != null) {
-                  m.showSnackBar(SnackBar(content: Text(err)));
+                  m.showSnackBar(SnackBar(content: Tx(err)));
                   return;
                 }
                 nav.popUntil((r) => r.isFirst);
@@ -884,14 +885,14 @@ class CheckBanner extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
           child: Row(children: [
-            Expanded(child: Text('Режим проверки: ${store.myName}', style: TextStyle(color: warnC(context), fontWeight: FontWeight.w500))),
+            Expanded(child: Tx(txf('Режим проверки: {0}', [store.myName]), style: TextStyle(color: warnC(context), fontWeight: FontWeight.w500))),
             TextButton(
               onPressed: () async {
                 final m = ScaffoldMessenger.of(context);
                 final err = await store.viewAs(null);
-                if (err != null) m.showSnackBar(SnackBar(content: Text(err)));
+                if (err != null) m.showSnackBar(SnackBar(content: Tx(err)));
               },
-              child: const Text('Вернуться'),
+              child: const Tx('Вернуться'),
             ),
           ]),
         ),

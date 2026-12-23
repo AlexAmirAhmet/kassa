@@ -1,3 +1,4 @@
+import '../i18n.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -16,7 +17,7 @@ Future<void> openOpForm(BuildContext context, {String? type, String? who, Op? dr
   t ??= await sheet<String>(
     context,
     (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Новая операция', style: TextStyle(fontSize: 22)),
+      const Tx('Новая операция', style: TextStyle(fontSize: 22)),
       const SizedBox(height: 12),
       GridView.count(
         crossAxisCount: 2,
@@ -35,8 +36,8 @@ Future<void> openOpForm(BuildContext context, {String? type, String? who, Op? dr
               ),
               onPressed: () => Navigator.pop(c, e.key),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                Text(e.value, style: const TextStyle(fontWeight: FontWeight.w500)),
-                Text(T.hints[e.key]!, maxLines: 2, style: TextStyle(fontSize: 12, color: muted(c))),
+                Tx(e.value, style: const TextStyle(fontWeight: FontWeight.w500)),
+                Tx(T.hints[e.key]!, maxLines: 2, style: TextStyle(fontSize: 12, color: muted(c))),
               ]),
             ),
         ],
@@ -151,13 +152,13 @@ class _OpFormState extends State<OpForm> {
   Widget _who() {
     final ps = store.data.ranked(store.data.people.where((p) => p.st == 'on'));
     if (store.uiRole != 'treasurer' || ps.isEmpty) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const FieldLabel('Кто'), Text(store.data.nm(who), style: const TextStyle(fontSize: 17))]);
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const FieldLabel('Кто'), Tx(store.data.nm(who), style: const TextStyle(fontSize: 17))]);
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const FieldLabel('Кто'),
       DropdownButtonFormField<String>(
         initialValue: ps.any((p) => p.id == who) ? who : ps.first.id,
-        items: [for (final p in ps) DropdownMenuItem(value: p.id, child: Text(p.n))],
+        items: [for (final p in ps) DropdownMenuItem(value: p.id, child: Tx(p.n))],
         onChanged: (v) => setState(() => who = v ?? who),
         decoration: const InputDecoration(),
       ),
@@ -180,7 +181,7 @@ class _OpFormState extends State<OpForm> {
             child: TextField(
               controller: cx,
               textCapitalization: TextCapitalization.characters,
-              decoration: const InputDecoration(hintText: 'Код валюты, например EUR'),
+              decoration: InputDecoration(hintText: tx('Код валюты, например EUR')),
             ),
           ),
       ]);
@@ -223,8 +224,8 @@ class _OpFormState extends State<OpForm> {
       showDragHandle: true,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('Сфотографировать'), onTap: () => Navigator.pop(c, ImageSource.camera)),
-          ListTile(leading: const Icon(Icons.photo_outlined), title: const Text('Выбрать из галереи'), onTap: () => Navigator.pop(c, ImageSource.gallery)),
+          ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Tx('Сфотографировать'), onTap: () => Navigator.pop(c, ImageSource.camera)),
+          ListTile(leading: const Icon(Icons.photo_outlined), title: const Tx('Выбрать из галереи'), onTap: () => Navigator.pop(c, ImageSource.gallery)),
         ]),
       ),
     );
@@ -371,14 +372,14 @@ class _OpFormState extends State<OpForm> {
     } catch (e) {
       setState(() {
         saving = false;
-        err = 'Не удалось сохранить: $e';
+        err = txf('Не удалось сохранить: {0}', [e]);
       });
       return;
     }
     if (!mounted) return;
     final m = ScaffoldMessenger.of(context);
     Navigator.pop(context);
-    m.showSnackBar(SnackBar(content: Text(o.st == 'fixwait' ? 'Исправление ждёт «да» CEO' : (o.st == 'pend' ? 'Заявка отправлена на подтверждение' : (fx != null ? 'Исправлено' : 'Записано'))), behavior: SnackBarBehavior.floating));
+    m.showSnackBar(SnackBar(content: Tx(o.st == 'fixwait' ? 'Исправление ждёт «да» CEO' : (o.st == 'pend' ? 'Заявка отправлена на подтверждение' : (fx != null ? 'Исправлено' : 'Записано'))), behavior: SnackBarBehavior.floating));
   }
 
   String? _limitWarn() {
@@ -391,7 +392,7 @@ class _OpFormState extends State<OpForm> {
     if (l == null || n <= 0 || k == null) return null;
     final after = d.heldUsd(who) + n / k.v;
     if (after <= l + 0.5) return null;
-    return 'Сверх лимита: у ${p!.n} лимит ${money(l, 'USD')}, с этой суммой будет ≈ ${money(after.roundToDouble(), 'USD')}. Нужно согласие финансового менеджера.';
+    return txf('Сверх лимита: у {0} лимит {1}, с этой суммой будет ≈ {2}. Нужно согласие финансового менеджера.', [p!.n, money(l, 'USD'), money(after.roundToDouble(), 'USD')]);
   }
 
   /// «Контекст»: что купили и почём — сколько угодно пунктов, итог и остаток.
@@ -407,18 +408,18 @@ class _OpFormState extends State<OpForm> {
         Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Row(children: [
-            Expanded(flex: 3, child: TextField(controller: items[i].$1, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: 'Пункт ${i + 1}'), onChanged: (_) => setState(() {}))),
+            Expanded(flex: 3, child: TextField(controller: items[i].$1, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: txf('Пункт {0}', [i + 1])), onChanged: (_) => setState(() {}))),
             const SizedBox(width: 8),
-            Expanded(flex: 2, child: TextField(controller: items[i].$2, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(hintText: 'цена', suffixText: cl(cur)), onChanged: (_) => setState(() {}))),
-            IconButton(onPressed: () => setState(() => items.removeAt(i)), icon: const Icon(Icons.close), tooltip: 'Убрать'),
+            Expanded(flex: 2, child: TextField(controller: items[i].$2, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(hintText: tx('цена'), suffixText: cl(cur)), onChanged: (_) => setState(() {}))),
+            IconButton(onPressed: () => setState(() => items.removeAt(i)), icon: const Icon(Icons.close), tooltip: tx('Убрать')),
           ]),
         ),
-      TextButton.icon(onPressed: () => setState(() => items.add((TextEditingController(), TextEditingController()))), icon: const Icon(Icons.add), label: const Text('пункт')),
+      TextButton.icon(onPressed: () => setState(() => items.add((TextEditingController(), TextEditingController()))), icon: const Icon(Icons.add), label: const Tx('пункт')),
       if (items.isNotEmpty)
         Muted(
           total > 0
-              ? 'Расписано ${fmtNum(sum)} из ${fmtNum(total)} ${cl(cur)}${left.abs() > 0.004 ? ' · ${left > 0 ? 'остаток' : 'больше суммы на'} ${fmtNum(left.abs())}' : ' · всё сходится'}'
-              : 'Итого по пунктам: ${fmtNum(sum)} ${cl(cur)}',
+              ? txf('Расписано {0} из {1} {2}{3}', [fmtNum(sum), fmtNum(total), cl(cur), left.abs() > 0.004 ? ' · ${left > 0 ? tx('остаток') : tx('больше суммы на')} ${fmtNum(left.abs())}' : tx(' · всё сходится')])
+              : txf('Итого по пунктам: {0} {1}', [fmtNum(sum), cl(cur)]),
           size: 13,
         ),
     ];
@@ -431,25 +432,25 @@ class _OpFormState extends State<OpForm> {
     final emps = d.ranked(d.people.where((p) => p.st == 'on' && p.id != who && p.rights != 'ceo'));
     final opts = [if (ceo != null && ceo.id != who) 'ceo', for (final p in emps) p.id, 'other'];
     if (!opts.contains(forWho)) forWho = opts.first;
-    String label(String k) => k == 'ceo' ? 'CEO (${ceo?.n ?? ''}) или семья' : k == 'other' ? 'Не из списка' : d.nm(k);
+    String label(String k) => k == 'ceo' ? txf('CEO ({0}) или семья', [ceo?.n ?? '']) : k == 'other' ? 'Не из списка' : d.nm(k);
     return [
       const FieldLabel('Для кого'),
       Chips(opts: opts, value: forWho, label: label, onSel: (v) => setState(() => forWho = v)),
       if (forWho == 'ceo') const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Запишется как движение CEO «забрал». Долга на вас не будет.', size: 13)),
       if (forWho != 'ceo' && forWho != 'other') ...[
-        Chips(opts: const ['Личное', 'Подотчёт'], value: forPur, label: (k) => k == 'Личное' ? 'В долг' : 'Подотчёт', onSel: (v) => setState(() => forPur = v)),
-        Padding(padding: const EdgeInsets.only(top: 8), child: Muted('Долг ляжет на ${d.nm(forWho)}, когда он подтвердит «получил». До этого числится на вас.', size: 13)),
+        Chips(opts: const ['Личное', 'Подотчёт'], value: forPur, label: (k) => k == 'Личное' ? tx('В долг') : tx('Подотчёт'), onSel: (v) => setState(() => forPur = v)),
+        Padding(padding: const EdgeInsets.only(top: 8), child: Muted(txf('Долг ляжет на {0}, когда он подтвердит «получил». До этого числится на вас.', [d.nm(forWho)]), size: 13)),
       ],
       if (forWho == 'other') const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Числится на вас как подотчёт, пока не отчитаетесь чеком.', size: 13)),
       FieldLabel(forWho == 'other' ? 'Для кого именно' : 'Кому именно (необязательно)'),
-      TextField(controller: forName, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: forWho == 'ceo' ? 'Например: супруге' : 'Имя или пара слов')),
+      TextField(controller: forName, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: forWho == 'ceo' ? tx('Например: супруге') : tx('Имя или пара слов'))),
     ];
   }
 
   String? _rate() {
     final g = parseNum(ga.text) ?? 0, rr = parseNum(ra.text) ?? 0;
     if (g <= 0 || rr <= 0 || cur(gc) == cur(rc)) return null;
-    return 'Курс: ${rateTxt(Amt(cur(gc), -g), Amt(cur(rc), rr))}';
+    return txf('Курс: {0}', [rateTxt(Amt(cur(gc), -g), Amt(cur(rc), rr))]);
   }
 
   @override
@@ -461,7 +462,7 @@ class _OpFormState extends State<OpForm> {
         f.addAll([
           _who(),
           _amount(a, c, (v) => c = v, 'Сумма'),
-          if (_limitWarn() != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_limitWarn()!, style: TextStyle(color: warnC(context)))),
+          if (_limitWarn() != null) Padding(padding: const EdgeInsets.only(top: 8), child: Tx(_limitWarn()!, style: TextStyle(color: warnC(context)))),
           const FieldLabel('Цель'),
           Chips(opts: purposes, value: pur, onSel: (v) => setState(() => pur = v)),
           if (pur == 'Для другого') ..._forOther(),
@@ -469,7 +470,7 @@ class _OpFormState extends State<OpForm> {
           _note(pur == 'Для другого' ? 'Комментарий' : 'На что', pur == 'Для другого' ? 'Пара слов, если нужно' : 'Например: закупка химии для мойки'),
           if (pur == 'Личное' || (pur == 'Для другого' && forWho != 'ceo' && forWho != 'other' && forPur == 'Личное')) ...[
             const FieldLabel('Вернуть до'),
-            OutlinedButton(onPressed: _pickDue, child: Text('${due.day}.${two(due.month)}.${due.year}')),
+            OutlinedButton(onPressed: _pickDue, child: Tx('${due.day}.${two(due.month)}.${due.year}')),
           ],
           if (pur == 'Подотчёт') const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Потом нужен отчёт: сколько потратил по чеку и сколько вернул.')),
         ]);
@@ -505,7 +506,7 @@ class _OpFormState extends State<OpForm> {
         f.addAll([
           _amount(ga, gc, (v) => gc = v, 'Отдали'),
           _amount(ra, rc, (v) => rc = v, 'Получили'),
-          if (_rate() != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_rate()!, style: TextStyle(color: muted(context)))),
+          if (_rate() != null) Padding(padding: const EdgeInsets.only(top: 10), child: Tx(_rate()!, style: TextStyle(color: muted(context)))),
           const FieldLabel('У кого меняли'),
           Autocomplete<String>(
             optionsBuilder: (v) => store.data.dealers().where((d) => d.toLowerCase().contains(v.text.toLowerCase())),
@@ -514,7 +515,7 @@ class _OpFormState extends State<OpForm> {
               controller: ctl,
               focusNode: fn,
               onChanged: (v) => dealer.text = v,
-              decoration: const InputDecoration(hintText: 'Имя доллариста'),
+              decoration: InputDecoration(hintText: tx('Имя доллариста')),
               textCapitalization: TextCapitalization.words,
             ),
           ),
@@ -529,7 +530,7 @@ class _OpFormState extends State<OpForm> {
         break;
       case T.ceo:
         f.addAll([
-          FieldLabel(store.isTreasurer && !store.selfSpace ? 'CEO: ${store.data.firstWith('ceo')?.n ?? 'не назначен'}' : 'Движение'),
+          FieldLabel(store.isTreasurer && !store.selfSpace ? 'CEO: ${store.data.firstWith('ceo')?.n ?? tx('не назначен')}' : 'Движение'),
           Chips(opts: const ['Дал', 'Забрал'], value: dir, onSel: (v) => setState(() {
                 dir = v;
                 kind = v == 'Дал' ? 'Вклад' : 'Без возврата';
@@ -548,7 +549,7 @@ class _OpFormState extends State<OpForm> {
           const FieldLabel('За месяц'),
           DropdownButtonFormField<String>(
             initialValue: month,
-            items: [for (final m in months) DropdownMenuItem(value: m, child: Text(m))],
+            items: [for (final m in months) DropdownMenuItem(value: m, child: Tx(m))],
             onChanged: (v) => setState(() => month = v ?? month),
           ),
           const FieldLabel('Кто выдал'),
@@ -559,7 +560,7 @@ class _OpFormState extends State<OpForm> {
               controlAffinity: ListTileControlAffinity.leading,
               value: ceoDebt,
               onChanged: (v) => setState(() => ceoDebt = v ?? false),
-              title: const Text('Это долг компании перед CEO'),
+              title: const Tx('Это долг компании перед CEO'),
             ),
             const Muted('Без галочки считается вкладом CEO. Остаток сейфа не меняется.'),
           ],
@@ -570,13 +571,13 @@ class _OpFormState extends State<OpForm> {
     }
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(widget.fix != null ? 'Исправить: ${T.titles[type] ?? type}' : (T.titles[type] ?? type), style: const TextStyle(fontSize: 22)),
+      Tx(widget.fix != null ? txf('Исправить: {0}', [T.titles[type] ?? type]) : (T.titles[type] ?? type), style: const TextStyle(fontSize: 22)),
       if (widget.fix != null) ...[
         Muted(store.data.inReport(widget.fix!.t)
             ? 'Запись уже в отчёте CEO: исправление вступит после его «да». Исходная останется в журнале с пометкой «исправлено».'
             : 'Исходная запись останется в журнале с пометкой «исправлено». В журнал уйдут сторно и новая запись.', size: 13),
         const FieldLabel('Причина исправления'),
-        TextField(controller: why, decoration: const InputDecoration(hintText: 'Например: ошибся в сумме')),
+        TextField(controller: why, decoration: InputDecoration(hintText: tx('Например: ошибся в сумме'))),
       ],
       if (widget.draft != null) const Muted('Дооформить черновик: добавьте цель, чек и пару слов. Сумму можно поправить.'),
       ...f,
@@ -584,7 +585,7 @@ class _OpFormState extends State<OpForm> {
       OutlinedButton.icon(
         onPressed: _pickAt,
         icon: const Icon(Icons.schedule, size: 18),
-        label: Text(atEdited ? '${at.day}.${two(at.month)}.${at.year} ${two(at.hour)}:${two(at.minute)}' : 'Сейчас · изменить, если запись с бумажки'),
+        label: Tx(atEdited ? '${at.day}.${two(at.month)}.${at.year} ${two(at.hour)}:${two(at.minute)}' : 'Сейчас · изменить, если запись с бумажки'),
       ),
       const SizedBox(height: 14),
       Row(children: [
@@ -592,7 +593,7 @@ class _OpFormState extends State<OpForm> {
           child: OutlinedButton.icon(
             onPressed: _pickPhoto,
             icon: const Icon(Icons.receipt_long_outlined, size: 18),
-            label: Text(photo == null ? 'Фото чека' : 'Фото добавлено'),
+            label: Tx(photo == null ? 'Фото чека' : 'Фото добавлено'),
           ),
         ),
       ]),
@@ -600,12 +601,12 @@ class _OpFormState extends State<OpForm> {
         const SizedBox(height: 10),
         ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.file(File(photo!), height: 180, width: double.infinity, fit: BoxFit.cover)),
       ],
-      if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(err, style: TextStyle(color: errC(context)))),
+      if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Tx(err, style: TextStyle(color: errC(context)))),
       const SizedBox(height: 16),
       FilledButton(
         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
         onPressed: saving ? null : _save,
-        child: Text(saving ? 'Сохраняю…' : (widget.fix != null ? 'Записать исправление' : 'Записать')),
+        child: Tx(saving ? 'Сохраняю…' : (widget.fix != null ? 'Записать исправление' : 'Записать')),
       ),
     ]);
   }

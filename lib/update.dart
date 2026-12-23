@@ -8,6 +8,9 @@ const String kVersionName =
     String.fromEnvironment('VERSION_NAME', defaultValue: 'dev');
 const String kUpdateUrl = String.fromEnvironment('UPDATE_URL');
 
+/// Страница «Скачать» (https, Let's Encrypt): тот же сервер, порт 8445.
+String get kDownloadUrl => '${kUpdateUrl.replaceFirst('http://', 'https://').replaceFirst(':8088', ':8445')}/';
+
 class UpdateInfo {
   final int build;
   final String name;

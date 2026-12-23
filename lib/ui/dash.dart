@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../i18n.dart';
 import 'package:flutter/material.dart';
 
 import '../models.dart';
@@ -72,7 +73,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
     sheet(
       context,
       (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: const TextStyle(fontSize: 22)),
+        Tx(title, style: const TextStyle(fontSize: 22)),
         const SizedBox(height: 8),
         if (l.isEmpty) const Muted('Нет'),
         for (final (p, u, m) in l)
@@ -82,7 +83,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
               showPersonSheet(context, p);
             },
             left: TwoLine(p.n, debtTxt(m)),
-            right: Text(usd(u), style: TextStyle(color: red ? errC(c) : null)),
+            right: Tx(usd(u), style: TextStyle(color: red ? errC(c) : null)),
           ),
       ]),
     );
@@ -92,7 +93,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
     sheet(
       context,
       (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: const TextStyle(fontSize: 22)),
+        Tx(title, style: const TextStyle(fontSize: 22)),
         const SizedBox(height: 8),
         if (l.isEmpty) const Muted('Нет'),
         for (final o in l) OpTile(o),
@@ -127,7 +128,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
     final rateTxt = [
       for (final c in b.keys)
         if (c != 'USD' && r[c] != null && (b[c] ?? 0).abs() > 0.004)
-          '1 \$ = ${numTxt(r[c]!.v)} ${cl(c)} (${r[c]!.src == 'exch' ? 'обмен ${day(r[c]!.t)}' : 'вручную'})',
+          '1 \$ = ${numTxt(r[c]!.v)} ${cl(c)} (${r[c]!.src == 'exch' ? txf('обмен {0}', [day(r[c]!.t)]) : tx('вручную')})',
     ].join(' · ');
 
     final att = <(Color, String, String, VoidCallback?)>[
@@ -137,7 +138,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
       if (q.isNotEmpty) (warnC(context), 'На уточнении', '${q.length}', () => _opsSheet('На уточнении', q)),
       if (pend.any((o) => o.st == 'draft')) (warnC(context), 'Не оформлено (диктофон)', '${pend.where((o) => o.st == 'draft').length}', () => _opsSheet('Не оформлено', pend.where((o) => o.st == 'draft').toList())),
       if (wait > 0) (accent(context), 'Новые люди ждут утверждения', '$wait', () => push(context, const ApproveScreen())),
-      if (d.fixWaiting().isNotEmpty) (warnC(context), 'Исправление после отчёта', '${d.fixWaiting().length} · ждёт вашего «да»', () => _opsSheet('Исправления после отчёта', d.fixWaiting())),
+      if (d.fixWaiting().isNotEmpty) (warnC(context), 'Исправление после отчёта', txf('{0} · ждёт вашего «да»', [d.fixWaiting().length]), () => _opsSheet('Исправления после отчёта', d.fixWaiting())),
     ];
 
     final sp = sel == null ? null : parts.where((p) => p.$1 == sel).firstOrNull;
@@ -185,7 +186,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: size * 0.2),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      FittedBox(child: Text(center1, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w300, height: 1.1, color: neg && sp == null ? errC(context) : null))),
+                      FittedBox(child: Tx(center1, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w300, height: 1.1, color: neg && sp == null ? errC(context) : null))),
                       FittedBox(child: Muted(center2, size: 12)),
                     ]),
                   ),
@@ -210,7 +211,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
-                          child: Text('${fmtNum((b[c] ?? 0).roundToDouble())} ${cl(c)}', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: sel == c ? accent(context) : null)),
+                          child: Tx('${fmtNum((b[c] ?? 0).roundToDouble())} ${cl(c)}', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: sel == c ? accent(context) : null)),
                         ),
                         Muted('${c == 'USD' ? '' : '≈ ${usd(u)} · '}${(u / (psum == 0 ? 1 : psum) * 100).round()}%', size: 12),
                       ]),
@@ -225,7 +226,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
                   Container(width: 12, height: 12, margin: const EdgeInsets.only(top: 5, right: 8), decoration: BoxDecoration(border: Border.all(color: muted(context)), borderRadius: BorderRadius.circular(4))),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('${fmtNum((b[c] ?? 0).roundToDouble())} ${cl(c)}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500))),
+                      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Tx('${fmtNum((b[c] ?? 0).roundToDouble())} ${cl(c)}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500))),
                       Muted('курс не задан', size: 12),
                     ]),
                   ),
@@ -235,9 +236,9 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
           ]),
         ),
       ]),
-      if (neg) Padding(padding: const EdgeInsets.only(top: 6), child: Text('В сейфе меньше нуля — проверьте, введён ли начальный остаток.', style: TextStyle(color: errC(context), fontSize: 13))),
+      if (neg) Padding(padding: const EdgeInsets.only(top: 6), child: Tx('В сейфе меньше нуля — проверьте, введён ли начальный остаток.', style: TextStyle(color: errC(context), fontSize: 13))),
       if (rateTxt.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Muted(rateTxt, size: 12)),
-      if (noRate.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Muted('Нет курса для: ${noRate.map(cl).join(', ')} — не входят в общую сумму', size: 12)),
+      if (noRate.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Muted(txf('Нет курса для: {0} — не входят в общую сумму', [noRate.map(cl).join(', ')]), size: 12)),
       const SizedBox(height: 12),
       // ---- три цифры ----
       Row(children: [
@@ -255,7 +256,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
             onTap: tap,
             left: Row(children: [
               Container(width: 8, height: 8, margin: const EdgeInsets.only(right: 10), decoration: BoxDecoration(color: col, shape: BoxShape.circle)),
-              Expanded(child: Text(t, style: const TextStyle(fontSize: 15))),
+              Expanded(child: Tx(t, style: const TextStyle(fontSize: 15))),
             ]),
             right: Muted(v),
           ),
@@ -274,7 +275,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
       _weekCard(context, d, r),
       // ---- долги по видам ----
       if (dsum > 0.5) ...[
-        H2('Должны сейфу · ${usd(dsum)}'),
+        H2(txf('Должны сейфу · {0}', [usd(dsum)])),
         _panel(context, Column(children: [
           if (DebtGroups.sum(g.personal) > 0.5) _debtRow(context, 'Личные долги', DebtGroups.sum(g.personal), dsum, false, () => _peopleSheet('Личные долги', g.personal)),
           if (DebtGroups.sum(g.advance) > 0.5) _debtRow(context, 'Подотчёт без отчёта', DebtGroups.sum(g.advance), dsum, false, () => _peopleSheet('Подотчёт без отчёта', g.advance)),
@@ -283,7 +284,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
         const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Всё в \$ по текущему курсу. Нажмите на строку — кто именно.', size: 12)),
       ],
       const SizedBox(height: 8),
-      TextButton(onPressed: widget.toReports, child: const Text('Все отчёты')),
+      TextButton(onPressed: widget.toReports, child: const Tx('Все отчёты')),
     ]);
   }
 
@@ -302,7 +303,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Muted(t, size: 11),
               const SizedBox(height: 2),
-              FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(v, style: TextStyle(fontSize: 19, color: hot ? warnC(c) : null))),
+              FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Tx(v, style: TextStyle(fontSize: 19, color: hot ? warnC(c) : null))),
               if (sub != null) Muted(sub, size: 11),
             ]),
           ),
@@ -320,7 +321,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Row(children: [
-            SizedBox(width: 128, child: Text(t, style: const TextStyle(fontSize: 14))),
+            SizedBox(width: 128, child: Tx(t, style: const TextStyle(fontSize: 14))),
             Expanded(
               child: Align(
                 alignment: Alignment.centerLeft,
@@ -331,7 +332,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
               ),
             ),
             const SizedBox(width: 10),
-            Text('${usd(v)} ›', style: const TextStyle(fontSize: 14)),
+            Tx('${usd(v)} ›', style: const TextStyle(fontSize: 14)),
           ]),
         ),
       );
@@ -351,7 +352,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(child: Muted(li == null ? 'Остаток за 30 дней' : (li == pts.length - 1 ? 'Сейчас' : day(pts[li].$1)))),
-          Text(usd(li == null ? last : pts[li].$2), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+          Tx(usd(li == null ? last : pts[li].$2), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
           if (li == null) Muted(' · ${ch >= 0 ? '+' : '−'}${ch.abs()}%', size: 13),
         ]),
         const SizedBox(height: 6),
@@ -400,9 +401,9 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(child: Muted(wi == null ? 'Неделя' : dayLabel(days[wi].$1))),
-          Text('+${usd(shown.$1)}', style: TextStyle(fontSize: 15, color: accent(c), fontWeight: FontWeight.w500)),
+          Tx('+${usd(shown.$1)}', style: TextStyle(fontSize: 15, color: accent(c), fontWeight: FontWeight.w500)),
           Muted('  ·  ', size: 13),
-          Text('−${usd(shown.$2)}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+          Tx('−${usd(shown.$2)}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
         ]),
         const SizedBox(height: 6),
         LayoutBuilder(builder: (cc, box) {
@@ -416,7 +417,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
           );
         }),
         Row(children: [
-          for (var i = 0; i < 7; i++) Expanded(child: Center(child: Muted(i == 6 ? 'сег' : _wd[dt(days[i].$1).weekday - 1], size: 11))),
+          for (var i = 0; i < 7; i++) Expanded(child: Center(child: Muted(i == 6 ? 'сег' : tx(_wd[dt(days[i].$1).weekday - 1]), size: 11))),
         ]),
         const SizedBox(height: 4),
         Row(children: [

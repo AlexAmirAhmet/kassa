@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kassa/i18n_core.dart';
+import 'package:kassa/i18n_data.dart';
 import 'package:kassa/models.dart';
 
 Op op(String type, List<Amt> amt, {String who = 'fm', String? pur, int? due, Amt? spent, String? kind, String st = 'ok'}) =>
@@ -168,5 +170,19 @@ void main() {
     expect(d.inReport(5), isTrue);
     expect(d.inReport(7), isFalse);
     expect(rateTxt(r.amt[0], r.amt[1]).contains('-'), isFalse);
+  });
+
+  test('переводы: подстановки и все языки', () {
+    appLang = 'en';
+    expect(tx('Главная'), 'Home');
+    expect(txf('Версия {0} · сборка {1}', ['1.0', 24]), 'Version 1.0 · build 24');
+    appLang = 'tk';
+    expect(tx('Главная'), 'Baş sahypa');
+    appLang = 'uz';
+    expect(tx('Нет такого'), 'Нет такого');
+    appLang = 'ru';
+    expect(tx('Главная'), 'Главная');
+    expect(kTr['en']!.length, kTr['tk']!.length);
+    expect(kTr['en']!.length, kTr['uz']!.length);
   });
 }

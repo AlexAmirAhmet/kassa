@@ -1,3 +1,4 @@
+import '../i18n.dart';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -46,7 +47,7 @@ class _XlsScreenState extends State<XlsScreen> {
       final x = store.data.xls.where((x) => x.id == id).firstOrNull;
       if (x != null) xlsSheet(context, x);
     } catch (e) {
-      if (mounted) toast(context, 'Не получилось: $e');
+      if (mounted) toast(context, txf('Не получилось: {0}', [e]));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -61,11 +62,11 @@ class _XlsScreenState extends State<XlsScreen> {
     final ok = await showDialog<bool>(
       context: c,
       builder: (dc) => AlertDialog(
-        title: const Text('За какой период?'),
-        content: TextField(controller: label, autofocus: true, decoration: const InputDecoration(hintText: 'Например: 2025 год')),
+        title: const Tx('За какой период?'),
+        content: TextField(controller: label, autofocus: true, decoration: InputDecoration(hintText: tx('Например: 2025 год'))),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('Отмена')),
-          FilledButton(onPressed: () => Navigator.pop(dc, true), child: const Text('Загрузить')),
+          TextButton(onPressed: () => Navigator.pop(dc, false), child: const Tx('Отмена')),
+          FilledButton(onPressed: () => Navigator.pop(dc, true), child: const Tx('Загрузить')),
         ],
       ),
     );
@@ -75,7 +76,7 @@ class _XlsScreenState extends State<XlsScreen> {
       await store.archPut(f.name, label.text.trim().isEmpty ? f.name : label.text.trim(), f.bytes!);
       if (c.mounted) toast(c, 'Загружено в архив');
     } catch (e) {
-      if (c.mounted) toast(c, 'Не получилось: $e');
+      if (c.mounted) toast(c, txf('Не получилось: {0}', [e]));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -85,7 +86,7 @@ class _XlsScreenState extends State<XlsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Отчёты Excel')),
+        appBar: AppBar(title: const Tx('Отчёты Excel')),
         body: AnimatedBuilder(
           animation: store,
           builder: (c, _) {
@@ -100,7 +101,7 @@ class _XlsScreenState extends State<XlsScreen> {
                       ? statusDot(c, 'ждёт утверждения', warnC(c))
                       : x.old
                           ? Muted('старая версия', size: 13)
-                          : (x.v > 1 ? statusDot(c, 'версия ${x.v} · исправлено', accent(c)) : Muted(x.kind == 'r' ? 'выгрузка' : 'готов', size: 13)),
+                          : (x.v > 1 ? statusDot(c, txf('версия {0} · исправлено', [x.v]), accent(c)) : Muted(x.kind == 'r' ? 'выгрузка' : 'готов', size: 13)),
                 );
             return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 40), children: [
               if (!store.loggedIn) const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Отчёты собирает сервер. Войдите: Ещё → Сервер.', size: 15)),
@@ -116,19 +117,19 @@ class _XlsScreenState extends State<XlsScreen> {
               if (tr) ...[
                 const H2('Выгрузить за любые даты'),
                 Row(children: [
-                  Expanded(child: OutlinedButton(onPressed: () async { final v = await _pick(from); if (v != null) setState(() => from = v); }, child: Text('с ${day(from.millisecondsSinceEpoch)}'))),
+                  Expanded(child: OutlinedButton(onPressed: () async { final v = await _pick(from); if (v != null) setState(() => from = v); }, child: Tx(txf('с {0}', [day(from.millisecondsSinceEpoch)])))),
                   const SizedBox(width: 8),
-                  Expanded(child: OutlinedButton(onPressed: () async { final v = await _pick(to); if (v != null) setState(() => to = v); }, child: Text('по ${day(to.millisecondsSinceEpoch)}'))),
+                  Expanded(child: OutlinedButton(onPressed: () async { final v = await _pick(to); if (v != null) setState(() => to = v); }, child: Tx(txf('по {0}', [day(to.millisecondsSinceEpoch)])))),
                 ]),
                 const SizedBox(height: 8),
-                FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: busy || !store.loggedIn ? null : _make, child: Text(busy ? 'Собираю…' : 'Собрать Excel')),
+                FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: busy || !store.loggedIn ? null : _make, child: Tx(busy ? 'Собираю…' : 'Собрать Excel')),
                 const H2('Автоотчёты'),
                 for (final (k, t, sub) in _auto)
-                  SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(t), subtitle: Text(sub), value: a[k] == true, onChanged: (v) => _setAuto(k, v)),
+                  SwitchListTile(contentPadding: EdgeInsets.zero, title: Tx(t), subtitle: Tx(sub), value: a[k] == true, onChanged: (v) => _setAuto(k, v)),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Свой период'),
-                  subtitle: Text(a['cu'] == true ? 'каждые ${a['cn'] ?? 10} дн. с ${a['cf'] ?? '—'}, в ${a['ct'] ?? '09:00'}' : 'повтор каждые N дней'),
+                  title: const Tx('Свой период'),
+                  subtitle: Tx(a['cu'] == true ? txf('каждые {0} дн. с {1}, в {2}', [a['cn'] ?? 10, a['cf'] ?? '—', a['ct'] ?? '09:00']) : 'повтор каждые N дней'),
                   value: a['cu'] == true,
                   onChanged: (v) async {
                     if (v && a['cf'] == null) await _setAuto('cf', _d(DateTime.now()));
@@ -141,7 +142,7 @@ class _XlsScreenState extends State<XlsScreen> {
                       child: TextFormField(
                         initialValue: '${a['cn'] ?? 10}',
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Каждые, дней'),
+                        decoration: InputDecoration(labelText: tx('Каждые, дней')),
                         onFieldSubmitted: (v) => _setAuto('cn', (int.tryParse(v) ?? 10).clamp(1, 366)),
                       ),
                     ),
@@ -152,7 +153,7 @@ class _XlsScreenState extends State<XlsScreen> {
                           final v = await showDatePicker(context: c, initialDate: DateTime.tryParse('${a['cf']}') ?? DateTime.now(), firstDate: DateTime(2024), lastDate: DateTime(2100));
                           if (v != null) await _setAuto('cf', _d(v));
                         },
-                        child: Text('с ${a['cf'] ?? '—'}'),
+                        child: Tx(txf('с {0}', [a['cf'] ?? '—'])),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -163,7 +164,7 @@ class _XlsScreenState extends State<XlsScreen> {
                           final v = await showTimePicker(context: c, initialTime: TimeOfDay(hour: int.tryParse(p[0]) ?? 9, minute: int.tryParse(p.last) ?? 0));
                           if (v != null) await _setAuto('ct', '${two(v.hour)}:${two(v.minute)}');
                         },
-                        child: Text('в ${a['ct'] ?? '09:00'}'),
+                        child: Tx(txf('в {0}', [a['ct'] ?? '09:00'])),
                       ),
                     ),
                   ]),
@@ -174,11 +175,11 @@ class _XlsScreenState extends State<XlsScreen> {
               const Muted('Старые файлы учёта: Excel, PDF, фото. Хранятся на сервере, в остаток и долги не попадают.', size: 13),
               const SizedBox(height: 6),
               for (final x in (store.data.arch.toList()..sort((a, b) => b.t.compareTo(a.t))))
-                LineRow(onTap: () => archSheet(c, x), left: TwoLine(x.label, '${x.name} · ${(x.size / 1024).round()} КБ · ${day(x.t)}'), right: Icon(Icons.chevron_right, color: muted(c))),
+                LineRow(onTap: () => archSheet(c, x), left: TwoLine(x.label, txf('{0} · {1} КБ · {2}', [x.name, (x.size / 1024).round(), day(x.t)])), right: Icon(Icons.chevron_right, color: muted(c))),
               if (store.data.arch.isEmpty) const Muted('Пока пусто'),
               if (tr) ...[
                 const SizedBox(height: 8),
-                OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)), onPressed: store.loggedIn ? () => _upload(c) : null, icon: const Icon(Icons.upload_file), label: const Text('Загрузить файл')),
+                OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)), onPressed: store.loggedIn ? () => _upload(c) : null, icon: const Icon(Icons.upload_file), label: const Tx('Загрузить файл')),
               ],
             ]);
           },
@@ -197,16 +198,16 @@ void xlsSheet(BuildContext context, Xls x) {
           await SharePlus.instance.share(ShareParams(files: [XFile(path, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')], text: x.label));
         } else {
           final saved = await FilePicker.platform.saveFile(dialogTitle: 'Сохранить отчёт', fileName: name, bytes: await File(path).readAsBytes());
-          if (saved != null) m.showSnackBar(const SnackBar(content: Text('Файл сохранён'), behavior: SnackBarBehavior.floating));
+          if (saved != null) m.showSnackBar(const SnackBar(content: Tx('Файл сохранён'), behavior: SnackBarBehavior.floating));
         }
       } catch (e) {
-        m.showSnackBar(SnackBar(content: Text('Не получилось: $e'), behavior: SnackBarBehavior.floating));
+        m.showSnackBar(SnackBar(content: Tx(txf('Не получилось: {0}', [e])), behavior: SnackBarBehavior.floating));
       }
     }
 
     return StatefulBuilder(
       builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(x.label, style: const TextStyle(fontSize: 22)),
+        Tx(x.label, style: const TextStyle(fontSize: 22)),
         Muted('${day(x.s)} — ${day(x.e)}'),
         const SizedBox(height: 10),
         const Muted('Три листа: «Сводка» (было, пришло, ушло, стало), «Операции», «Люди».', size: 13),
@@ -219,16 +220,16 @@ void xlsSheet(BuildContext context, Xls x) {
                 await store.approveXls(x);
                 set(() {});
               },
-              child: const Text('Утвердить'),
+              child: const Tx('Утвердить'),
             )
           else
             const Muted('Ждёт утверждения финансового менеджера.'),
           const SizedBox(height: 8),
           const Muted('Скачать можно после утверждения: тогда цифры в файле фиксируются.', size: 13),
         ] else ...[
-          FilledButton.icon(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: () => get(false), icon: const Icon(Icons.download), label: const Text('Скачать Excel')),
+          FilledButton.icon(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: () => get(false), icon: const Icon(Icons.download), label: const Tx('Скачать Excel')),
           const SizedBox(height: 8),
-          OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: () => get(true), icon: const Icon(Icons.share_outlined), label: const Text('Поделиться')),
+          OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: () => get(true), icon: const Icon(Icons.share_outlined), label: const Tx('Поделиться')),
           const SizedBox(height: 8),
           const Muted('«Поделиться» — обычное меню телефона: любой мессенджер, почта, облако.', size: 13),
         ],
@@ -249,21 +250,21 @@ void archSheet(BuildContext context, Arch x) {
           await SharePlus.instance.share(ShareParams(files: [XFile(path)], text: x.label));
         } else {
           final saved = await FilePicker.platform.saveFile(dialogTitle: 'Сохранить файл', fileName: name, bytes: await File(path).readAsBytes());
-          if (saved != null) m.showSnackBar(const SnackBar(content: Text('Файл сохранён'), behavior: SnackBarBehavior.floating));
+          if (saved != null) m.showSnackBar(const SnackBar(content: Tx('Файл сохранён'), behavior: SnackBarBehavior.floating));
         }
       } catch (e) {
-        m.showSnackBar(SnackBar(content: Text('Не получилось: $e'), behavior: SnackBarBehavior.floating));
+        m.showSnackBar(SnackBar(content: Tx(txf('Не получилось: {0}', [e])), behavior: SnackBarBehavior.floating));
       }
     }
 
     final canDel = (store.isTreasurer && x.by == store.me && now() - x.t < 86400000) || (store.isAdmin && !store.checking);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(x.label, style: const TextStyle(fontSize: 22)),
-      Muted('${x.name} · загружен ${when(x.t)}'),
+      Tx(x.label, style: const TextStyle(fontSize: 22)),
+      Muted(txf('{0} · загружен {1}', [x.name, when(x.t)])),
       const SizedBox(height: 16),
-      FilledButton.icon(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: () => get(false), icon: const Icon(Icons.download), label: const Text('Скачать')),
+      FilledButton.icon(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: () => get(false), icon: const Icon(Icons.download), label: const Tx('Скачать')),
       const SizedBox(height: 8),
-      OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: () => get(true), icon: const Icon(Icons.share_outlined), label: const Text('Поделиться')),
+      OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: () => get(true), icon: const Icon(Icons.share_outlined), label: const Tx('Поделиться')),
       if (canDel) ...[
         const SizedBox(height: 8),
         TextButton(
@@ -271,7 +272,7 @@ void archSheet(BuildContext context, Arch x) {
             await store.archDel(x);
             if (c.mounted) Navigator.pop(c);
           },
-          child: Text('Удалить из архива', style: TextStyle(color: errC(c))),
+          child: Tx('Удалить из архива', style: TextStyle(color: errC(c))),
         ),
       ],
     ]);

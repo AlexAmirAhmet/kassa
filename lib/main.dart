@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'crash.dart';
+import 'i18n.dart';
 import 'models.dart';
 import 'store.dart';
 import 'sync.dart';
@@ -18,6 +19,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Crash.install();
   lastCrash = await Crash.takeLast();
+  await loadLang();
   runApp(const KassaApp());
 }
 
@@ -71,13 +73,15 @@ ThemeData _theme(Brightness b) {
 class KassaApp extends StatelessWidget {
   const KassaApp({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(valueListenable: langN, builder: (c, l, _) => _app(l));
+
+  Widget _app(String l) => MaterialApp(
         title: 'Vault',
         debugShowCheckedModeBanner: false,
         theme: _theme(Brightness.light),
         darkTheme: _theme(Brightness.dark),
         themeMode: ThemeMode.system,
-        locale: const Locale('ru'),
+        locale: Locale(l == 'en' || l == 'uz' ? l : 'ru'),
         // Всё содержимое — над системными кнопками телефона (три кнопки или жесты), на любом устройстве.
         builder: (context, child) {
           final mq = MediaQuery.of(context);
@@ -94,7 +98,7 @@ class KassaApp extends StatelessWidget {
             ),
           );
         },
-        supportedLocales: const [Locale('ru')],
+        supportedLocales: const [Locale('ru'), Locale('en'), Locale('uz')],
         localizationsDelegates: const [
           GlobalMaterialLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate,
@@ -139,7 +143,11 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+      valueListenable: langN,
+      builder: (c, l, _) => KeyedSubtree(key: ValueKey('lang$l'), child: _body()));
+
+  Widget _body() => AnimatedBuilder(
         animation: store,
         builder: (c, _) {
           final crash = lastCrash;
@@ -254,13 +262,13 @@ class _ShellState extends State<Shell> {
               toolbarHeight: 66,
               titleSpacing: 16,
               title: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text(store.myName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, height: 1.1)),
+                Tx(store.myName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, height: 1.1)),
                 if (!store.hasSpaces) const SizedBox(height: 4),
                 if (!store.hasSpaces)
                   Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                   decoration: BoxDecoration(color: pill.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(99)),
-                  child: Text(rightsNames[store.uiRole] ?? store.uiRole, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: pill)),
+                  child: Tx(rightsNames[store.uiRole] ?? store.uiRole, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: pill)),
                 ),
               ]),
               actions: const [SyncChip()],
@@ -296,8 +304,8 @@ class _ShellState extends State<Shell> {
               destinations: [
                 for (final t in tabs)
                   NavigationDestination(
-                    icon: Badge(isLabelVisible: t.$4 > 0, label: Text('${t.$4}'), child: Icon(t.$2)),
-                    label: t.$1,
+                    icon: Badge(isLabelVisible: t.$4 > 0, label: Tx('${t.$4}'), child: Icon(t.$2)),
+                    label: tx(t.$1),
                   ),
               ],
             ),
@@ -343,7 +351,7 @@ class SpaceSwitch extends StatelessWidget {
             onTap: () => store.setSpace(v),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-              child: Center(child: Text(label, textAlign: TextAlign.center, softWrap: true, style: TextStyle(fontSize: 15, fontWeight: on ? FontWeight.w600 : FontWeight.w400, height: 1.2))),
+              child: Center(child: Tx(label, textAlign: TextAlign.center, softWrap: true, style: TextStyle(fontSize: 15, fontWeight: on ? FontWeight.w600 : FontWeight.w400, height: 1.2))),
             ),
           ),
         ),

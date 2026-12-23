@@ -1,3 +1,4 @@
+import '../i18n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -31,8 +32,8 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _goInvite() async {
     final i = inviteC.text.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
     final k = code.text.replaceAll(RegExp(r'[^0-9]'), ''), k2 = code2.text.replaceAll(RegExp(r'[^0-9]'), '');
-    if (i.length != 8) return setState(() => err = 'Код приглашения — 8 знаков, сейчас ${i.length}');
-    if (k.length != 6) return setState(() => err = 'Свой код — ровно 6 цифр, сейчас ${k.length}');
+    if (i.length != 8) return setState(() => err = txf('Код приглашения — 8 знаков, сейчас {0}', [i.length]));
+    if (k.length != 6) return setState(() => err = txf('Свой код — ровно 6 цифр, сейчас {0}', [k.length]));
     if (k != k2) return setState(() => err = 'Коды не совпадают');
     setState(() {
       busy = true;
@@ -48,7 +49,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } else {
       Navigator.pop(context);
     }
-    m.showSnackBar(const SnackBar(content: Text('Вход выполнен. Дальше входите своим логином и кодом'), behavior: SnackBarBehavior.floating));
+    m.showSnackBar(const SnackBar(content: Tx('Вход выполнен. Дальше входите своим логином и кодом'), behavior: SnackBarBehavior.floating));
   }
 
   Future<void> _go() async {
@@ -59,7 +60,7 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
     if (k.length != 6) {
-      setState(() => err = 'Код — ровно 6 цифр, сейчас ${k.length}');
+      setState(() => err = txf('Код — ровно 6 цифр, сейчас {0}', [k.length]));
       return;
     }
     setState(() {
@@ -75,7 +76,7 @@ class _LoginScreenState extends State<LoginScreen> {
       } else {
         Navigator.pop(context);
       }
-      m.showSnackBar(const SnackBar(content: Text('Вход выполнен'), behavior: SnackBarBehavior.floating));
+      m.showSnackBar(const SnackBar(content: Tx('Вход выполнен'), behavior: SnackBarBehavior.floating));
     } catch (e) {
       if (mounted) setState(() => err = e is ApiException ? e.message : 'Нет связи с сервером. Проверьте интернет.');
     } finally {
@@ -88,25 +89,26 @@ class _LoginScreenState extends State<LoginScreen> {
         appBar: widget.onDone == null ? AppBar() : null,
         body: SafeArea(
           child: ListView(padding: const EdgeInsets.all(24), children: [
+            const LangChips(),
             const SizedBox(height: 24),
-            const Text('Вход на сервер', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w300)),
+            const Tx('Вход на сервер', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w300)),
             const SizedBox(height: 6),
             if (inv) ...[
               const Muted('Код приглашения пришёл вам в сообщении вместе со ссылкой на приложение. Свой код входа придумайте сами — его не знает никто.', size: 15),
               const FieldLabel('Код приглашения'),
-              TextField(controller: inviteC, autocorrect: false, enableSuggestions: false, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(hintText: 'Например: ABCD-EFGH')),
+              TextField(controller: inviteC, autocorrect: false, enableSuggestions: false, textCapitalization: TextCapitalization.characters, decoration: InputDecoration(hintText: tx('Например: ABCD-EFGH'))),
               const FieldLabel('Придумайте код входа'),
-              TextField(controller: code, obscureText: !show, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)], decoration: InputDecoration(hintText: '6 цифр', suffixIcon: IconButton(icon: Icon(show ? Icons.visibility_off_outlined : Icons.visibility_outlined), onPressed: () => setState(() => show = !show)))),
+              TextField(controller: code, obscureText: !show, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)], decoration: InputDecoration(hintText: tx('6 цифр'), suffixIcon: IconButton(icon: Icon(show ? Icons.visibility_off_outlined : Icons.visibility_outlined), onPressed: () => setState(() => show = !show)))),
               const FieldLabel('Повторите код'),
-              TextField(controller: code2, obscureText: !show, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)], decoration: const InputDecoration(hintText: '6 цифр')),
-              if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(err, style: TextStyle(color: errC(context)))),
+              TextField(controller: code2, obscureText: !show, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)], decoration: InputDecoration(hintText: tx('6 цифр'))),
+              if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Tx(err, style: TextStyle(color: errC(context)))),
               const SizedBox(height: 20),
-              FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), onPressed: busy ? null : _goInvite, child: Text(busy ? 'Вхожу…' : 'Войти по приглашению')),
-              TextButton(onPressed: () => setState(() { inv = false; err = ''; }), child: const Text('У меня логин и код')),
+              FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), onPressed: busy ? null : _goInvite, child: Tx(busy ? 'Вхожу…' : 'Войти по приглашению')),
+              TextButton(onPressed: () => setState(() { inv = false; err = ''; }), child: const Tx('У меня логин и код')),
             ] else ...[
             const Muted('Логин и код выдаёт администратор. После входа операции сохраняются на сервере и не потеряются вместе с телефоном.', size: 15),
             const FieldLabel('Логин'),
-            TextField(controller: login, autocorrect: false, enableSuggestions: false, decoration: const InputDecoration(hintText: 'логин от администратора, латиницей')),
+            TextField(controller: login, autocorrect: false, enableSuggestions: false, decoration: InputDecoration(hintText: tx('логин от администратора, латиницей'))),
             const FieldLabel('Код'),
             TextField(
               controller: code,
@@ -114,25 +116,25 @@ class _LoginScreenState extends State<LoginScreen> {
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
               decoration: InputDecoration(
-                hintText: '6 цифр',
+                hintText: tx('6 цифр'),
                 suffixIcon: IconButton(
                   icon: Icon(show ? Icons.visibility_off_outlined : Icons.visibility_outlined),
                   onPressed: () => setState(() => show = !show),
                 ),
               ),
             ),
-            Padding(padding: const EdgeInsets.only(top: 6), child: Muted('Введено цифр: ${code.text.length} из 6', size: 13)),
-            if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(err, style: TextStyle(color: errC(context)))),
+            Padding(padding: const EdgeInsets.only(top: 6), child: Muted(txf('Введено цифр: {0} из 6', [code.text.length]), size: 13)),
+            if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Tx(err, style: TextStyle(color: errC(context)))),
             const SizedBox(height: 20),
             FilledButton(
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
               onPressed: busy ? null : _go,
-              child: Text(busy ? 'Вхожу…' : 'Войти'),
+              child: Tx(busy ? 'Вхожу…' : 'Войти'),
             ),
-              TextButton(onPressed: () => setState(() { inv = true; err = ''; }), child: const Text('У меня приглашение')),
+              TextButton(onPressed: () => setState(() { inv = true; err = ''; }), child: const Tx('У меня приглашение')),
             ],
             if (widget.onLater != null)
-              TextButton(onPressed: busy ? null : widget.onLater, child: const Text('Позже, работать без сервера')),
+              TextButton(onPressed: busy ? null : widget.onLater, child: const Tx('Позже, работать без сервера')),
           ]),
         ),
       );
@@ -156,13 +158,13 @@ class SyncChip extends StatelessWidget {
       text = 'синхронизация…';
       col = muted(context);
     } else if (s.online == false) {
-      text = s.sync.lastOk == 0 ? 'нет связи' : 'нет связи · ${hm(s.sync.lastOk)}';
+      text = s.sync.lastOk == 0 ? 'нет связи' : txf('нет связи · {0}', [hm(s.sync.lastOk)]);
       col = errC(context);
     } else if (s.syncError.isNotEmpty) {
       text = 'ошибка';
       col = errC(context);
     } else {
-      text = s.sync.dirty.isEmpty ? 'онлайн' : 'онлайн · ждёт ${s.sync.dirty.length}';
+      text = s.sync.dirty.isEmpty ? 'онлайн' : txf('онлайн · ждёт {0}', [s.sync.dirty.length]);
       col = accent(context);
     }
     return Padding(
@@ -179,7 +181,7 @@ class SyncChip extends StatelessWidget {
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 7, height: 7, decoration: BoxDecoration(color: col, shape: BoxShape.circle)),
           const SizedBox(width: 7),
-          Text(text, style: const TextStyle(fontSize: 13)),
+          Tx(text, style: const TextStyle(fontSize: 13)),
         ]),
       ),
     );
@@ -191,7 +193,7 @@ class ServerScreen extends StatelessWidget {
   const ServerScreen({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Сервер')),
+        appBar: AppBar(title: const Tx('Сервер')),
         body: AnimatedBuilder(
           animation: store,
           builder: (c, _) {
@@ -210,7 +212,7 @@ class ServerScreen extends StatelessWidget {
                 FilledButton(
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
                   onPressed: s.syncing ? null : () => store.syncNow(),
-                  child: const Text('Синхронизировать сейчас'),
+                  child: const Tx('Синхронизировать сейчас'),
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton(
@@ -219,25 +221,25 @@ class ServerScreen extends StatelessWidget {
                     final ok = await showDialog<bool>(
                       context: c,
                       builder: (dc) => AlertDialog(
-                        title: const Text('Выйти с сервера?'),
-                        content: Text(s.sync.dirty.isEmpty
+                        title: const Tx('Выйти с сервера?'),
+                        content: Tx(s.sync.dirty.isEmpty
                             ? 'Данные останутся в телефоне. Чтобы снова синхронизировать, понадобятся логин и код.'
-                            : 'Не отправлено операций: ${s.sync.dirty.length}. Они останутся в телефоне и уйдут после следующего входа.'),
+                            : txf('Не отправлено операций: {0}. Они останутся в телефоне и уйдут после следующего входа.', [s.sync.dirty.length])),
                         actions: [
-                          TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('Отмена')),
-                          FilledButton(onPressed: () => Navigator.pop(dc, true), child: const Text('Выйти')),
+                          TextButton(onPressed: () => Navigator.pop(dc, false), child: const Tx('Отмена')),
+                          FilledButton(onPressed: () => Navigator.pop(dc, true), child: const Tx('Выйти')),
                         ],
                       ),
                     );
                     if (ok == true) await store.logout();
                   },
-                  child: const Text('Выйти с сервера'),
+                  child: const Tx('Выйти с сервера'),
                 ),
               ] else
                 FilledButton(
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
                   onPressed: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const LoginScreen())),
-                  child: const Text('Войти на сервер'),
+                  child: const Tx('Войти на сервер'),
                 ),
               const SizedBox(height: 16),
               const Muted('Без интернета операции и фото чеков копятся в телефоне и уходят на сервер, как только появится связь.', size: 13),

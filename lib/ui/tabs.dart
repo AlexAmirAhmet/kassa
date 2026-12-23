@@ -1,3 +1,4 @@
+import '../i18n.dart';
 import 'package:flutter/material.dart';
 
 import '../models.dart';
@@ -32,8 +33,8 @@ class HomeTab extends StatelessWidget {
             : Card(
                 margin: const EdgeInsets.only(bottom: 12),
                 child: ListTile(
-                  title: Text('Доступна версия ${u.name}'),
-                  subtitle: u.notes.isEmpty ? null : Text(u.notes),
+                  title: Tx(txf('Доступна версия {0}', [u.name])),
+                  subtitle: u.notes.isEmpty ? null : Tx(u.notes),
                   trailing: const Icon(Icons.system_update_alt),
                   onTap: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const UpdateScreen())),
                 ),
@@ -45,13 +46,13 @@ class HomeTab extends StatelessWidget {
         Muted(
             d.ops.isEmpty
                 ? 'Пересчитайте наличные в сейфе и введите, сколько сейчас лежит по каждой валюте. С этого начнётся учёт.'
-                : 'Начальный остаток ещё не введён, а операций уже ${d.act.length}. Пересчитайте сейф сейчас и введите, сколько лежит — уже записанное учтётся само.',
+                : txf('Начальный остаток ещё не введён, а операций уже {0}. Пересчитайте сейф сейчас и введите, сколько лежит — уже записанное учтётся само.', [d.act.length]),
             size: 15),
         const SizedBox(height: 14),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RecountScreen(start: true))),
-          child: const Text('Ввести остаток в сейфе'),
+          child: const Tx('Ввести остаток в сейфе'),
         ),
       ] else ...[
         const Muted('В сейфе сейчас'),
@@ -59,17 +60,17 @@ class HomeTab extends StatelessWidget {
           final r = d.rates(), nr = d.noRate(b);
           final rt = [
             for (final k in b.keys)
-              if (k != 'USD' && r[k] != null && (b[k] ?? 0).abs() > 0.004) '1 \$ = ${numTxt(r[k]!.v)} ${cl(k)} (${r[k]!.src == 'exch' ? 'обмен ${day(r[k]!.t)}' : 'вручную'})',
+              if (k != 'USD' && r[k] != null && (b[k] ?? 0).abs() > 0.004) '1 \$ = ${numTxt(r[k]!.v)} ${cl(k)} (${r[k]!.src == 'exch' ? txf('обмен {0}', [day(r[k]!.t)]) : tx('вручную')})',
           ].join(' · ');
           return Padding(
             padding: const EdgeInsets.only(top: 2, bottom: 4),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Builder(builder: (_) {
                 final t = d.toUsd(b, r);
-                return Text('Всего ≈ ${t < -0.5 ? '−' : ''}${fmtNum(t.roundToDouble())} \$', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: t < -0.5 ? errC(context) : null));
+                return Tx(txf('Всего ≈ {0}{1} \$', [t < -0.5 ? '−' : '', fmtNum(t.roundToDouble())]), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500, color: t < -0.5 ? errC(context) : null));
               }),
               if (rt.isNotEmpty) Muted(rt, size: 12),
-              if (nr.isNotEmpty) Muted('Нет курса: ${nr.map(cl).join(', ')} — задайте в Ещё → Курсы валют', size: 12),
+              if (nr.isNotEmpty) Muted(txf('Нет курса: {0} — задайте в Ещё → Курсы валют', [nr.map(cl).join(', ')]), size: 12),
             ]),
           );
         }),
@@ -78,9 +79,9 @@ class HomeTab extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 4),
             decoration: BoxDecoration(border: Border(bottom: BorderSide(color: lineC(context)))),
             child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-              Text('${e.value < 0 ? '−' : ''}${fmtNum(e.value)}', style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w300, height: 1.2)),
+              Tx('${e.value < 0 ? '−' : ''}${fmtNum(e.value)}', style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w300, height: 1.2)),
               const SizedBox(width: 10),
-              Text(cl(e.key), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w300, color: muted(context))),
+              Tx(cl(e.key), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w300, color: muted(context))),
               if (!d.rates().containsKey(e.key)) ...[const SizedBox(width: 8), Muted('· курс не задан', size: 13)],
             ]),
           ),
@@ -101,7 +102,7 @@ class HomeTab extends StatelessWidget {
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               ),
               onPressed: d.ops.isEmpty ? null : () => openOpForm(context, type: e.key),
-              child: Text(e.value, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, height: 1.2)),
+              child: Tx(e.value, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, height: 1.2)),
             ),
         ],
       ),
@@ -110,27 +111,27 @@ class HomeTab extends StatelessWidget {
         for (final p in over)
           LineRow(
             onTap: () => showPersonSheet(context, p),
-            left: Text('${p.n}: просрочен возврат'),
-            right: Text(debtTxt(d.pstat(p.id).d), style: TextStyle(color: errC(context))),
+            left: Tx(txf('{0}: просрочен возврат', [p.n])),
+            right: Tx(debtTxt(d.pstat(p.id).d), style: TextStyle(color: errC(context))),
           ),
         for (final p in adv)
           LineRow(
             onTap: () => showPersonSheet(context, p),
-            left: Text('${p.n}: подотчёт без отчёта'),
-            right: Text(debtTxt(d.pstat(p.id).v), style: TextStyle(color: warnC(context))),
+            left: Tx(txf('{0}: подотчёт без отчёта', [p.n])),
+            right: Tx(debtTxt(d.pstat(p.id).v), style: TextStyle(color: warnC(context))),
           ),
         if (d.rc.isNotEmpty)
           LineRow(
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RecountScreen())),
-            left: Text('Последний пересчёт · ${when(d.rc.last.t)}'),
+            left: Tx(txf('Последний пересчёт · {0}', [when(d.rc.last.t)])),
             right: d.rc.last.diff.isEmpty
                 ? Muted('совпало')
-                : Text(d.rc.last.diff.entries.map((e) => money(e.value, e.key, sign: true)).join(', '), style: TextStyle(color: errC(context))),
+                : Tx(d.rc.last.diff.entries.map((e) => money(e.value, e.key, sign: true)).join(', '), style: TextStyle(color: errC(context))),
           ),
-        LineRow(left: const Text('Компания должна CEO'), right: debtTxt(w).isEmpty ? const Muted('ничего') : Text(debtTxt(w))),
+        LineRow(left: const Tx('Компания должна CEO'), right: debtTxt(w).isEmpty ? const Muted('ничего') : Tx(debtTxt(w))),
         const H2('Последние операции'),
         for (final o in last) OpTile(o),
-        TextButton(onPressed: () => goTab(3), child: const Text('Весь журнал')),
+        TextButton(onPressed: () => goTab(3), child: const Tx('Весь журнал')),
       ],
     ]);
   }
@@ -182,11 +183,11 @@ class PeopleTab extends StatelessWidget {
           final s = d.pstat(p.id);
           return LineRow(
             onTap: () => showPersonSheet(c, p),
-            left: TwoLine('${p.n}${p.st == 'off' ? ' · отключён' : ''}', p.r),
+            left: TwoLine('${p.n}${p.st == 'off' ? tx(' · отключён') : ''}', p.r),
             right: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
               if (s.over) statusDot(c, 'просрочено', errC(c)),
-              if (nz(s.d)) Text('долг ${debtTxt(s.d)}'),
-              if (nz(s.v)) Text('подотчёт ${debtTxt(s.v)}'),
+              if (nz(s.d)) Tx(txf('долг {0}', [debtTxt(s.d)])),
+              if (nz(s.v)) Tx(txf('подотчёт {0}', [debtTxt(s.v)])),
               if (!nz(s.d) && !nz(s.v)) const Muted('нет долга'),
             ]),
           );
@@ -201,18 +202,18 @@ void showPersonSheet(BuildContext context, Person p) {
     final s = d.pstat(p.id);
     final list = d.sorted().where((o) => o.who == p.id).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(p.n, style: const TextStyle(fontSize: 22)),
-      Muted([p.r, if (p.limUsd != null) 'лимит ${money(p.limUsd!, 'USD')}'].where((x) => x.isNotEmpty).join(' · ')),
+      Tx(p.n, style: const TextStyle(fontSize: 22)),
+      Muted([p.r, if (p.limUsd != null) txf('лимит {0}', [money(p.limUsd!, 'USD')])].where((x) => x.isNotEmpty).join(' · ')),
       const SizedBox(height: 12),
       KV('Личный долг', debtTxt(s.d).isEmpty ? 'нет' : debtTxt(s.d)),
       KV('Подотчёт', debtTxt(s.v).isEmpty ? 'нет' : debtTxt(s.v)),
-      if (s.over) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Просрочен возврат личного долга', style: TextStyle(color: errC(c)))),
+      if (s.over) Padding(padding: const EdgeInsets.only(top: 6), child: Tx('Просрочен возврат личного долга', style: TextStyle(color: errC(c)))),
       if (p.st == 'on' && store.isTreasurer && !store.selfSpace) ...[
         const SizedBox(height: 14),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          FilledButton(onPressed: () { Navigator.pop(c); openOpForm(context, type: T.ret, who: p.id); }, child: const Text('Записать возврат')),
-          OutlinedButton(onPressed: () { Navigator.pop(c); openOpForm(context, type: T.take, who: p.id); }, child: const Text('Выдать')),
-          OutlinedButton(onPressed: () { Navigator.pop(c); openOpForm(context, type: T.rep, who: p.id); }, child: const Text('Отчёт по чеку')),
+          FilledButton(onPressed: () { Navigator.pop(c); openOpForm(context, type: T.ret, who: p.id); }, child: const Tx('Записать возврат')),
+          OutlinedButton(onPressed: () { Navigator.pop(c); openOpForm(context, type: T.take, who: p.id); }, child: const Tx('Выдать')),
+          OutlinedButton(onPressed: () { Navigator.pop(c); openOpForm(context, type: T.rep, who: p.id); }, child: const Tx('Отчёт по чеку')),
         ]),
       ],
       const H2('Операции'),
@@ -260,7 +261,7 @@ class _JournalTabState extends State<JournalTab> {
       const H1('Журнал'),
       TextField(
         onChanged: (v) => setState(() => q = v),
-        decoration: const InputDecoration(hintText: 'Поиск: имя, цель, комментарий', prefixIcon: Icon(Icons.search)),
+        decoration: InputDecoration(hintText: tx('Поиск: имя, цель, комментарий'), prefixIcon: Icon(Icons.search)),
       ),
       Chips(opts: _f.keys.toList(), value: ty, onSel: (v) => setState(() => ty = v)),
       if (rows.isEmpty) const Padding(padding: EdgeInsets.only(top: 28), child: Center(child: Muted('Ничего не найдено'))),

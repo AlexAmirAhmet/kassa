@@ -1,3 +1,4 @@
+import '../i18n.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -19,12 +20,12 @@ const _mon = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'ию�
 String two(int n) => n.toString().padLeft(2, '0');
 DateTime dt(int t) => DateTime.fromMillisecondsSinceEpoch(t);
 String hm(int t) => '${two(dt(t).hour)}:${two(dt(t).minute)}';
-String day(int t) => '${dt(t).day} ${_mon[dt(t).month - 1]}';
+String day(int t) => '${dt(t).day} ${tx(_mon[dt(t).month - 1])}';
 bool sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 String when(int t) {
   final n = DateTime.now();
-  if (sameDay(dt(t), n)) return 'сегодня ${hm(t)}';
-  if (sameDay(dt(t), n.subtract(const Duration(days: 1)))) return 'вчера ${hm(t)}';
+  if (sameDay(dt(t), n)) return txf('сегодня {0}', [hm(t)]);
+  if (sameDay(dt(t), n.subtract(const Duration(days: 1)))) return txf('вчера {0}', [hm(t)]);
   return '${day(t)} ${hm(t)}';
 }
 
@@ -40,7 +41,7 @@ int now() => DateTime.now().millisecondsSinceEpoch;
 void toast(BuildContext c, String m) {
   ScaffoldMessenger.of(c)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(m), behavior: SnackBarBehavior.floating));
+    ..showSnackBar(SnackBar(content: Tx(m), behavior: SnackBarBehavior.floating));
 }
 
 class H2 extends StatelessWidget {
@@ -49,7 +50,7 @@ class H2 extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 26, bottom: 8),
-        child: Text(text, style: TextStyle(color: muted(context), fontSize: 15, fontWeight: FontWeight.w500)),
+        child: Tx(text, style: TextStyle(color: muted(context), fontSize: 15, fontWeight: FontWeight.w500)),
       );
 }
 
@@ -59,7 +60,7 @@ class H1 extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 4, bottom: 12),
-        child: Text(text, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w300, height: 1.1)),
+        child: Tx(text, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w300, height: 1.1)),
       );
 }
 
@@ -68,7 +69,7 @@ class Muted extends StatelessWidget {
   final double size;
   const Muted(this.text, {super.key, this.size = 14});
   @override
-  Widget build(BuildContext context) => Text(text, style: TextStyle(color: muted(context), fontSize: size));
+  Widget build(BuildContext context) => Tx(text, style: TextStyle(color: muted(context), fontSize: size));
 }
 
 /// Строка списка с линией снизу.
@@ -97,8 +98,8 @@ class TwoLine extends StatelessWidget {
   const TwoLine(this.title, [this.sub, Key? key]) : super(key: key);
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, height: 1.35)),
-        if (sub != null && sub!.isNotEmpty) Text(sub!, style: TextStyle(color: muted(context), fontSize: 13)),
+        Tx(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, height: 1.35)),
+        if (sub != null && sub!.isNotEmpty) Tx(sub!, style: TextStyle(color: muted(context), fontSize: 13)),
       ]);
 }
 
@@ -106,18 +107,18 @@ List<Widget> amtTexts(BuildContext c, Op o, {double size = 15}) {
   final s = TextStyle(fontSize: size, fontWeight: size > 20 ? FontWeight.w300 : FontWeight.w400);
   if (o.amt.isNotEmpty) {
     return o.amt
-        .map((x) => Text(money(x.a, x.c, sign: true), style: s.copyWith(color: x.a > 0 ? accent(c) : null)))
+        .map((x) => Tx(money(x.a, x.c, sign: true), style: s.copyWith(color: x.a > 0 ? accent(c) : null)))
         .toList();
   }
-  if (o.spent != null) return [Text('чек ${money(o.spent!.a, o.spent!.c)}', style: s)];
-  if (o.pa != null) return [Text('${money(o.pa!.a, o.pa!.c)} мимо сейфа', style: s)];
+  if (o.spent != null) return [Tx(txf('чек {0}', [money(o.spent!.a, o.spent!.c)]), style: s)];
+  if (o.pa != null) return [Tx(txf('{0} мимо сейфа', [money(o.pa!.a, o.pa!.c)]), style: s)];
   return [];
 }
 
 Widget statusDot(BuildContext c, String text, Color color) => Row(mainAxisSize: MainAxisSize.min, children: [
       Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
       const SizedBox(width: 5),
-      Text(text, style: TextStyle(color: color, fontSize: 13)),
+      Tx(text, style: TextStyle(color: color, fontSize: 13)),
     ]);
 
 Widget opStatus(BuildContext c, Op o) {
@@ -164,7 +165,7 @@ class Chips extends StatelessWidget {
         child: Wrap(spacing: 8, runSpacing: 8, children: [
           for (final o in opts)
             ChoiceChip(
-              label: Text(label?.call(o) ?? o),
+              label: Tx(label?.call(o) ?? o),
               selected: o == value,
               showCheckmark: false,
               onSelected: (_) => onSel(o),
@@ -179,7 +180,7 @@ class FieldLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 18, bottom: 6),
-        child: Text(text, style: TextStyle(color: muted(context), fontSize: 13)),
+        child: Tx(text, style: TextStyle(color: muted(context), fontSize: 13)),
       );
 }
 
@@ -202,8 +203,8 @@ class KV extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 120, child: Text(k, style: TextStyle(color: muted(context), fontSize: 15))),
-          Expanded(child: Text(v, style: const TextStyle(fontSize: 15))),
+          SizedBox(width: 120, child: Tx(k, style: TextStyle(color: muted(context), fontSize: 15))),
+          Expanded(child: Tx(v, style: const TextStyle(fontSize: 15))),
         ]),
       );
 }
@@ -214,7 +215,7 @@ void showOpSheet(BuildContext context, Op o) {
     final photo = o.photo != null && File(o.photo!).existsSync() ? File(o.photo!) : null;
     final remote = o.photo != null && photo == null && store.loggedIn;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(d.title(o), style: const TextStyle(fontSize: 22, height: 1.2)),
+      Tx(d.title(o), style: const TextStyle(fontSize: 22, height: 1.2)),
       const SizedBox(height: 6),
       opStatus(c, o),
       const SizedBox(height: 8),
@@ -230,15 +231,15 @@ void showOpSheet(BuildContext context, Op o) {
           final sum = o.items.fold(0.0, (s, it) => s + it.a);
           final base = (o.spent ?? (o.amt.isNotEmpty ? o.amt.first : null));
           final tot = base == null ? 0.0 : base.a.abs();
-          return Muted('Итого ${fmtNum(sum)}${tot > 0 ? ' из ${fmtNum(tot)} ${cl(base!.c)}' : ''}', size: 13);
+          return Muted(txf('Итого {0}{1}', [fmtNum(sum), tot > 0 ? txf(' из {0} {1}', [fmtNum(tot), cl(base!.c)]) : '']), size: 13);
         }),
       ],
-      if (o.via != null && o.via != o.who) KV('Взял', '${d.nm(o.via!)}${o.waitAck ? ' · ждёт «получил»' : (o.ack ? ' · получатель подтвердил' : '')}'),
+      if (o.via != null && o.via != o.who) KV('Взял', '${d.nm(o.via!)}${o.waitAck ? tx(' · ждёт «получил»') : (o.ack ? tx(' · получатель подтвердил') : '')}'),
       KV('Когда', when(o.t)),
       if (o.note.isNotEmpty) KV('Комментарий', o.note),
       if (o.due != null) KV('Вернуть до', day(o.due!)),
-      if (o.spent != null) KV('Потратил', '${money(o.spent!.a, o.spent!.c)} по чеку'),
-      if (o.pa != null) KV('Выдано', '${money(o.pa!.a, o.pa!.c)} лично CEO, ${o.ceoDebt ? 'в долг' : 'как вклад'}'),
+      if (o.spent != null) KV('Потратил', txf('{0} по чеку', [money(o.spent!.a, o.spent!.c)])),
+      if (o.pa != null) KV('Выдано', txf('{0} лично CEO, {1}', [money(o.pa!.a, o.pa!.c), o.ceoDebt ? tx('в долг') : tx('как вклад')])),
       if (o.dealer != null) KV('Долларист', o.dealer!),
       if (photo != null) ...[
         const SizedBox(height: 12),
@@ -256,20 +257,20 @@ void showOpSheet(BuildContext context, Op o) {
                     : ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.file(snap.data!)),
           ),
         ),
-      if (o.q != null && o.st == 'query') Padding(padding: const EdgeInsets.only(top: 10), child: Text('Уточнение: ${o.q}', style: TextStyle(color: errC(c)))),
-      if (store.sync.photosUp.contains(o.id)) Padding(padding: const EdgeInsets.only(top: 10), child: Text('Фото чека ещё не дошло до сервера. Оно хранится в телефоне и уйдёт само, когда будет связь.', style: TextStyle(color: warnC(c)))),
+      if (o.q != null && o.st == 'query') Padding(padding: const EdgeInsets.only(top: 10), child: Tx(txf('Уточнение: {0}', [o.q]), style: TextStyle(color: errC(c)))),
+      if (store.sync.photosUp.contains(o.id)) Padding(padding: const EdgeInsets.only(top: 10), child: Tx('Фото чека ещё не дошло до сервера. Оно хранится в телефоне и уйдёт само, когда будет связь.', style: TextStyle(color: warnC(c)))),
       if (store.isTreasurer && !store.selfSpace && (o.st == 'pend' || o.st == 'query'))
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: Wrap(spacing: 8, children: [
-            FilledButton(onPressed: () async { await store.confirmOp(o); if (c.mounted) Navigator.pop(c); }, child: Text(o.type == T.xfer ? 'Получил' : 'Подтвердить')),
-            if (o.st == 'pend') OutlinedButton(onPressed: () async { await queryDialog(c, o); if (c.mounted) Navigator.pop(c); }, child: const Text('На уточнение')),
+            FilledButton(onPressed: () async { await store.confirmOp(o); if (c.mounted) Navigator.pop(c); }, child: Tx(o.type == T.xfer ? 'Получил' : 'Подтвердить')),
+            if (o.st == 'pend') OutlinedButton(onPressed: () async { await queryDialog(c, o); if (c.mounted) Navigator.pop(c); }, child: const Tx('На уточнение')),
           ]),
         ),
       if ((!store.isTreasurer || store.selfSpace) && o.who == store.me && o.st == 'query')
         Padding(
           padding: const EdgeInsets.only(top: 12),
-          child: FilledButton(onPressed: () { Navigator.pop(c); fixSheet(context, o); }, child: const Text('Исправить')),
+          child: FilledButton(onPressed: () { Navigator.pop(c); fixSheet(context, o); }, child: const Tx('Исправить')),
         ),
       const H2('История'),
       for (final l in o.log)
@@ -277,7 +278,7 @@ void showOpSheet(BuildContext context, Op o) {
           padding: const EdgeInsets.only(bottom: 8),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Muted(when((l[0] as num).toInt()), size: 13),
-            Text('${l[1]}', style: const TextStyle(fontSize: 14)),
+            Tx('${l[1]}', style: const TextStyle(fontSize: 14)),
           ]),
         ),
       if (store.canCancelMine(o))
@@ -291,7 +292,7 @@ void showOpSheet(BuildContext context, Op o) {
               await store.cancelMine(o, why);
               if (c.mounted) Navigator.pop(c);
             },
-            child: const Text('Отменить мою заявку'),
+            child: const Tx('Отменить мою заявку'),
           ),
         ),
       if (store.canFix(o)) ...[
@@ -299,7 +300,7 @@ void showOpSheet(BuildContext context, Op o) {
         FilledButton.tonal(
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
           onPressed: () => fixChoice(context, o, c),
-          child: const Text('Исправить ошибку'),
+          child: const Tx('Исправить ошибку'),
         ),
         const SizedBox(height: 6),
         Muted(d.inReport(o.t)
@@ -312,7 +313,7 @@ void showOpSheet(BuildContext context, Op o) {
           child: OutlinedButton(
             style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
             onPressed: () async {
-              final why = await askReason(c, 'Запросить исправление?', 'Финансовый менеджер увидит вашу просьбу и исправит запись.', ok: 'Отправить', hint: 'Что не так, например: сумма 500, а не 5000');
+              final why = await askReason(c, 'Запросить исправление?', 'Финансовый менеджер увидит вашу просьбу и исправит запись.', ok: tx('Отправить'), hint: tx('Что не так, например: сумма 500, а не 5000'));
               if (why == null) return;
               await store.askFix(o, why);
               if (c.mounted) {
@@ -320,7 +321,7 @@ void showOpSheet(BuildContext context, Op o) {
                 toast(context, 'Просьба отправлена финансовому менеджеру');
               }
             },
-            child: const Text('Запросить исправление'),
+            child: const Tx('Запросить исправление'),
           ),
         ),
       if (o.active && !o.done && o.type != T.open && store.isTreasurer && !store.selfSpace) ...[
@@ -328,7 +329,7 @@ void showOpSheet(BuildContext context, Op o) {
         OutlinedButton(
           style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48), foregroundColor: errC(c)),
           onPressed: () => _cancelDialog(c, o),
-          child: const Text('Отменить операцию'),
+          child: const Tx('Отменить операцию'),
         ),
         const SizedBox(height: 6),
         const Muted('Запись не удаляется: она остаётся в журнале с пометкой «отменено» и перестаёт влиять на остаток.', size: 13),
@@ -342,15 +343,15 @@ Future<void> _cancelDialog(BuildContext c, Op o) async {
   final ok = await showDialog<bool>(
     context: c,
     builder: (dc) => AlertDialog(
-      title: const Text('Отменить операцию?'),
+      title: const Tx('Отменить операцию?'),
       content: TextField(
         controller: ctl,
         autofocus: true,
-        decoration: const InputDecoration(labelText: 'Причина', hintText: 'Например: ошибся в сумме'),
+        decoration: InputDecoration(labelText: tx('Причина'), hintText: tx('Например: ошибся в сумме')),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(dc, false), child: const Text('Назад')),
-        FilledButton(onPressed: () => Navigator.pop(dc, true), child: const Text('Отменить')),
+        TextButton(onPressed: () => Navigator.pop(dc, false), child: const Tx('Назад')),
+        FilledButton(onPressed: () => Navigator.pop(dc, true), child: const Tx('Отменить')),
       ],
     ),
   );
@@ -399,11 +400,11 @@ class _HoldButtonState extends State<HoldButton> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(widget.title),
-        content: Text(widget.text),
+        title: Tx(widget.title),
+        content: Tx(widget.text),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Отмена')),
-          FilledButton(style: FilledButton.styleFrom(backgroundColor: errC(c)), onPressed: () => Navigator.pop(c, true), child: const Text('Сбросить')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Tx('Отмена')),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: errC(c)), onPressed: () => Navigator.pop(c, true), child: const Tx('Сбросить')),
         ],
       ),
     );
@@ -427,7 +428,7 @@ class _HoldButtonState extends State<HoldButton> {
           clipBehavior: Clip.antiAlias,
           child: Stack(children: [
             FractionallySizedBox(widthFactor: _p.clamp(0, 1), child: Container(color: errC(context).withValues(alpha: 0.25))),
-            Center(child: Text(_p > 0 ? 'Держите…' : widget.label, style: TextStyle(color: errC(context), fontSize: 14))),
+            Center(child: Tx(_p > 0 ? 'Держите…' : widget.label, style: TextStyle(color: errC(context), fontSize: 14))),
           ]),
         ),
       );
@@ -441,15 +442,15 @@ Future<String?> askReason(BuildContext context, String title, String text, {Stri
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, set) => AlertDialog(
-        title: Text(title),
+        title: Tx(title),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(text),
+          Tx(text),
           const SizedBox(height: 12),
           TextField(controller: ctl, autofocus: true, onChanged: (_) => set(() {}), decoration: InputDecoration(hintText: hint)),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Назад')),
-          FilledButton(onPressed: ctl.text.trim().isEmpty ? null : () => Navigator.pop(c, ctl.text.trim()), child: Text(ok)),
+          TextButton(onPressed: () => Navigator.pop(c), child: const Tx('Назад')),
+          FilledButton(onPressed: ctl.text.trim().isEmpty ? null : () => Navigator.pop(c, ctl.text.trim()), child: Tx(ok)),
         ],
       ),
     ),
@@ -470,13 +471,13 @@ List<Widget> _fixInfo(BuildContext c, BuildContext root, Op o) {
               Navigator.pop(c);
               showOpSheet(root, x);
             },
-            child: Text(label),
+            child: Tx(label),
           ),
         );
   String sum(Op x) => [
         for (final a in x.amt) money(a.a, a.c),
-        if (x.spent != null) 'потратил ${money(x.spent!.a, x.spent!.c)}',
-        if (x.pa != null) 'выдано ${money(x.pa!.a, x.pa!.c)}',
+        if (x.spent != null) txf('потратил {0}', [money(x.spent!.a, x.spent!.c)]),
+        if (x.pa != null) txf('выдано {0}', [money(x.pa!.a, x.pa!.c)]),
       ].join(', ');
   final out = <Widget>[];
   final orig = d.op(o.fixOf ?? o.rev);
@@ -485,11 +486,11 @@ List<Widget> _fixInfo(BuildContext c, BuildContext root, Op o) {
     out.add(KV('Причина', o.fixWhy ?? '—'));
     if (o.fixOf != null) {
       out.add(KV('Было', '${d.title(orig)} · ${sum(orig)}'));
-      out.add(KV('Стало', '${d.title(o).replaceAll(' · исправление', '')} · ${sum(o)}'));
+      out.add(KV('Стало', '${d.title(o).replaceAll(tx(' · исправление'), '')} · ${sum(o)}'));
     } else {
       out.add(KV('Отменяет', '${d.title(orig)} · ${sum(orig)}'));
     }
-    if (o.st == 'fixwait') out.add(Text('Запись уже была в отчёте: ждёт «да» CEO', style: TextStyle(color: warnC(c))));
+    if (o.st == 'fixwait') out.add(Tx('Запись уже была в отчёте: ждёт «да» CEO', style: TextStyle(color: warnC(c))));
     out.add(link('Открыть исходную запись', orig));
     if (store.role == 'ceo' && o.st == 'fixwait') {
       out.add(Padding(
@@ -501,14 +502,14 @@ List<Widget> _fixInfo(BuildContext c, BuildContext root, Op o) {
                 if (c.mounted) Navigator.pop(c);
                 if (root.mounted) toast(root, 'Исправление утверждено');
               },
-              child: const Text('Утвердить')),
+              child: const Tx('Утвердить')),
           OutlinedButton(
               onPressed: () async {
                 await store.decideFix(o, false);
                 if (c.mounted) Navigator.pop(c);
                 if (root.mounted) toast(root, 'Исправление отклонено');
               },
-              child: const Text('Отклонить')),
+              child: const Tx('Отклонить')),
         ]),
       ));
     }
@@ -517,12 +518,12 @@ List<Widget> _fixInfo(BuildContext c, BuildContext root, Op o) {
   if (nw != null) {
     out.add(Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: Text(nw.st == 'fixwait' ? 'Исправление ждёт «да» CEO' : (nw.rev != null ? 'Исправлено: операции не было' : 'Исправлено → см. новую запись'), style: TextStyle(color: nw.st == 'fixwait' ? warnC(c) : errC(c))),
+      child: Tx(nw.st == 'fixwait' ? 'Исправление ждёт «да» CEO' : (nw.rev != null ? 'Исправлено: операции не было' : 'Исправлено → см. новую запись'), style: TextStyle(color: nw.st == 'fixwait' ? warnC(c) : errC(c))),
     ));
     if (nw.rev == null) out.add(link('Открыть новую запись', nw));
   }
   if (o.fixReq != null && o.fixedBy == null) {
-    out.add(Padding(padding: const EdgeInsets.only(top: 8), child: Text('Просят исправить: ${o.fixReq}', style: TextStyle(color: warnC(c)))));
+    out.add(Padding(padding: const EdgeInsets.only(top: 8), child: Tx('Просят исправить: ${o.fixReq}', style: TextStyle(color: warnC(c)))));
   }
   return out;
 }
@@ -541,12 +542,12 @@ Future<void> fixChoice(BuildContext root, Op o, [BuildContext? sheetCtx]) async 
     builder: (s) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Text('Исправить ошибку', style: TextStyle(fontSize: 22)),
+        const Tx('Исправить ошибку', style: TextStyle(fontSize: 22)),
         const SizedBox(height: 12),
-        FilledButton(onPressed: () => Navigator.pop(s, 'edit'), child: const Text('Исправить данные')),
+        FilledButton(onPressed: () => Navigator.pop(s, 'edit'), child: const Tx('Исправить данные')),
         const Muted('Сумма, валюта, человек, цель, дата — форма откроется с данными записи.', size: 13),
         const SizedBox(height: 12),
-        OutlinedButton(onPressed: () => Navigator.pop(s, 'none'), child: const Text('Операции не было')),
+        OutlinedButton(onPressed: () => Navigator.pop(s, 'none'), child: const Tx('Операции не было')),
         const Muted('Только сторно: запись перестаёт влиять на остаток и долги.', size: 13),
       ]),
     ),
@@ -557,7 +558,7 @@ Future<void> fixChoice(BuildContext root, Op o, [BuildContext? sheetCtx]) async 
     await openOpForm(root, fix: o);
     return;
   }
-  final why = await askReason(c, 'Операции не было?', 'Будет записано сторно. Исходная запись останется в журнале с пометкой «исправлено».', ok: 'Записать сторно', hint: 'Причина, например: записали дважды');
+  final why = await askReason(c, 'Операции не было?', 'Будет записано сторно. Исходная запись останется в журнале с пометкой «исправлено».', ok: tx('Записать сторно'), hint: tx('Причина, например: записали дважды'));
   if (why == null) return;
   await store.fixDone(o, null, why);
   close();

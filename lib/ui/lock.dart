@@ -1,3 +1,4 @@
+import '../i18n.dart';
 import 'package:flutter/material.dart';
 import 'package:local_auth/local_auth.dart';
 
@@ -105,10 +106,10 @@ class _PinScreenState extends State<PinScreen> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Text('Vault', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w300)),
+              const Tx('Vault', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w300)),
               Muted(whoLine(), size: 15),
               const SizedBox(height: 28),
-              Text(title, style: const TextStyle(fontSize: 17)),
+              Tx(title, style: const TextStyle(fontSize: 17)),
               const SizedBox(height: 16),
               Row(mainAxisSize: MainAxisSize.min, children: [
                 for (var i = 0; i < 4; i++)
@@ -123,7 +124,7 @@ class _PinScreenState extends State<PinScreen> {
                     ),
                   ),
               ]),
-              SizedBox(height: 28, child: Center(child: Text(msg, style: TextStyle(color: errC(context))))),
+              SizedBox(height: 28, child: Center(child: Tx(msg, style: TextStyle(color: errC(context))))),
               SizedBox(
                 width: 260,
                 child: GridView.count(
@@ -139,7 +140,7 @@ class _PinScreenState extends State<PinScreen> {
                               onPressed: () => _key(k),
                               child: k == 'del'
                                   ? const Icon(Icons.backspace_outlined)
-                                  : Text(k, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300)),
+                                  : Tx(k, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300)),
                             ),
                   ],
                 ),
@@ -211,7 +212,7 @@ class _LockScreenState extends State<LockScreen> {
       }
       setState(() => msg = 'Не получилось. Попробуйте ещё раз.');
     } catch (e) {
-      if (mounted) setState(() => msg = 'Отпечаток сейчас недоступен. ${store.data.pin != null ? 'Можно войти по PIN.' : 'Попробуйте ещё раз.'}');
+      if (mounted) setState(() => msg = txf('Отпечаток сейчас недоступен. {0}', [store.data.pin != null ? tx('Можно войти по PIN.') : tx('Попробуйте ещё раз.')]));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -228,7 +229,7 @@ class _LockScreenState extends State<LockScreen> {
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Text('Vault', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w300)),
+              const Tx('Vault', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w300)),
               Muted(whoLine(), size: 15),
               const SizedBox(height: 40),
               IconButton.filledTonal(
@@ -238,9 +239,9 @@ class _LockScreenState extends State<LockScreen> {
                 icon: const Icon(Icons.fingerprint),
               ),
               const SizedBox(height: 14),
-              const Text('Отпечаток пальца или лицо', style: TextStyle(fontSize: 16)),
-              SizedBox(height: 40, child: Center(child: Text(msg, textAlign: TextAlign.center, style: TextStyle(color: errC(context))))),
-              if (store.data.pin != null) TextButton(onPressed: () => setState(() => pin = true), child: const Text('Войти по PIN приложения')),
+              const Tx('Отпечаток пальца или лицо', style: TextStyle(fontSize: 16)),
+              SizedBox(height: 40, child: Center(child: Tx(msg, textAlign: TextAlign.center, style: TextStyle(color: errC(context))))),
+              if (store.data.pin != null) TextButton(onPressed: () => setState(() => pin = true), child: const Tx('Войти по PIN приложения')),
             ]),
           ),
         ),
@@ -254,7 +255,7 @@ class LockSettingsScreen extends StatelessWidget {
   const LockSettingsScreen({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Вход в приложение')),
+        appBar: AppBar(title: const Tx('Вход в приложение')),
         body: AnimatedBuilder(
           animation: store,
           builder: (c, _) => ListView(padding: const EdgeInsets.all(16), children: [
@@ -264,8 +265,8 @@ class LockSettingsScreen extends StatelessWidget {
             const SizedBox(height: 12),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Запасной PIN приложения'),
-              subtitle: const Text('Свой код из 4 цифр на случай, если отпечаток недоступен'),
+              title: const Tx('Запасной PIN приложения'),
+              subtitle: const Tx('Свой код из 4 цифр на случай, если отпечаток недоступен'),
               value: store.data.pin != null,
               onChanged: (v) async {
                 if (v) {
@@ -276,7 +277,7 @@ class LockSettingsScreen extends StatelessWidget {
               },
             ),
             if (store.data.pin != null)
-              LineRow(onTap: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const PinScreen(mode: PinMode.change))), left: const Text('Сменить PIN'), right: Icon(Icons.chevron_right, color: muted(c))),
+              LineRow(onTap: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const PinScreen(mode: PinMode.change))), left: const Tx('Сменить PIN'), right: Icon(Icons.chevron_right, color: muted(c))),
           ]),
         ),
       );
