@@ -411,6 +411,18 @@ class Store extends ChangeNotifier {
     await commit();
   }
 
+  /// Автор сам отменяет свою заявку, пока её не подтвердили. Остаётся в журнале.
+  bool canCancelMine(Op o) => (o.who == me || o.via == me) && (o.st == 'pend' || o.st == 'query' || o.st == 'draft') && !(isTreasurer && !selfSpace);
+
+  Future<void> cancelMine(Op o, String reason) async {
+    o
+      ..st = 'cancelled'
+      ..why = reason;
+    o.log.add([now(), 'Отменил автор ($myName): $reason']);
+    _mark('op', o.id);
+    await commit();
+  }
+
   Future<void> addRecount(Map<String, double> fact) async {
     final r = Recount(DateTime.now().millisecondsSinceEpoch, fact, data.balance());
     data.rc.add(r);

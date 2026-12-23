@@ -221,6 +221,13 @@ class DraftCard extends StatelessWidget {
         Wrap(spacing: 8, runSpacing: 8, children: [
           FilledButton(onPressed: () => openOpForm(context, type: o.type, who: o.who, draft: o), child: const Text('Дооформить')),
           if (cl.length < kClipsMax) OutlinedButton(onPressed: () => openVoice(context, to: o), child: const Text('+ запись')),
+          TextButton(
+            onPressed: () async {
+              final why = await askReason(context, 'Отменить черновик?', 'Сумма уйдёт из остатка, черновик останется в журнале с пометкой «отменил автор».');
+              if (why != null) await store.cancelMine(o, why);
+            },
+            child: Text('Отменить', style: TextStyle(color: errC(context))),
+          ),
         ]),
       ]),
     );

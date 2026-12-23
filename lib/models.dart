@@ -124,6 +124,7 @@ class Op {
   bool remind; // финменеджер напомнил дооформить черновик
   String? via; // кто взял физически, если взял для другого
   bool ack; // получатель подтвердил, что получил
+  String? why; // причина отмены автором
   List<List<dynamic>> log;
 
   Op({
@@ -152,6 +153,7 @@ class Op {
     this.remind = false,
     this.via,
     this.ack = false,
+    this.why,
     List<List<dynamic>>? log,
   }) : log = log ?? [];
 
@@ -189,6 +191,7 @@ class Op {
         if (remind) 'remind': true,
         if (via != null) 'via': via,
         if (ack) 'ack': true,
+        if (why != null) 'why': why,
         'log': log,
       };
 
@@ -218,6 +221,7 @@ class Op {
         remind: m['remind'] == true,
         via: m['via'] as String?,
         ack: m['ack'] == true,
+        why: m['why'] as String?,
         log: ((m['log'] as List?) ?? []).map((e) => List<dynamic>.from(e as List)).toList(),
       );
 }

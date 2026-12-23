@@ -78,6 +78,22 @@ class KassaApp extends StatelessWidget {
         darkTheme: _theme(Brightness.dark),
         themeMode: ThemeMode.system,
         locale: const Locale('ru'),
+        // Всё содержимое — над системными кнопками телефона (три кнопки или жесты), на любом устройстве.
+        builder: (context, child) {
+          final mq = MediaQuery.of(context);
+          final b = mq.viewPadding.bottom;
+          if (b <= 0 || child == null) return child ?? const SizedBox();
+          return ColoredBox(
+            color: Theme.of(context).colorScheme.surfaceContainer,
+            child: Padding(
+              padding: EdgeInsets.only(bottom: b),
+              child: MediaQuery(
+                data: mq.removePadding(removeBottom: true).removeViewPadding(removeBottom: true).copyWith(viewInsets: mq.viewInsets.copyWith(bottom: (mq.viewInsets.bottom - b).clamp(0.0, double.infinity))),
+                child: child,
+              ),
+            ),
+          );
+        },
         supportedLocales: const [Locale('ru')],
         localizationsDelegates: const [
           GlobalMaterialLocalizations.delegate,
@@ -248,27 +264,6 @@ class _ShellState extends State<Shell> {
                 ),
               ]),
               actions: const [SyncChip()],
-              bottom: store.hasSpaces
-                  ? PreferredSize(
-                      preferredSize: const Size.fromHeight(48),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: SegmentedButton<String>(
-                            showSelectedIcon: false,
-                            style: SegmentedButton.styleFrom(selectedBackgroundColor: c.primary.withValues(alpha: 0.15), visualDensity: VisualDensity.compact),
-                            segments: [
-                              ButtonSegment(value: 'work', label: Text(rightsNames[store.role] ?? store.role)),
-                              const ButtonSegment(value: 'self', label: Text('Сотрудник')),
-                            ],
-                            selected: {store.selfSpace ? 'self' : 'work'},
-                            onSelectionChanged: (v) => store.setSpace(v.first),
-                          ),
-                        ),
-                      ),
-                    )
-                  : null,
             ),
             // KeyedSubtree: при каждом изменении данных вкладки строятся заново.
             body: SafeArea(
@@ -281,6 +276,7 @@ class _ShellState extends State<Shell> {
                   return false;
                 },
                 child: Column(children: [
+                  if (store.hasSpaces) const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 8), child: SpaceSwitch()),
                   if (store.checking) CheckBanner(), // ignore: prefer_const_constructors
                   Expanded(child: IndexedStack(index: tab, children: [for (final t in tabs) KeyedSubtree(key: ValueKey('$ui${t.$1}'), child: t.$3)])),
                 ]),
@@ -321,5 +317,47 @@ Color roleColor(BuildContext c, String role) {
       return dark ? const Color(0xFFB9A3FF) : const Color(0xFF6A4CC8);
     default:
       return Theme.of(c).colorScheme.onSurface;
+  }
+}
+
+
+/// Переключатель «своя роль / Сотрудник». Ширина — по надписям; длинная переносится,
+/// и переключатель становится выше, чтобы текст был внутри рамки.
+class SpaceSwitch extends StatelessWidget {
+  const SpaceSwitch({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final work = rightsNames[store.role] ?? store.role;
+    const self = 'Сотрудник';
+    Widget seg(String v, String label, BorderRadius r) {
+      final on = (store.selfSpace ? 'self' : 'work') == v;
+      return Expanded(
+        flex: label.length.clamp(6, 40),
+        child: Material(
+          color: on ? c.primary.withValues(alpha: 0.15) : Colors.transparent,
+          borderRadius: r,
+          child: InkWell(
+            borderRadius: r,
+            onTap: () => store.setSpace(v),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              child: Center(child: Text(label, textAlign: TextAlign.center, softWrap: true, style: TextStyle(fontSize: 15, fontWeight: on ? FontWeight.w600 : FontWeight.w400, height: 1.2))),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(border: Border.all(color: c.outline.withValues(alpha: 0.6)), borderRadius: BorderRadius.circular(24)),
+      child: IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          seg('work', work, const BorderRadius.horizontal(left: Radius.circular(23))),
+          VerticalDivider(width: 1, thickness: 1, color: c.outline.withValues(alpha: 0.6)),
+          seg('self', self, const BorderRadius.horizontal(right: Radius.circular(23))),
+        ]),
+      ),
+    );
   }
 }

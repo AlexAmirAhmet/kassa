@@ -206,6 +206,14 @@ def allow(c, u, kind, did, b):
             b['ack'] = (old or {}).get('ack', False)  # «получил» ставит только получатель
         if old and old.get('st') in DONE:
             return None  # подтверждённое меняет только финансовый менеджер
+        # Автор отменяет свою неподтверждённую заявку (остаётся в журнале).
+        if b.get('st') == 'cancelled':
+            if not old or old.get('st') not in ('pend', 'query', 'draft'):
+                return None
+            nb = dict(old)
+            nb['st'] = 'cancelled'
+            nb['log'] = (old.get('log') or []) + [[now_ms(), f"Отменил автор ({u.get('name') or me}): {str(b.get('why') or '')[:200]}"]]
+            return nb
         # «Не оформлено» (диктофон): остаётся черновиком, пока автор не дооформит.
         b['st'] = 'draft' if b.get('st') == 'draft' and (not old or old.get('st') == 'draft') else 'pend'
         b['by'] = (old or {}).get('by', me)

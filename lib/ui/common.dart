@@ -267,6 +267,20 @@ void showOpSheet(BuildContext context, Op o) {
             Text('${l[1]}', style: const TextStyle(fontSize: 14)),
           ]),
         ),
+      if (store.canCancelMine(o))
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: OutlinedButton(
+            style: OutlinedButton.styleFrom(foregroundColor: errC(c), minimumSize: const Size.fromHeight(48)),
+            onPressed: () async {
+              final why = await askReason(c, 'Отменить мою заявку?', 'Заявка останется в журнале с пометкой «отменил автор».');
+              if (why == null) return;
+              await store.cancelMine(o, why);
+              if (c.mounted) Navigator.pop(c);
+            },
+            child: const Text('Отменить мою заявку'),
+          ),
+        ),
       if (o.active && o.type != T.open && store.isTreasurer && !store.selfSpace) ...[
         const SizedBox(height: 12),
         OutlinedButton(
@@ -375,4 +389,27 @@ class _HoldButtonState extends State<HoldButton> {
           ]),
         ),
       );
+}
+
+
+/// Спросить причину (обязательно). null — передумал.
+Future<String?> askReason(BuildContext context, String title, String text) async {
+  final ctl = TextEditingController();
+  return showDialog<String>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => AlertDialog(
+        title: Text(title),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(text),
+          const SizedBox(height: 12),
+          TextField(controller: ctl, autofocus: true, onChanged: (_) => set(() {}), decoration: const InputDecoration(hintText: 'Причина, например: ошибся, перезапишу')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Назад')),
+          FilledButton(onPressed: ctl.text.trim().isEmpty ? null : () => Navigator.pop(c, ctl.text.trim()), child: const Text('Отменить заявку')),
+        ],
+      ),
+    ),
+  );
 }

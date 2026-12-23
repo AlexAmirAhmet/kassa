@@ -141,6 +141,13 @@ def main():
 
 
 
+        # автор отменяет свою неподтверждённую заявку
+        call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'c1', 'body': {'id': 'c1', 'who': 'emp', 'type': 'take', 'st': 'pend', 'amt': [{'c': 'USD', 'a': -5}]}}]}, tok['emp'])
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'c1', 'body': {'id': 'c1', 'who': 'emp', 'st': 'cancelled', 'why': 'ошибся', 'amt': [{'c': 'USD', 'a': -999}]}}]}, tok['emp'])
+        c1 = [x for x in r['docs'] if x['id'] == 'c1'][-1]['body']
+        check('автор отменил свою заявку, сумма не подменена', c1['st'] == 'cancelled' and c1['amt'][0]['a'] == -5 and 'ошибся' in c1['log'][-1][1])
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'o_emp', 'body': {'id': 'o_emp', 'who': 'emp', 'st': 'cancelled'}}]}, tok['emp'])
+        check('подтверждённую автор не отменит', {'kind': 'op', 'id': 'o_emp'} in r['rejected'] or [x for x in r['docs'] if x['id'] == 'o_emp'][-1]['body']['st'] != 'cancelled')
         # взял для другого
         st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'f1', 'body': {'id': 'f1', 'who': 'emp2', 'via': 'emp', 'type': 'take', 'pur': 'Личное', 'st': 'pend', 'ack': True, 'amt': [{'c': 'USD', 'a': -10}]}}]}, tok['emp'])
         f1 = [x for x in r['docs'] if x['id'] == 'f1']
