@@ -34,6 +34,7 @@ ThemeData _theme(Brightness b) {
   final sf = dark ? const Color(0xFF15171A) : Colors.white;
   final ink = dark ? const Color(0xFFE8E9EB) : const Color(0xFF14161A);
   final line = dark ? const Color(0xFF26292D) : const Color(0xFFE2E2DF);
+  final line2 = dark ? const Color(0xFF3A3D44) : const Color(0xFFCDD1D7);
   final scheme = ColorScheme.fromSeed(seedColor: ac, brightness: b).copyWith(
     primary: ac,
     onPrimary: bg,
@@ -62,11 +63,31 @@ ThemeData _theme(Brightness b) {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(side: BorderSide(color: line), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
     ),
+    // Правило цвета: кнопки без заливки — тонкая рамка, синим только значок или слово.
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+      style: FilledButton.styleFrom(
+        backgroundColor: Colors.transparent,
+        foregroundColor: ink,
+        disabledBackgroundColor: Colors.transparent,
+        side: BorderSide(color: line2),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
     ),
-    chipTheme: ChipThemeData(side: BorderSide(color: line), shape: const StadiumBorder()),
-    navigationBarTheme: NavigationBarThemeData(backgroundColor: bg, indicatorColor: ac.withValues(alpha: 0.15), height: 64),
+    chipTheme: ChipThemeData(
+      color: WidgetStateProperty.all(Colors.transparent),
+      side: WidgetStateBorderSide.resolveWith((s) => BorderSide(color: s.contains(WidgetState.selected) ? ac : line2)),
+      labelStyle: TextStyle(color: ink.withValues(alpha: 0.7)),
+      secondaryLabelStyle: TextStyle(color: ac),
+      showCheckmark: false,
+      shape: const StadiumBorder(),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: bg,
+      indicatorColor: Colors.transparent,
+      height: 64,
+      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? ac : ink.withValues(alpha: 0.6))),
+      labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(fontSize: 12, color: s.contains(WidgetState.selected) ? ac : ink.withValues(alpha: 0.6))),
+    ),
     bottomSheetTheme: BottomSheetThemeData(backgroundColor: bg, surfaceTintColor: Colors.transparent),
   );
 }
@@ -229,10 +250,10 @@ class _ShellState extends State<Shell> {
       case 'admin':
         final openT = d.tickets.where((t) => t.st != 'Решено').length;
         return [
-          ('Люди', Icons.manage_accounts_outlined, AdminUsersTab(), 0),
+          ('Люди', Icons.people_outline, AdminUsersTab(listOnly: true), 0),
           ('Обращения', Icons.chat_bubble_outline, AdminTicketsTab(), openT),
           ('Сервер', Icons.dns_outlined, AdminServerTab(), 0),
-          ('Ещё', Icons.more_horiz, RoleMoreTab([('Режим проверки', 'Посмотреть приложение глазами другого', const ViewAsScreen(), 0)], tickets: false), 0),
+          ('Ещё', Icons.more_horiz, RoleMoreTab([('Права доступа', 'Кто CEO, менеджер, администратор', Scaffold(appBar: AppBar(), body: AdminUsersTab()), 0), ('Режим проверки', 'Посмотреть приложение глазами другого', const ViewAsScreen(), 0)], tickets: false), 0),
         ];
       default:
         return [
@@ -292,13 +313,8 @@ class _ShellState extends State<Shell> {
                 ]),
               ),
             ),
-            floatingActionButton: store.uiRole == 'treasurer' && store.data.ops.isNotEmpty
-                ? AnimatedSlide(
-                    offset: fab ? Offset.zero : const Offset(0, 2),
-                    duration: const Duration(milliseconds: 200),
-                    child: FloatingActionButton(onPressed: () => openOpForm(context), shape: const CircleBorder(), child: const Icon(Icons.add)),
-                  )
-                : null,
+            // У менеджера «+» нет: операции кассы — кнопками на главной, «Взял / Положил» — в пространстве «Сотрудник».
+            floatingActionButton: null,
             bottomNavigationBar: NavigationBar(
               selectedIndex: tab,
               onDestinationSelected: (i) => setState(() => tab = i),
@@ -345,14 +361,14 @@ class SpaceSwitch extends StatelessWidget {
       return Expanded(
         flex: label.length.clamp(6, 40),
         child: Material(
-          color: on ? c.primary.withValues(alpha: 0.15) : Colors.transparent,
-          borderRadius: r,
+          color: Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: r, side: BorderSide(color: on ? c.primary : Colors.transparent)),
           child: InkWell(
             borderRadius: r,
             onTap: () => store.setSpace(v),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-              child: Center(child: Tx(label, textAlign: TextAlign.center, softWrap: true, style: TextStyle(fontSize: 15, fontWeight: on ? FontWeight.w600 : FontWeight.w400, height: 1.2))),
+              child: Center(child: Tx(label, textAlign: TextAlign.center, softWrap: true, style: TextStyle(fontSize: 15, fontWeight: on ? FontWeight.w500 : FontWeight.w400, height: 1.2, color: on ? c.primary : c.onSurface.withValues(alpha: 0.6)))),
             ),
           ),
         ),

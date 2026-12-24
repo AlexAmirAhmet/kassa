@@ -122,13 +122,10 @@ Widget statusDot(BuildContext c, String text, Color color) => Row(mainAxisSize: 
     ]);
 
 Widget opStatus(BuildContext c, Op o) {
-  final color = o.st == 'draft'
-      ? (Theme.of(c).brightness == Brightness.dark ? const Color(0xFFB9A3FF) : const Color(0xFF6A4CC8))
-      : o.st == 'cancelled' || o.st == 'query'
-          ? errC(c)
-          : (o.st == 'pend' || o.st == 'fixwait' ? warnC(c) : (o.st == 'self' ? accent(c) : muted(c)));
+  // Правило цвета: обычные статусы серые; жёлтым — только то, что требует действия.
+  final color = o.st == 'query' || o.st == 'fixwait' ? warnC(c) : muted(c);
   final fixed = o.fixedBy != null && store.data.voided(o);
-  return statusDot(c, fixed ? 'исправлено' : (statusNames[o.st] ?? o.st), fixed ? errC(c) : color);
+  return statusDot(c, fixed ? 'исправлено' : (statusNames[o.st] ?? o.st), color);
 }
 
 class OpTile extends StatelessWidget {

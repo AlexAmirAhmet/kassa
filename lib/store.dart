@@ -448,7 +448,8 @@ class Store extends ChangeNotifier {
     if (v == null) {
       r.remove(c);
     } else {
-      r[c] = {'v': v, 't': now()};
+      final old = r[c] is Map ? r[c] as Map : null;
+      r[c] = {'v': v, 't': now(), 'by': myName, if (old != null) 'pv': old['v'], if (old != null) 'pt': old['t'], if (old != null) 'pb': old['by']};
     }
     data.cfg['rates'] = r;
     _mark('cfg', 'main');

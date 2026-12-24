@@ -662,10 +662,14 @@ class AppData {
       if (u != null && z != null && u.a != 0) r[z.c] = Rate((z.a / u.a).abs(), o.t, 'exch');
     }
     final man = (cfg['rates'] as Map?) ?? {};
+    // Курс дня от менеджера: действует, если вписан позже последнего обмена.
     man.forEach((c, v) {
-      if (r.containsKey(c) || v is! Map) return;
+      if (v is! Map) return;
       final k = (v['v'] as num?)?.toDouble();
-      if (k != null && k > 0) r[c as String] = Rate(k, (v['t'] as num?)?.toInt() ?? 0, 'manual');
+      final t = (v['t'] as num?)?.toInt() ?? 0;
+      if (k == null || k <= 0) return;
+      final ex = r[c];
+      if (ex == null || ex.src != 'exch' || t > ex.t) r[c as String] = Rate(k, t, 'manual');
     });
     return r;
   }

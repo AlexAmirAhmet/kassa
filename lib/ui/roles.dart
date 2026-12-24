@@ -397,7 +397,7 @@ class TicketTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LineRow(
         onTap: () => ticketSheet(context, t, admin: admin),
-        left: TwoLine('${admin ? '${store.data.nm(t.who)} · ' : ''}${t.topic}${t.urg == 'Срочно' ? tx(' · срочно') : ''}', '${when(t.t)} · ${t.text}'),
+        left: TwoLine('${admin ? '${store.data.nm(t.who)} · ' : ''}${t.topic}${t.urg == 'Срочно' ? tx(tx(' · срочно')) : ''}', '${when(t.t)} · ${t.text}'),
         right: statusDot(context, t.st.toLowerCase(), ticketColor(context, t.st)),
       );
 }
@@ -582,7 +582,9 @@ class CeoLimitsScreen extends StatelessWidget {
 class AdminUsersTab extends StatefulWidget {
   /// Финменеджер: добавляет и приглашает сотрудников, права не меняет.
   final bool manager;
-  const AdminUsersTab({super.key, this.manager = false});
+  /// Администратор, вкладка «Люди»: только список со статусом, без правки.
+  final bool listOnly;
+  const AdminUsersTab({super.key, this.manager = false, this.listOnly = false});
   @override
   State<AdminUsersTab> createState() => _AdminUsersTabState();
 }
@@ -625,7 +627,7 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
     if (!logins.containsKey(person)) return const Muted('нет входа', size: 12);
     final a = ago[person];
     if (a == null) return const Muted('ещё не входил', size: 12);
-    if (a < 120) return statusDot(c, 'онлайн', const Color(0xFF2FA866));
+    if (a < 120) return statusDot(c, 'онлайн', accent(c));
     final t = DateTime.now().subtract(Duration(seconds: a)).millisecondsSinceEpoch;
     final txt = a < 3600 ? txf('был {0} мин назад', [a ~/ 60]) : txf('был {0}', [when(t)]);
     return statusDot(c, txt, muted(c));
@@ -786,21 +788,22 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: store,
         builder: (c, _) => ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
-          H1(widget.manager ? 'Люди' : 'Люди и права'),
-          Muted(widget.manager ? 'Новых людей добавляете вы: имя, должность, приглашение. Права выбирает администратор.' : 'Имя, должность и права меняет администратор. Нажмите на человека.'),
+          H1(widget.manager || widget.listOnly ? 'Люди' : 'Права доступа'),
+          if (!widget.listOnly)
+            Muted(widget.manager ? 'Новых людей добавляете вы: имя, должность, приглашение. Права выбирает администратор.' : 'Нажмите на человека: права, вход, номера. Новых людей добавляет финансовый менеджер.'),
           const SizedBox(height: 8),
           for (final p in store.data.ranked(store.data.people.where((p) => p.st != 'rejected')))
             LineRow(
-              onTap: widget.manager && (p.rights != 'employee' || p.id == store.me) ? null : () => _edit(p),
+              onTap: widget.listOnly || (widget.manager && (p.rights != 'employee' || p.id == store.me)) ? null : () => _edit(p),
               left: TwoLine('${p.n}${p.st == 'off' ? ' · отключён' : p.st == 'wait' ? ' · ждёт CEO' : ''}', [p.r, if (logins[p.id] != null) 'вход: ${logins[p.id]}'].where((x) => x.isNotEmpty).join(' · ')),
               right: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                statusDot(c, rightsNames[p.rights] ?? p.rights, p.rights == 'employee' ? muted(c) : accent(c)),
+                statusDot(c, rightsNames[p.rights] ?? p.rights, muted(c)),
                 if (!widget.manager) ...[const SizedBox(height: 4), _seen(c, p.id)],
               ]),
             ),
           const SizedBox(height: 14),
-          FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: () => _edit(null), child: const Tx('Добавить человека')),
-          if (!widget.manager) ...[
+          if (widget.manager) FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: () => _edit(null), child: const Tx('Добавить человека')),
+          if (!widget.manager && !widget.listOnly) ...[
             const H2('Что дают права'),
             const LineRow(left: Tx('Сотрудник'), right: Muted('свои операции и заявки')),
             const LineRow(left: Tx('Финансовый менеджер'), right: Muted('подтверждает, ведёт учёт, добавляет людей')),

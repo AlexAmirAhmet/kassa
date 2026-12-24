@@ -12,7 +12,7 @@ const _curs = ['TMT', 'USD', 'RUB', 'Другая'];
 String _cl(String c) => c == 'Другая' ? 'Другая' : cl(c);
 
 /// Выбор типа операции, потом форма.
-Future<void> openOpForm(BuildContext context, {String? type, String? who, Op? draft, Op? fix}) async {
+Future<void> openOpForm(BuildContext context, {String? type, String? who, Op? draft, Op? fix, String? ceoDir}) async {
   var t = type ?? fix?.type;
   t ??= await sheet<String>(
     context,
@@ -46,7 +46,7 @@ Future<void> openOpForm(BuildContext context, {String? type, String? who, Op? dr
   );
   if (t == null || !context.mounted) return;
   final tt = t;
-  await sheet(context, (c) => OpForm(type: tt, who: who, draft: draft, fix: fix));
+  await sheet(context, (c) => OpForm(type: tt, who: who, draft: draft, fix: fix, ceoDir: ceoDir));
 }
 
 class OpForm extends StatefulWidget {
@@ -54,7 +54,8 @@ class OpForm extends StatefulWidget {
   final String? who;
   final Op? draft; // дооформить голосовой черновик
   final Op? fix; // исправить подтверждённую запись (сторно + новая)
-  const OpForm({super.key, required this.type, this.who, this.draft, this.fix});
+  final String? ceoDir; // «Дал» / «Забрал» — с кнопок кассы
+  const OpForm({super.key, required this.type, this.who, this.draft, this.fix, this.ceoDir});
   @override
   State<OpForm> createState() => _OpFormState();
 }
@@ -95,6 +96,7 @@ class _OpFormState extends State<OpForm> {
     }
     final f = widget.fix;
     if (f != null) _prefill(f);
+    if (widget.ceoDir != null) dir = widget.ceoDir!;
     for (final x in [a, r, ga, ra, cx, why]) {
       x.addListener(() => setState(() {}));
     }
