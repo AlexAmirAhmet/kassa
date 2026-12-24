@@ -194,7 +194,15 @@ class ContactButton extends StatelessWidget {
         ]);
         break;
       case 'wa':
-        icon = Icon(Icons.whatsapp, size: 24, color: callGreen(context));
+        // Значка WhatsApp в Flutter больше нет: пузырь с трубкой.
+        icon = SizedBox(
+          width: 24,
+          height: 24,
+          child: Stack(alignment: Alignment.center, children: [
+            Icon(Icons.mode_comment_outlined, size: 24, color: callGreen(context)),
+            Padding(padding: const EdgeInsets.only(bottom: 2), child: Icon(Icons.call, size: 11, color: callGreen(context))),
+          ]),
+        );
         break;
       case 'tg':
         icon = Icon(Icons.telegram, size: 24, color: accent(context));
