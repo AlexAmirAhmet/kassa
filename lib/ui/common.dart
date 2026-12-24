@@ -233,7 +233,9 @@ void showOpSheet(BuildContext context, Op o) {
           final tot = base == null ? 0.0 : base.a.abs();
           return Muted(txf('Итого {0}{1}', [fmtNum(sum), tot > 0 ? txf(' из {0} {1}', [fmtNum(tot), cl(base!.c)]) : '']), size: 13);
         }),
+        ..._leftoverInfo(c, context, o),
       ],
+      ..._salInfo(o),
       if (o.via != null && o.via != o.who) KV('Взял', '${d.nm(o.via!)}${o.waitAck ? tx(' · ждёт «получил»') : (o.ack ? tx(' · получатель подтвердил') : '')}'),
       KV('Когда', when(o.t)),
       if (o.note.isNotEmpty) KV('Комментарий', o.note),
@@ -563,4 +565,50 @@ Future<void> fixChoice(BuildContext root, Op o, [BuildContext? sheetCtx]) async 
   await store.fixDone(o, null, why);
   close();
   if (root.mounted) toast(root, store.data.inReport(o.t) ? 'Сторно ждёт «да» CEO' : 'Сторно записано');
+}
+
+
+/// Остаток «Расхода компании»: сколько не расписано по Контексту и вернули ли его.
+List<Widget> _leftoverInfo(BuildContext c, BuildContext root, Op o) {
+  final d = store.data;
+  final left = d.leftover(o);
+  if (left <= 0) return [];
+  final cur = o.amt.first.c;
+  final back = d.returned(o);
+  final rest = left - back;
+  final rets = d.returnsOf(o);
+  final out = <Widget>[
+    KV('Остаток', '${fmtNum(left)} ${cl(cur)}'),
+    for (final r in rets) KV('Вернул', '${fmtNum(r.amt.first.a)} ${cl(cur)} · ${when(r.t)}${r.st == 'pend' ? tx(' · ждёт подтверждения') : ''}'),
+  ];
+  final can = o.done || o.st == 'pend';
+  if (rest > 0.004 && can && (o.who == store.me || (store.isTreasurer && !store.selfSpace)) && o.fixedBy == null) {
+    out.add(Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: FilledButton.tonal(
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+        onPressed: () async {
+          await store.returnLeftover(o, double.parse(rest.toStringAsFixed(2)));
+          if (c.mounted) Navigator.pop(c);
+          if (root.mounted) toast(root, txf('Остаток {0} {1} записан в сейф', [fmtNum(rest), cl(cur)]));
+        },
+        child: Tx(txf('Вернул остаток {0} {1}', [fmtNum(rest), cl(cur)])),
+      ),
+    ));
+  } else if (rest <= 0.004) {
+    out.add(Muted('Остаток вернули в сейф', size: 13));
+  }
+  return out;
+}
+
+/// ЗП: сколько взято из оклада за месяц.
+List<Widget> _salInfo(Op o) {
+  if (o.type != T.sal) return [];
+  final d = store.data;
+  final p = d.person(o.who);
+  final sal = p?.sal;
+  if (sal == null) return [const KV('Оклад', 'не задан')];
+  final taken = d.salTaken(o.who, d.salKey(o), sal.c);
+  if (taken == null) return [KV('Оклад', '${fmtNum(sal.a)} ${cl(sal.c)}')];
+  return [KV('Оклад', txf('взял {0} из {1} {2} за {3}', [fmtNum(taken), fmtNum(sal.a), cl(sal.c), tx(o.month ?? '').toLowerCase()]))];
 }

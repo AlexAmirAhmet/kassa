@@ -27,7 +27,7 @@ Future<void> openOpForm(BuildContext context, {String? type, String? who, Op? dr
         crossAxisSpacing: 8,
         childAspectRatio: 2.1,
         children: [
-          for (final e in T.names.entries.where((e) => store.uiRole == 'treasurer' || [T.take, T.put, T.ret, T.rep].contains(e.key) || (store.role == 'ceo' && e.key == T.ceo)))
+          for (final e in T.names.entries.where((e) => store.uiRole == 'treasurer' || [T.take, T.put, T.ret, T.rep, T.sal].contains(e.key) || (store.role == 'ceo' && e.key == T.ceo)))
             OutlinedButton(
               style: OutlinedButton.styleFrom(
                 alignment: Alignment.centerLeft,
@@ -367,7 +367,34 @@ class _OpFormState extends State<OpForm> {
       } else if (widget.draft != null) {
         await store.completeDraft(widget.draft!, o, photoTmp: photo);
       } else {
-        await store.addOp(o, photoTmp: photo);
+        final ex = _salExcess();
+        if (ex != null && ex > 0.004 && o.amt.isNotEmpty) {
+          // ЗП сверх оклада: разница — личный долг, входит в лимит.
+          final n = o.amt.first.a.abs(), cc0 = o.amt.first.c;
+          final part = double.parse((n - ex).toStringAsFixed(2));
+          final debt = Op(
+            id: '${store.newId()}d',
+            t: o.t,
+            by: o.by,
+            who: o.who,
+            type: T.take,
+            pur: 'Личное',
+            amt: [Amt(cc0, -double.parse(ex.toStringAsFixed(2)))],
+            note: 'ЗП сверх оклада · ${o.month ?? ''}',
+            st: o.st,
+            salOf: part > 0.004 ? o.id : null,
+            log: [...o.log, [ts, 'Сверх оклада — личный долг']],
+          );
+          if (part > 0.004) {
+            o.amt = [Amt(cc0, -part)];
+            await store.addOp(o, photoTmp: photo);
+            await store.addOp(debt);
+          } else {
+            await store.addOp(debt, photoTmp: photo);
+          }
+        } else {
+          await store.addOp(o, photoTmp: photo);
+        }
       }
     } catch (e) {
       setState(() {
@@ -380,6 +407,53 @@ class _OpFormState extends State<OpForm> {
     final m = ScaffoldMessenger.of(context);
     Navigator.pop(context);
     m.showSnackBar(SnackBar(content: Tx(o.st == 'fixwait' ? 'Исправление ждёт «да» CEO' : (o.st == 'pend' ? 'Заявка отправлена на подтверждение' : (fx != null ? 'Исправлено' : 'Записано'))), behavior: SnackBarBehavior.floating));
+  }
+
+  /// Оклад: (оклад, уже взято за месяц, осталось в валюте операции). null — оклад не задан.
+  (Amt, double?, double?)? _salState() {
+    if (widget.type != T.sal || pay != 'Сейф') return null;
+    final d = store.data;
+    final sal = d.person(who)?.sal;
+    if (sal == null) return null;
+    final taken = d.salTaken(who, d.salKeyFor(now(), month), sal.c);
+    if (taken == null) return (sal, null, null);
+    final rest = sal.a - taken;
+    return (sal, taken, d.conv(rest < 0 ? 0 : rest, sal.c, cur(c)));
+  }
+
+  /// Сколько из этой ЗП сверх оклада, в валюте операции.
+  double? _salExcess() {
+    if (widget.type != T.sal || pay != 'Сейф' || widget.fix != null || widget.draft != null) return null;
+    final st = _salState();
+    final n = parseNum(a.text) ?? 0;
+    if (st == null || st.$3 == null || n <= 0) return null;
+    final ex = n - st.$3!;
+    return ex > 0.004 ? ex : null;
+  }
+
+  List<Widget> _salHint() {
+    if (pay != 'Сейф') return [];
+    final st = _salState();
+    if (st == null) {
+      return [Padding(padding: const EdgeInsets.only(top: 6), child: Tx('Оклад не задан: ЗП не сверяется с окладом. Оклад задаёт CEO в «Лимитах».', style: TextStyle(color: warnC(context), fontSize: 13)))];
+    }
+    final (sal, taken, rest) = st;
+    if (taken == null) return [Muted(txf('Оклад {0} {1}. Нет курса, чтобы сверить с окладом.', [fmtNum(sal.a), cl(sal.c)]), size: 13)];
+    final out = <Widget>[Muted(txf('Оклад {0} {1}: за {2} уже взято {3}, осталось {4}', [fmtNum(sal.a), cl(sal.c), tx(month).toLowerCase(), fmtNum(taken), fmtNum(sal.a - taken < 0 ? 0 : sal.a - taken)]), size: 13)];
+    final ex = _salExcess();
+    if (ex != null) {
+      out.add(Tx(txf('Сверх оклада {0} {1} запишется как личный долг и войдёт в лимит.', [fmtNum(ex), cl(cur(c))]), style: TextStyle(color: warnC(context), fontSize: 13)));
+      final p = store.data.person(who);
+      final l = p?.limUsd;
+      final k = store.data.rates()[cur(c)];
+      if (l != null && k != null) {
+        final after = store.data.heldUsd(who) + ex / k.v;
+        if (after > l + 0.5) {
+          out.add(Tx(txf('Сверх лимита: у {0} лимит {1}, с этой суммой будет ≈ {2}. Нужно согласие финансового менеджера.', [p!.n, money(l, 'USD'), money(after.roundToDouble(), 'USD')]), style: TextStyle(color: errC(context), fontSize: 13)));
+        }
+      }
+    }
+    return out;
   }
 
   String? _limitWarn() {
@@ -552,8 +626,10 @@ class _OpFormState extends State<OpForm> {
             items: [for (final m in months) DropdownMenuItem(value: m, child: Tx(m))],
             onChanged: (v) => setState(() => month = v ?? month),
           ),
-          const FieldLabel('Кто выдал'),
-          Chips(opts: const ['Сейф', 'CEO лично'], value: pay, onSel: (v) => setState(() => pay = v)),
+          if (store.uiRole == 'treasurer') ...[
+            const FieldLabel('Кто выдал'),
+            Chips(opts: const ['Сейф', 'CEO лично'], value: pay, onSel: (v) => setState(() => pay = v)),
+          ],
           if (pay == 'CEO лично') ...[
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
@@ -565,6 +641,7 @@ class _OpFormState extends State<OpForm> {
             const Muted('Без галочки считается вкладом CEO. Остаток сейфа не меняется.'),
           ],
           _amount(a, c, (v) => c = v, 'Сумма'),
+          ..._salHint(),
           _note(),
         ]);
         break;

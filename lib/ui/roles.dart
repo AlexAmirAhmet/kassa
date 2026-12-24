@@ -10,6 +10,7 @@ import '../store.dart';
 import '../sync.dart';
 import '../update.dart';
 import 'common.dart';
+import 'help.dart';
 import 'lock.dart';
 import 'more.dart';
 import 'op_form.dart';
@@ -232,6 +233,16 @@ class RoleMoreTab extends StatelessWidget {
         LineRow(onTap: () => push(context, const LockSettingsScreen()), left: const TwoLine('Вход в приложение', 'Отпечаток пальца, запасной PIN'), right: Icon(Icons.chevron_right, color: muted(context))),
         LineRow(onTap: () => push(context, const ServerScreen()), left: TwoLine('Сервер', 'Вход: ${store.sync.login ?? ''}'), right: Icon(Icons.chevron_right, color: muted(context))),
         LineRow(onTap: () => push(context, const UpdateScreen()), left: const TwoLine('Обновления', 'Версия и обновление'), right: Icon(Icons.chevron_right, color: muted(context))),
+        LineRow(
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HelpScreen())),
+          left: const TwoLine('Инструкция', 'Как работать в Vault'),
+          right: Icon(Icons.chevron_right, color: muted(context)),
+        ),
+        LineRow(
+          onTap: () => sheet(context, (c) => const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [H1('Тема оформления'), ThemeChips()])),
+          left: TwoLine('Тема оформления', themeN.value == 'light' ? 'Светлая' : 'Тёмная'),
+          right: Icon(Icons.chevron_right, color: muted(context)),
+        ),
         LineRow(
           onTap: () => sheet(context, (c) => const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [H1('Язык'), LangChips()])),
           left: TwoLine('Язык', kLangs[appLang] ?? ''),
@@ -519,24 +530,32 @@ class CeoLimitsScreen extends StatelessWidget {
 
   Future<void> _edit(BuildContext context, Person p) async {
     final u = TextEditingController(text: p.limUsd == null ? '' : fmtNum(p.limUsd!).replaceAll('\u00A0', ''));
+    final sa = TextEditingController(text: p.sal == null ? '' : fmtNum(p.sal!.a).replaceAll('\u00A0', ''));
+    var sc = p.sal?.c ?? 'TMT';
     await sheet(
       context,
-      (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      (c) => StatefulBuilder(builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Tx(txf('Лимит: {0}', [p.n]), style: const TextStyle(fontSize: 22)),
         const Muted('Один лимит в долларах. Любая валюта, которую человек берёт, пересчитывается в \$ по текущему курсу.'),
         const FieldLabel('Лимит, \$'),
         TextField(controller: u, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: InputDecoration(hintText: tx('пусто — без лимита'))),
+        const FieldLabel('Оклад в месяц'),
+        Chips(opts: const ['TMT', 'USD'], value: sc, label: (k) => cl(k), onSel: (v) => set(() => sc = v)),
+        TextField(controller: sa, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: InputDecoration(hintText: tx('пусто — оклад не задан'))),
+        const Muted('ЗП из сейфа засчитывается в оклад месяца. Всё, что сверх оклада, становится личным долгом и входит в лимит.', size: 13),
         const SizedBox(height: 16),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
           onPressed: () async {
             final a = parseNum(u.text);
+            final s2 = parseNum(sa.text);
             await store.setLimit(p, a != null && a > 0 ? a : null);
+            await store.setSalary(p, s2 != null && s2 > 0 ? Amt(sc, s2) : null);
             if (c.mounted) Navigator.pop(c);
           },
           child: const Tx('Сохранить'),
         ),
-      ]),
+      ])),
     );
   }
 
@@ -546,11 +565,11 @@ class CeoLimitsScreen extends StatelessWidget {
         body: AnimatedBuilder(
           animation: store,
           builder: (c, _) => ListView(padding: const EdgeInsets.all(16), children: [
-            const Muted('Сколько человек может держать у себя без согласия (личный долг и подотчёт вместе), в долларах. Нажмите на человека, чтобы изменить.'),
+            const Muted('Сколько человек может держать у себя без согласия (личный долг и подотчёт вместе), в долларах, и его оклад в месяц. Нажмите на человека, чтобы изменить.'),
             for (final p in store.data.ranked(store.data.people.where((p) => p.st == 'on')))
               LineRow(
                 onTap: () => _edit(c, p),
-                left: TwoLine(p.n, p.r),
+                left: TwoLine(p.n, p.sal == null ? txf('оклад не задан{0}', [p.r.isEmpty ? '' : ' · ${p.r}']) : txf('оклад {0} {1}', [fmtNum(p.sal!.a), cl(p.sal!.c)])),
                 right: p.limUsd == null ? const Muted('без лимита') : Tx(money(p.limUsd!, 'USD')),
               ),
           ]),
@@ -561,7 +580,9 @@ class CeoLimitsScreen extends StatelessWidget {
 // ======================= администратор =======================
 
 class AdminUsersTab extends StatefulWidget {
-  const AdminUsersTab({super.key});
+  /// Финменеджер: добавляет и приглашает сотрудников, права не меняет.
+  final bool manager;
+  const AdminUsersTab({super.key, this.manager = false});
   @override
   State<AdminUsersTab> createState() => _AdminUsersTabState();
 }
@@ -624,7 +645,10 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
           const FieldLabel('Должность (необязательно)'),
           TextField(controller: pos, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: tx('Как называется его работа'))),
           const FieldLabel('Права'),
-          Chips(opts: rightsNames.keys.toList(), value: rights, label: (k) => rightsNames[k]!, onSel: (v) => set(() => rights = v)),
+          if (widget.manager)
+            Muted(txf('{0} · права выбирает администратор', [tx(rightsNames[rights] ?? rights)]))
+          else
+            Chips(opts: rightsNames.keys.toList(), value: rights, label: (k) => rightsNames[k]!, onSel: (v) => set(() => rights = v)),
           if (p != null && p.st != 'wait') ...[
             const FieldLabel('Статус'),
             Chips(opts: const ['on', 'off'], value: st, label: (k) => k == 'on' ? tx('активен') : tx('отключён'), onSel: (v) => set(() => st = v)),
@@ -636,9 +660,9 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
             onPressed: () async {
               if (p == null) {
                 if (name.text.trim().isEmpty) return;
-                await store.addPerson(name.text.trim(), pos.text.trim(), rights: rights);
+                await store.addPerson(name.text.trim(), pos.text.trim(), rights: widget.manager ? 'employee' : rights);
               } else {
-                await store.editPerson(p, name: name.text.trim(), pos: pos.text.trim(), rights: rights, st: st);
+                await store.editPerson(p, name: name.text.trim(), pos: pos.text.trim(), rights: widget.manager ? null : rights, st: st);
               }
               if (c.mounted) Navigator.pop(c);
             },
@@ -654,8 +678,8 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
               },
               child: const Tx('Пригласить по ссылке'),
             ),
-            const SizedBox(height: 10),
-            OutlinedButton(
+            if (!widget.manager) const SizedBox(height: 10),
+            if (!widget.manager) OutlinedButton(
               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
               onPressed: () {
                 Navigator.pop(c);
@@ -762,26 +786,27 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: store,
         builder: (c, _) => ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
-          const H1('Люди и права'),
-          const Muted('Имя, должность и права меняет администратор. Нажмите на человека.'),
+          H1(widget.manager ? 'Люди' : 'Люди и права'),
+          Muted(widget.manager ? 'Новых людей добавляете вы: имя, должность, приглашение. Права выбирает администратор.' : 'Имя, должность и права меняет администратор. Нажмите на человека.'),
           const SizedBox(height: 8),
           for (final p in store.data.ranked(store.data.people.where((p) => p.st != 'rejected')))
             LineRow(
-              onTap: () => _edit(p),
+              onTap: widget.manager && (p.rights != 'employee' || p.id == store.me) ? null : () => _edit(p),
               left: TwoLine('${p.n}${p.st == 'off' ? ' · отключён' : p.st == 'wait' ? ' · ждёт CEO' : ''}', [p.r, if (logins[p.id] != null) 'вход: ${logins[p.id]}'].where((x) => x.isNotEmpty).join(' · ')),
               right: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 statusDot(c, rightsNames[p.rights] ?? p.rights, p.rights == 'employee' ? muted(c) : accent(c)),
-                const SizedBox(height: 4),
-                _seen(c, p.id),
+                if (!widget.manager) ...[const SizedBox(height: 4), _seen(c, p.id)],
               ]),
             ),
           const SizedBox(height: 14),
           FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: () => _edit(null), child: const Tx('Добавить человека')),
-          const H2('Что дают права'),
-          const LineRow(left: Tx('Сотрудник'), right: Muted('свои операции и заявки')),
-          const LineRow(left: Tx('Финансовый менеджер'), right: Muted('подтверждает, ведёт учёт')),
-          const LineRow(left: Tx('CEO'), right: Muted('видит всё, утверждает людей, лимиты')),
-          const LineRow(left: Tx('Администратор'), right: Muted('права, входы, обращения')),
+          if (!widget.manager) ...[
+            const H2('Что дают права'),
+            const LineRow(left: Tx('Сотрудник'), right: Muted('свои операции и заявки')),
+            const LineRow(left: Tx('Финансовый менеджер'), right: Muted('подтверждает, ведёт учёт, добавляет людей')),
+            const LineRow(left: Tx('CEO'), right: Muted('видит всё, утверждает людей, лимиты')),
+            const LineRow(left: Tx('Администратор'), right: Muted('права, входы, обращения')),
+          ],
         ]),
       );
 }

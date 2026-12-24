@@ -135,6 +135,8 @@ class Op {
   String? fixWhy; // причина исправления
   String? fixReq; // автор просит исправить: причина
   String? want; // какой статус будет после «да» CEO
+  String? retOf; // возврат остатка по расходу с этим номером
+  String? salOf; // ЗП сверх оклада: долг к зарплате с этим номером
   List<List<dynamic>> log;
 
   Op({
@@ -171,6 +173,8 @@ class Op {
     this.fixWhy,
     this.fixReq,
     this.want,
+    this.retOf,
+    this.salOf,
     List<Item>? items,
     List<List<dynamic>>? log,
   })  : log = log ?? [],
@@ -221,6 +225,8 @@ class Op {
         if (fixWhy != null) 'fixWhy': fixWhy,
         if (fixReq != null) 'fixReq': fixReq,
         if (want != null) 'want': want,
+        if (retOf != null) 'retOf': retOf,
+        if (salOf != null) 'salOf': salOf,
         if (items.isNotEmpty) 'items': items.map((e) => e.toJson()).toList(),
         'log': log,
       };
@@ -259,6 +265,8 @@ class Op {
         fixWhy: m['fixWhy'] as String?,
         fixReq: m['fixReq'] as String?,
         want: m['want'] as String?,
+        retOf: m['retOf'] as String?,
+        salOf: m['salOf'] as String?,
         items: ((m['items'] as List?) ?? []).map((e) => Item.fromJson(e as Map)).toList(),
         log: ((m['log'] as List?) ?? []).map((e) => List<dynamic>.from(e as List)).toList(),
       );
@@ -271,11 +279,12 @@ class Person {
   String st; // on / off / wait / rejected
   String rights;
   Map<String, double>? lim;
-  Person({required this.id, required this.n, this.r = '', this.st = 'on', this.lim, String? rights}) : rights = rights ?? 'employee';
+  Amt? sal; // оклад в месяц, задаёт CEO
+  Person({required this.id, required this.n, this.r = '', this.st = 'on', this.lim, this.sal, String? rights}) : rights = rights ?? 'employee';
 
   /// Лимит в долларах (старые лимиты по валютам: берём только доллары).
   double? get limUsd => lim?['USD'];
-  Map<String, dynamic> toJson() => {'id': id, 'n': n, 'r': r, 'st': st, 'rights': rights, if (lim != null) 'lim': lim};
+  Map<String, dynamic> toJson() => {'id': id, 'n': n, 'r': r, 'st': st, 'rights': rights, if (lim != null) 'lim': lim, if (sal != null) 'sal': {'c': sal!.c, 'a': sal!.a}};
   static Person fromJson(Map m) => Person(
         id: m['id'] as String,
         n: m['n'] as String,
@@ -283,6 +292,7 @@ class Person {
         st: (m['st'] ?? 'on') as String,
         rights: m['rights'] as String?,
         lim: m['lim'] == null ? null : (m['lim'] as Map).map((k, v) => MapEntry(k as String, (v as num).toDouble())),
+        sal: m['sal'] is Map ? Amt((m['sal'] as Map)['c'] as String, ((m['sal'] as Map)['a'] as num).toDouble()) : null,
       );
 }
 
@@ -517,6 +527,66 @@ class AppData {
 
   /// Просьбы авторов исправить подтверждённое.
   List<Op> fixRequests() => sorted().where((o) => o.fixReq != null && o.fixedBy == null && o.done).toList();
+
+  // ---------- остаток расхода ----------
+  /// Сколько осталось от «Расхода компании» после Контекста (0 — всё расписано или Контекста нет).
+  double leftover(Op o) {
+    if (o.type != T.take || o.pur != 'Расход компании' || o.items.isEmpty || o.amt.isEmpty || !o.active) return 0;
+    final sum = o.items.fold<double>(0, (t, it) => t + it.a);
+    final left = o.amt.first.a.abs() - sum;
+    return left > 0.004 ? left : 0;
+  }
+
+  /// Возвраты остатка по этому расходу.
+  List<Op> returnsOf(Op o) => ops.where((x) => x.retOf == o.id && x.active).toList();
+
+  double returned(Op o) => returnsOf(o).fold<double>(0, (t, x) => t + (x.amt.isEmpty ? 0 : x.amt.first.a));
+
+  /// Расходы, по которым остаток ещё не вернули.
+  List<Op> leftoverOpen() => sorted().where((o) => leftover(o) - returned(o) > 0.004 && o.fixedBy == null).toList();
+
+  // ---------- оклад ----------
+  /// Месяц, за который ЗП: номер года*12+месяц (декабрьская ЗП, выданная в январе, — прошлый год).
+  int salKey(Op o) => salKeyFor(o.t, o.month);
+
+  int salKeyFor(int t, String? month) {
+    final d = DateTime.fromMillisecondsSinceEpoch(t);
+    final m = months.indexOf(month ?? '');
+    if (m < 0) return d.year * 12 + d.month - 1;
+    final y = m > d.month - 1 + 1 ? d.year - 1 : d.year;
+    return y * 12 + m;
+  }
+
+  /// Перевод суммы между валютами по текущему курсу (null — курса нет).
+  double? conv(double a, String from, String to) {
+    if (from == to) return a;
+    final r = rates();
+    final kf = r[from], kt = r[to];
+    if (kf == null || kt == null || kf.v <= 0) return null;
+    return a / kf.v * kt.v;
+  }
+
+  /// Сколько ЗП человек получил за месяц, в валюте оклада (null — не перевести по курсу).
+  double? salTaken(String who, int key, String cur, {String? except}) {
+    var t = 0.0;
+    for (final o in ops) {
+      if (o.type != T.sal || o.who != who || !o.active || o.id == except || salKey(o) != key) continue;
+      final x = o.pay == 'ceo' ? o.pa : (o.amt.isEmpty ? null : o.amt.first);
+      if (x == null) continue;
+      final v = conv(x.a.abs(), x.c, cur);
+      if (v == null) return null;
+      t += v;
+    }
+    return t;
+  }
+
+  /// Люди, получившие ЗП в этом месяце без оклада.
+  List<Person> salNoOklad() {
+    final now = DateTime.now();
+    final key = now.year * 12 + now.month - 1;
+    final ids = {for (final o in ops) if (o.type == T.sal && o.active && salKey(o) == key) o.who};
+    return people.where((p) => ids.contains(p.id) && p.sal == null).toList();
+  }
 
   Map<String, double> balance({int? until}) {
     final b = <String, double>{};

@@ -6,6 +6,7 @@ import '../models.dart';
 import '../store.dart';
 import '../update.dart';
 import 'common.dart';
+import 'help.dart';
 import 'lock.dart';
 import 'roles.dart';
 import 'server.dart';
@@ -31,12 +32,23 @@ class MoreTab extends StatelessWidget {
       item('Пересчёт сейфа', 'Ввести факт и сверить с расчётом', const RecountScreen()),
       item('Курсы валют', 'Курс к доллару для общей суммы', const RatesScreen()),
       item('Начальные долги', 'Перенести долги из старого учёта', const OldDebtsScreen()),
-      item('Пользователи', 'Добавить, отключить', const UsersScreen()),
+      item('Пользователи', 'Добавить, пригласить, отключить',
+          store.loggedIn ? Scaffold(appBar: AppBar(), body: const AdminUsersTab(manager: true)) : const UsersScreen()),
       item('Лимиты', 'Сколько можно держать без согласия, в \$', const LimitsScreen()),
       item('Обращение к администратору', 'Ошибка, вопрос, предложение', const TicketsScreen()),
       item('Вход в приложение', 'Отпечаток пальца, запасной PIN', const LockSettingsScreen()),
       item('Сервер', store.loggedIn ? 'Вход: ${store.sync.login}' : 'Вход и синхронизация', const ServerScreen()),
       item('Обновления', txf('Версия {0} · сборка {1}', [kVersionName, kBuild]), const UpdateScreen()),
+      LineRow(
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HelpScreen())),
+        left: const TwoLine('Инструкция', 'Как работать в Vault'),
+        right: Icon(Icons.chevron_right, color: muted(context)),
+      ),
+      LineRow(
+        onTap: () => sheet(context, (c) => const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [H1('Тема оформления'), ThemeChips()])),
+        left: TwoLine('Тема оформления', themeN.value == 'light' ? 'Светлая' : 'Тёмная'),
+        right: Icon(Icons.chevron_right, color: muted(context)),
+      ),
       LineRow(
         onTap: () => sheet(context, (c) => const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [H1('Язык'), LangChips()])),
         left: TwoLine('Язык', kLangs[appLang] ?? ''),

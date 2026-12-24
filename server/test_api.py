@@ -86,8 +86,20 @@ def main():
         rep = [x for x in r['docs'] if x['id'] == 'r1'][-1]['body']
         check('CEO отмечает прочитанным, но текст не меняет', rep['st'] == 'Прочитан' and rep['c'] == 'x')
 
-        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'new0', 'body': {'id': 'new0', 'n': 'Н', 'st': 'on'}}]}, tok['fm'])
-        check('финменеджер не может добавить человека', {'kind': 'person', 'id': 'new0'} in r['rejected'])
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'new0', 'body': {'id': 'new0', 'n': 'Н', 'st': 'on', 'rights': 'ceo', 'lim': {'USD': 9}}}]}, tok['fm'])
+        n0 = [x for x in r['docs'] if x['id'] == 'new0'][-1]['body']
+        check('финменеджер добавляет человека — всегда «Сотрудник», без лимита', n0['rights'] == 'employee' and 'lim' not in n0 and n0['st'] == 'on')
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'new0', 'body': dict(n0, n='Нурлан', r='Мойщик', rights='admin')}]}, tok['fm'])
+        n0 = [x for x in r['docs'] if x['id'] == 'new0'][-1]['body']
+        check('финменеджер меняет имя и должность, но не права', n0['n'] == 'Нурлан' and n0['r'] == 'Мойщик' and n0['rights'] == 'employee')
+        st, r = call('/api/invite', {'person': 'new0', 'login': 'nurlan'}, tok['fm'])
+        check('финменеджер приглашает сотрудника', st == 200 and r.get('invite'))
+        st, _ = call('/api/invite', {'person': 'boss', 'login': 'bossx'}, tok['fm'])
+        check('финменеджер не приглашает CEO', st == 403)
+        call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'new0', 'body': dict(n0, sal={'c': 'TMT', 'a': 5000})}]}, tok['boss'])
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'new0', 'body': dict(n0, sal={'c': 'TMT', 'a': 99999})}]}, tok['fm'])
+        n0 = [x for x in r['docs'] if x['id'] == 'new0'][-1]['body']
+        check('оклад ставит CEO, финменеджер не меняет', n0.get('sal') == {'c': 'TMT', 'a': 5000.0})
         call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'new1', 'body': {'id': 'new1', 'n': 'Новый', 'st': 'on', 'rights': 'employee'}}]}, tok['adm'])
         st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['adm'])
         nw = [x for x in r['docs'] if x['id'] == 'new1'][-1]['body']
@@ -246,8 +258,8 @@ def main():
         st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['adm'])
         check('включил админ — новый ждёт CEO', [x for x in r['docs'] if x['id'] == 'nx3'][-1]['body']['st'] == 'wait')
         # приглашение
-        st, r = call('/api/invite', {'person': 'nx1', 'login': 'nx1'}, tok['fm'])
-        check('пригласить может только админ', st == 403)
+        st, r = call('/api/invite', {'person': 'nx1', 'login': 'nx1'}, tok['emp'])
+        check('сотрудник пригласить не может', st == 403)
         st, r = call('/api/invite', {'person': 'nx1', 'login': 'nx1'}, tok['adm'])
         inv = r.get('invite', '')
         check('приглашение выдано', st == 200 and len(inv) == 9)

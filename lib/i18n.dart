@@ -35,6 +35,38 @@ Future<void> setLang(String l) async {
   } catch (_) {}
 }
 
+/// Тема: тёмная по умолчанию у всех, в настройках можно выбрать светлую.
+final themeN = ValueNotifier<String>('dark');
+
+Future<File> _themeFile() async => File('${(await getApplicationDocumentsDirectory()).path}/theme.txt');
+
+Future<void> loadTheme() async {
+  try {
+    final f = await _themeFile();
+    if (await f.exists() && (await f.readAsString()).trim() == 'light') themeN.value = 'light';
+  } catch (_) {}
+}
+
+Future<void> setTheme(String t) async {
+  themeN.value = t;
+  try {
+    await (await _themeFile()).writeAsString(t);
+  } catch (_) {}
+}
+
+/// Выбор темы: Тёмная · Светлая.
+class ThemeChips extends StatelessWidget {
+  const ThemeChips({super.key});
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+        valueListenable: themeN,
+        builder: (c, t, _) => Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final e in const {'dark': 'Тёмная', 'light': 'Светлая'}.entries)
+            ChoiceChip(label: Text(tx(e.value)), selected: e.key == t, showCheckmark: false, onSelected: (_) => setTheme(e.key)),
+        ]),
+      );
+}
+
 /// Как Text, только с переводом.
 class Tx extends StatelessWidget {
   final String data;

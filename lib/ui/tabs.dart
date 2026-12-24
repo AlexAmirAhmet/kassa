@@ -120,6 +120,18 @@ class HomeTab extends StatelessWidget {
             left: Tx(txf('{0}: подотчёт без отчёта', [p.n])),
             right: Tx(debtTxt(d.pstat(p.id).v), style: TextStyle(color: warnC(context))),
           ),
+        for (final o in d.leftoverOpen())
+          LineRow(
+            onTap: () => showOpSheet(context, o),
+            left: Tx(txf('{0}: остаток расхода не вернули', [d.nm(o.who)])),
+            right: Tx('${fmtNum(d.leftover(o) - d.returned(o))} ${cl(o.amt.first.c)}', style: TextStyle(color: warnC(context))),
+          ),
+        for (final p in d.salNoOklad())
+          LineRow(
+            onTap: () => showPersonSheet(context, p),
+            left: Tx(txf('{0}: взял ЗП, оклад не задан', [p.n])),
+            right: Muted('CEO → Лимиты', size: 13),
+          ),
         if (d.rc.isNotEmpty)
           LineRow(
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RecountScreen())),

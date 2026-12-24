@@ -216,6 +216,37 @@ class Store extends ChangeNotifier {
     await commit();
   }
 
+  /// Оклад в месяц — задаёт CEO.
+  Future<void> setSalary(Person p, Amt? sal) async {
+    p.sal = sal;
+    _mark('person', p.id);
+    await commit();
+  }
+
+  /// «Вернул остаток» по расходу компании: связанная запись «Положил».
+  Future<Op> returnLeftover(Op o, double left) async {
+    final ts = now();
+    final r = Op(
+      id: newId(),
+      t: ts,
+      by: me,
+      who: o.who,
+      type: T.put,
+      amt: [Amt(o.amt.first.c, left)],
+      note: 'Остаток по расходу',
+      st: isTreasurer && !selfSpace ? (o.who == me ? 'self' : 'ok') : 'pend',
+      src: 'Возврат',
+      retOf: o.id,
+      log: [
+        [ts, 'Вернул остаток по расходу: $myName'],
+      ],
+    );
+    data.ops.add(r);
+    _mark('op', r.id);
+    await commit();
+    return r;
+  }
+
   Future<void> editPerson(Person p, {String? name, String? pos, String? rights, String? st}) async {
     if (name != null && name.isNotEmpty) p.n = name;
     if (pos != null) p.r = pos;

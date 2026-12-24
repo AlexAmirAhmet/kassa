@@ -185,4 +185,27 @@ void main() {
     expect(kTr['en']!.length, kTr['tk']!.length);
     expect(kTr['en']!.length, kTr['uz']!.length);
   });
+
+  test('остаток расхода и возврат', () {
+    final e = Op(id: 'e', t: 10, by: 'a', who: 'a', type: T.take, pur: 'Расход компании', st: 'ok', amt: [const Amt('TMT', -1800)], items: [Item('Печь', 900), Item('Меси', 700)]);
+    final d = AppData(ops: [e]);
+    expect(d.leftover(e), 200);
+    expect(d.leftoverOpen().length, 1);
+    d.ops.add(Op(id: 'r', t: 11, by: 'a', who: 'a', type: T.put, src: 'Возврат', st: 'pend', amt: [const Amt('TMT', 200)], retOf: 'e'));
+    expect(d.returned(e), 200);
+    expect(d.leftoverOpen(), isEmpty);
+    expect(d.balance()['TMT'], -1600);
+  });
+
+  test('оклад: ЗП за месяц в валюте оклада', () {
+    final t = DateTime(2026, 12, 20).millisecondsSinceEpoch;
+    final d = AppData(people: [Person(id: 'e', n: 'E', sal: const Amt('TMT', 5000))], ops: [
+      Op(id: 's1', t: t, by: 'f', who: 'e', type: T.sal, kind: 'Аванс', month: 'Декабрь', pay: 'safe', st: 'ok', amt: [const Amt('TMT', -2000)]),
+      Op(id: 's2', t: t, by: 'f', who: 'e', type: T.sal, kind: 'Зарплата', month: 'Ноябрь', pay: 'safe', st: 'ok', amt: [const Amt('TMT', -5000)]),
+    ]);
+    expect(d.salTaken('e', d.salKeyFor(t, 'Декабрь'), 'TMT'), 2000);
+    expect(d.salKeyFor(DateTime(2027, 1, 3).millisecondsSinceEpoch, 'Декабрь'), d.salKeyFor(t, 'Декабрь'));
+    expect(d.salNoOklad(), isEmpty);
+    expect(Person.fromJson(d.people.first.toJson()).sal!.a, 5000);
+  });
 }

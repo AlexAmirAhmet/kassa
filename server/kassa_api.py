@@ -372,23 +372,40 @@ def allow(c, u, kind, did, b):
             if b.get('rights') in ROLES:
                 c.execute('UPDATE users SET role=? WHERE person=?', (b['rights'], did))
             if old:
-                b['lim'] = old.get('lim')  # лимиты ставит только CEO
+                b['lim'] = old.get('lim')  # лимиты и оклад ставит только CEO
+                b['sal'] = old.get('sal')
             else:
                 # Утверждение CEO — по настройке администратора (по умолчанию не нужно).
                 b['st'] = 'wait' if (get_doc(c, 'cfg', 'main') or {}).get('ceoApprove') else 'on'
                 b.pop('lim', None)
+                b.pop('sal', None)
+            return b
+        if role == 'treasurer' and not old:
+            # Финменеджер добавляет людей: всегда «Сотрудник», права выбирает администратор.
+            b['rights'] = 'employee'
+            b['st'] = 'wait' if (get_doc(c, 'cfg', 'main') or {}).get('ceoApprove') else 'on'
+            b.pop('lim', None)
+            b.pop('sal', None)
             return b
         if not old:
-            return None  # новых людей добавляет только администратор
+            return None
         nb = dict(old)
         if role == 'ceo':
             if b.get('st') in ('on', 'off', 'rejected'):
                 nb['st'] = b['st']
             nb['lim'] = b.get('lim')
+            sal = b.get('sal')
+            nb['sal'] = {'c': str(sal.get('c'))[:8], 'a': float(sal.get('a') or 0)} if isinstance(sal, dict) and float(sal.get('a') or 0) > 0 else None
             return nb
         if role == 'treasurer':
             if old.get('st') in ('on', 'off') and b.get('st') in ('on', 'off'):
                 nb['st'] = b['st']
+            urow = c.execute('SELECT role FROM users WHERE person=?', (did,)).fetchone()
+            if old.get('rights', 'employee') == 'employee' and not (urow and urow[0] != 'employee'):
+                # имя и должность сотрудников; права не меняет
+                if str(b.get('n') or '').strip():
+                    nb['n'] = str(b['n']).strip()[:80]
+                nb['r'] = str(b.get('r') or '')[:80]
             return nb
         return None
     if kind == 'ticket':
@@ -802,12 +819,15 @@ INV_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 
 def api_invite(c, u, body):
     """Администратор приглашает человека: одноразовый код на 48 часов. Свой код входа человек задаёт сам."""
-    if u['role'] != 'admin' or u.get('real'):
-        raise ApiError(403, 'Только администратор')
+    if u['role'] not in ('admin', 'treasurer') or u.get('real'):
+        raise ApiError(403, 'Только администратор или финансовый менеджер')
     person = str(body.get('person', ''))
     p = get_doc(c, 'person', person)
     if not p:
         raise ApiError(400, 'Нет такого человека')
+    urow = c.execute('SELECT role FROM users WHERE person=?', (person,)).fetchone()
+    if u['role'] == 'treasurer' and (p.get('rights', 'employee') != 'employee' or (urow and urow[0] != 'employee')):
+        raise ApiError(403, 'Приглашать можно только сотрудников')
     if body.get('revoke'):
         c.execute('UPDATE invites SET used=1 WHERE person=? AND used=0', (person,))
         audit(c, u['login'], 'invite_revoke', person)
@@ -907,7 +927,7 @@ def api_arch(c, u, path, body):
 
 
 def api_users(c, u):
-    if u['role'] not in ('admin', 'ceo'):
+    if u['role'] not in ('admin', 'ceo', 'treasurer'):
         raise ApiError(403, 'Нет доступа')
     rows = c.execute('SELECT u.login,u.person,u.role,u.active,MAX(t.last) FROM users u LEFT JOIN tokens t ON t.login=u.login GROUP BY u.login ORDER BY u.login').fetchall()
     n = now_ms()

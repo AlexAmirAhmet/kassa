@@ -20,6 +20,7 @@ Future<void> main() async {
   await Crash.install();
   lastCrash = await Crash.takeLast();
   await loadLang();
+  await loadTheme();
   runApp(const KassaApp());
 }
 
@@ -73,14 +74,14 @@ ThemeData _theme(Brightness b) {
 class KassaApp extends StatelessWidget {
   const KassaApp({super.key});
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<String>(valueListenable: langN, builder: (c, l, _) => _app(l));
+  Widget build(BuildContext context) => AnimatedBuilder(animation: Listenable.merge([langN, themeN]), builder: (c, _) => _app(langN.value));
 
   Widget _app(String l) => MaterialApp(
         title: 'Vault',
         debugShowCheckedModeBanner: false,
         theme: _theme(Brightness.light),
         darkTheme: _theme(Brightness.dark),
-        themeMode: ThemeMode.system,
+        themeMode: themeN.value == 'light' ? ThemeMode.light : ThemeMode.dark,
         locale: Locale(l == 'en' || l == 'uz' ? l : 'ru'),
         // Всё содержимое — над системными кнопками телефона (три кнопки или жесты), на любом устройстве.
         builder: (context, child) {
