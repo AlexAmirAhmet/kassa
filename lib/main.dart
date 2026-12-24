@@ -7,6 +7,7 @@ import 'i18n.dart';
 import 'models.dart';
 import 'store.dart';
 import 'sync.dart';
+import 'ui/contacts.dart';
 import 'ui/dash.dart';
 import 'ui/lock.dart';
 import 'ui/more.dart';
@@ -85,8 +86,8 @@ ThemeData _theme(Brightness b) {
       backgroundColor: bg,
       indicatorColor: Colors.transparent,
       height: 64,
-      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? ac : ink.withValues(alpha: 0.6))),
-      labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(fontSize: 12, color: s.contains(WidgetState.selected) ? ac : ink.withValues(alpha: 0.6))),
+      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(size: 24, color: s.contains(WidgetState.selected) ? ac : ink.withValues(alpha: 0.6))),
+      labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(fontSize: 11, color: s.contains(WidgetState.selected) ? ac : ink.withValues(alpha: 0.6))),
     ),
     bottomSheetTheme: BottomSheetThemeData(backgroundColor: bg, surfaceTintColor: Colors.transparent),
   );
@@ -223,11 +224,13 @@ class _ShellState extends State<Shell> {
     final openReq = d.ops.where((o) => o.st == 'pend' || o.st == 'query' || o.st == 'draft').length + d.fixRequests().length;
     final myQuery = d.ops.where((o) => o.who == me && o.st == 'query').length;
     final mine = ('Мои заявки', Icons.inbox_outlined, MyRequestsTab(), myQuery);
+    final link = ('Связь', Icons.call_outlined, ContactsTab(), 0);
     if (store.selfSpace) {
       // Пространство «Сотрудник»: свои операции, долг, подотчёт, заявки.
       return [
         ('Главная', Icons.home_outlined, EmpHomeTab(toRequests: () => go(1)), 0),
         if (store.role == 'ceo') ('Мои движения', Icons.swap_horiz, CeoMovesTab(), 0) else mine,
+        link,
         ('Ещё', Icons.more_horiz, RoleMoreTab([], tickets: store.role != 'admin'), 0),
       ];
     }
@@ -236,6 +239,7 @@ class _ShellState extends State<Shell> {
         return [
           ('Главная', Icons.home_outlined, EmpHomeTab(toRequests: () => go(1)), 0),
           mine,
+          link,
           ('Ещё', Icons.more_horiz, RoleMoreTab([]), 0),
         ];
       case 'ceo':
@@ -245,6 +249,7 @@ class _ShellState extends State<Shell> {
           ('Обзор', Icons.donut_large_outlined, CeoHomeTab(toReports: () => go(1)), 0),
           ('Отчёты', Icons.receipt_long_outlined, CeoReportsTab(), unread),
           ('Люди', Icons.people_outline, PeopleTab(), 0),
+          link,
           ('Ещё', Icons.more_horiz, RoleMoreTab([('Новые люди', 'Утвердить или отклонить', ApproveScreen(), wait), ('Лимиты', 'Сколько можно держать без согласия, в \$', CeoLimitsScreen(), 0)]), wait),
         ];
       case 'admin':
@@ -253,6 +258,7 @@ class _ShellState extends State<Shell> {
           ('Люди', Icons.people_outline, AdminUsersTab(listOnly: true), 0),
           ('Обращения', Icons.chat_bubble_outline, AdminTicketsTab(), openT),
           ('Сервер', Icons.dns_outlined, AdminServerTab(), 0),
+          link,
           ('Ещё', Icons.more_horiz, RoleMoreTab([('Права доступа', 'Кто CEO, менеджер, администратор', Scaffold(appBar: AppBar(), body: AdminUsersTab()), 0), ('Режим проверки', 'Посмотреть приложение глазами другого', const ViewAsScreen(), 0)], tickets: false), 0),
         ];
       default:
@@ -260,7 +266,8 @@ class _ShellState extends State<Shell> {
           ('Главная', Icons.home_outlined, HomeTab(goTab: go), 0),
           ('Заявки', Icons.inbox_outlined, RequestsTab(), openReq),
           ('Люди', Icons.people_outline, PeopleTab(), 0),
-          ('Журнал', Icons.list, JournalTab(), 0),
+          ('Журнал', Icons.format_list_bulleted, JournalTab(), 0),
+          link,
           ('Ещё', Icons.more_horiz, MoreTab(), 0),
         ];
     }

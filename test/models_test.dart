@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kassa/i18n_core.dart';
 import 'package:kassa/i18n_data.dart';
+import 'package:kassa/link.dart';
 import 'package:kassa/models.dart';
 
 Op op(String type, List<Amt> amt, {String who = 'fm', String? pur, int? due, Amt? spent, String? kind, String st = 'ok'}) =>
@@ -207,5 +208,17 @@ void main() {
     expect(d.salKeyFor(DateTime(2027, 1, 3).millisecondsSinceEpoch, 'Декабрь'), d.salKeyFor(t, 'Декабрь'));
     expect(d.salNoOklad(), isEmpty);
     expect(Person.fromJson(d.people.first.toJson()).sal!.a, 5000);
+  });
+
+  test('связь: контакты человека, номера 1 и 2', () {
+    final p = Person(id: 'a', n: 'A', cn: [Contact('tel', '+993 61 00-00-01'), Contact('wa', '1'), Contact('tel', '+99362000002', false), Contact('tg', '@aziz')]);
+    final q = Person.fromJson(p.toJson());
+    expect(q.cn.length, 4);
+    expect(q.phones, ['+993 61 00-00-01', '+99362000002']);
+    expect(phoneOf(q, '1'), '+993 61 00-00-01');
+    expect(phoneOf(q, '3'), isNull);
+    expect(digits(phoneOf(q, '2')!), '99362000002');
+    expect(q.cn[2].pin, isFalse);
+    expect(Person.fromJson({'id': 'b', 'n': 'B'}).cn, isEmpty);
   });
 }

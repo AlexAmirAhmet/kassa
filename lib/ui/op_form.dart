@@ -8,7 +8,7 @@ import '../models.dart';
 import '../store.dart';
 import 'common.dart';
 
-const _curs = ['TMT', 'USD', 'RUB', 'Другая'];
+const _curs = ['TMT', 'USD']; // в формах только ман и доллар; другая валюта — только у старых записей
 String _cl(String c) => c == 'Другая' ? 'Другая' : cl(c);
 
 /// Выбор типа операции, потом форма.
@@ -176,7 +176,7 @@ class _OpFormState extends State<OpForm> {
           style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300),
           decoration: const InputDecoration(hintText: '0'),
         ),
-        Chips(opts: _curs, value: curVal, onSel: (v) => setState(() => onCur(v)), label: _cl),
+        Chips(opts: [..._curs, if (!_curs.contains(curVal)) curVal], value: curVal, onSel: (v) => setState(() => onCur(v)), label: _cl),
         if (curVal == 'Другая')
           Padding(
             padding: const EdgeInsets.only(top: 8),

@@ -272,6 +272,16 @@ class Op {
       );
 }
 
+/// Контакт для вкладки «Связь». tel — номер; wa/tg — «1»/«2» (номер телефона) или ник @; imo — без значения.
+class Contact {
+  String t; // tel / wa / tg / imo / oth
+  String v;
+  bool pin;
+  Contact(this.t, [this.v = '', this.pin = true]);
+  Map<String, dynamic> toJson() => {'t': t, 'v': v, 'pin': pin};
+  static Contact fromJson(Map m) => Contact((m['t'] ?? 'oth') as String, (m['v'] ?? '') as String, m['pin'] == true);
+}
+
 class Person {
   String id;
   String n;
@@ -280,11 +290,17 @@ class Person {
   String rights;
   Map<String, double>? lim;
   Amt? sal; // оклад в месяц, задаёт CEO
-  Person({required this.id, required this.n, this.r = '', this.st = 'on', this.lim, this.sal, String? rights}) : rights = rights ?? 'employee';
+  List<Contact> cn; // «Связь»: телефоны и мессенджеры
+  Person({required this.id, required this.n, this.r = '', this.st = 'on', this.lim, this.sal, String? rights, List<Contact>? cn})
+      : rights = rights ?? 'employee',
+        cn = cn ?? [];
+
+  /// Телефоны по порядку: «1», «2».
+  List<String> get phones => [for (final c in cn) if (c.t == 'tel' && c.v.trim().isNotEmpty) c.v.trim()];
 
   /// Лимит в долларах (старые лимиты по валютам: берём только доллары).
   double? get limUsd => lim?['USD'];
-  Map<String, dynamic> toJson() => {'id': id, 'n': n, 'r': r, 'st': st, 'rights': rights, if (lim != null) 'lim': lim, if (sal != null) 'sal': {'c': sal!.c, 'a': sal!.a}};
+  Map<String, dynamic> toJson() => {'id': id, 'n': n, 'r': r, 'st': st, 'rights': rights, if (lim != null) 'lim': lim, if (sal != null) 'sal': {'c': sal!.c, 'a': sal!.a}, 'cn': [for (final c in cn) c.toJson()]};
   static Person fromJson(Map m) => Person(
         id: m['id'] as String,
         n: m['n'] as String,
@@ -293,6 +309,7 @@ class Person {
         rights: m['rights'] as String?,
         lim: m['lim'] == null ? null : (m['lim'] as Map).map((k, v) => MapEntry(k as String, (v as num).toDouble())),
         sal: m['sal'] is Map ? Amt((m['sal'] as Map)['c'] as String, ((m['sal'] as Map)['a'] as num).toDouble()) : null,
+        cn: m['cn'] is List ? [for (final x in m['cn'] as List) if (x is Map) Contact.fromJson(x)] : null,
       );
 }
 

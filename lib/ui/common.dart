@@ -107,7 +107,7 @@ List<Widget> amtTexts(BuildContext c, Op o, {double size = 15}) {
   final s = TextStyle(fontSize: size, fontWeight: size > 20 ? FontWeight.w300 : FontWeight.w400);
   if (o.amt.isNotEmpty) {
     return o.amt
-        .map((x) => Tx(money(x.a, x.c, sign: true), style: s.copyWith(color: x.a > 0 ? accent(c) : null)))
+        .map((x) => Tx(money(x.a, x.c, sign: true), style: s))
         .toList();
   }
   if (o.spent != null) return [Tx(txf('чек {0}', [money(o.spent!.a, o.spent!.c)]), style: s)];

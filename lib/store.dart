@@ -256,6 +256,20 @@ class Store extends ChangeNotifier {
     await commit();
   }
 
+  /// «Связь»: контакты человека (вносит администратор или сам человек).
+  Future<void> saveContacts(Person p, List<Contact> cn) async {
+    p.cn = cn;
+    _mark('person', p.id);
+    await commit();
+  }
+
+  /// Кто из CEO, менеджеров и администраторов сейчас на связи.
+  Future<Set<String>> onlineNow() async {
+    if (!loggedIn) return {};
+    final j = await apiPost('/api/online', {}, token: sync.token, as: sync.as);
+    return {for (final x in (j['on'] as List?) ?? []) x as String};
+  }
+
   // ---------- диктофон ----------
   /// Перенести записи в папку приложения и привязать к операции (только этот телефон).
   Future<List<String>> _keepClips(String opId, List<String> tmp) async {

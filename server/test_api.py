@@ -76,6 +76,19 @@ def main():
         back = [x for x in r['docs'] if x['id'] == 'a1']
         check('сотрудник: подтверждённую менять нельзя, вернулась серверная', back and back[-1]['body']['st'] == 'ok' and back[-1]['body']['amt'] == [])
         check('сотрудник видит только свои операции', all(x['body'].get('who') == 'emp' for x in r['docs'] if x['kind'] == 'op'))
+        # Связь: свои контакты правит сам, чужие — нет; онлайн видят все.
+        cn = [{'t': 'tel', 'v': '+99361000000', 'pin': True}, {'t': 'wa', 'v': '1', 'pin': True}, {'t': 'bad', 'v': 'x'}]
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'emp', 'body': {'id': 'emp', 'n': 'Хакер', 'rights': 'admin', 'cn': cn}}]}, tok['emp'])
+        me_ = [x['body'] for x in r['docs'] if x['kind'] == 'person' and x['id'] == 'emp']
+        check('связь: свои контакты сотрудник правит сам', me_ and len(me_[-1].get('cn', [])) == 2 and me_[-1]['n'] == 'emp' and me_[-1].get('rights') != 'admin')
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'boss', 'body': {'id': 'boss', 'n': 'boss', 'cn': cn}}]}, tok['emp'])
+        check('связь: чужие контакты сотрудник не меняет', {'kind': 'person', 'id': 'boss'} in r['rejected'])
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'boss', 'body': {'id': 'boss', 'n': 'boss', 'st': 'on', 'rights': 'ceo', 'cn': cn[:1]}}]}, tok['adm'])
+        bb = [x['body'] for x in r['docs'] if x['kind'] == 'person' and x['id'] == 'boss']
+        check('связь: администратор вносит номера', bb and bb[-1].get('cn') == cn[:1])
+        st, r = call('/api/online', {}, tok['emp'])
+        check('связь: онлайн видят все', st == 200 and 'boss' in r.get('on', []) and 'emp' not in r.get('on', []))
+
         st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['boss'])
         check('CEO видит все операции', len([x for x in r['docs'] if x['kind'] == 'op']) == 2)
 

@@ -203,7 +203,7 @@ class ServerScreen extends StatelessWidget {
             }
             return ListView(padding: const EdgeInsets.all(16), children: [
               KV('Вход', s.loggedIn ? '${s.sync.name ?? ''} (${s.sync.login ?? ''})' : 'не выполнен'),
-              KV('Связь', s.syncing ? 'синхронизация…' : (s.online == false ? 'нет связи' : (s.online == true ? 'есть' : 'не проверяли'))),
+              KV('Связь с сервером', s.syncing ? 'синхронизация…' : (s.online == false ? 'нет связи' : (s.online == true ? 'есть' : 'не проверяли'))),
               KV('Последняя', s.sync.lastOk == 0 ? 'ещё не было' : when(s.sync.lastOk)),
               KV('Не отправлено', '${s.sync.dirty.length}'),
               if (s.syncError.isNotEmpty) KV('Ошибка', s.syncError),

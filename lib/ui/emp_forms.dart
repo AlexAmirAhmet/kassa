@@ -1,0 +1,459 @@
+import '../i18n.dart';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../models.dart';
+import '../store.dart';
+import 'common.dart';
+import 'op_form.dart';
+
+// «Записать» у сотрудника: «Себе» (долг, возврат) и «Не себе» (на работу, для другого, положил).
+
+const kCur2 = ['TMT', 'USD'];
+
+/// Кнопка выбора со значком: «Себе», «Не себе».
+class ChoiceButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final Color? iconColor;
+  const ChoiceButton(this.icon, this.label, this.onTap, {super.key, this.iconColor});
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(52),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          foregroundColor: Theme.of(context).colorScheme.onSurface,
+        ),
+        onPressed: onTap,
+        icon: Icon(icon, size: 22, color: iconColor ?? accent(context)),
+        label: Tx(label, style: const TextStyle(fontSize: 16)),
+      );
+}
+
+/// «Записать»: выбор «Себе / Не себе».
+Future<void> openWrite(BuildContext context) async {
+  final ch = await sheet<String>(
+    context,
+    (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Tx('Записать', style: TextStyle(fontSize: 22)),
+      const SizedBox(height: 12),
+      Row(children: [
+        Expanded(child: ChoiceButton(Icons.person_outline, 'Себе', () => Navigator.pop(c, 'self'))),
+        const SizedBox(width: 8),
+        Expanded(child: ChoiceButton(Icons.group_outlined, 'Не себе', () => Navigator.pop(c, 'other'))),
+      ]),
+    ]),
+  );
+  if (ch == null || !context.mounted) return;
+  if (ch == 'self') {
+    await openSelf(context);
+  } else {
+    await openNotSelf(context);
+  }
+}
+
+Future<void> openSelf(BuildContext context) => sheet(context, (c) => SelfForm(root: context));
+Future<void> openNotSelf(BuildContext context) => sheet(context, (c) => NotSelfForm(root: context));
+
+/// Сумма: крупное поле и «ман / $».
+class AmountField extends StatelessWidget {
+  final TextEditingController ctl;
+  final String cur;
+  final ValueChanged<String> onCur;
+  const AmountField(this.ctl, this.cur, this.onCur, {super.key});
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const FieldLabel('Сумма'),
+        TextField(
+          controller: ctl,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300),
+          decoration: const InputDecoration(hintText: '0'),
+        ),
+        Chips(opts: kCur2, value: cur, label: cl, onSel: onCur),
+      ]);
+}
+
+Future<String?> pickCheck(BuildContext context) async {
+  final src = await showModalBottomSheet<ImageSource>(
+    context: context,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Tx('Сфотографировать'), onTap: () => Navigator.pop(c, ImageSource.camera)),
+        ListTile(leading: const Icon(Icons.photo_outlined), title: const Tx('Выбрать из галереи'), onTap: () => Navigator.pop(c, ImageSource.gallery)),
+      ]),
+    ),
+  );
+  if (src == null) return null;
+  try {
+    final f = await ImagePicker().pickImage(source: src, imageQuality: 60, maxWidth: 1280, maxHeight: 1280);
+    return f?.path;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Отправить операцию сотрудника: на подтверждение (у менеджера — сразу подтверждена).
+Future<void> sendOp(Op o, {String? photo}) async {
+  final tr = store.isTreasurer;
+  o.st = tr ? (o.who == store.me ? 'self' : 'ok') : 'pend';
+  final ts = now();
+  o.log.add([ts, 'Записал: ${store.myName}']);
+  o.log.add([ts, tr ? (o.st == 'self' ? 'Самоподтверждение' : 'Подтвердил: ${store.myName}') : 'Отправлено на подтверждение']);
+  await store.addOp(o, photoTmp: photo);
+}
+
+void _done(BuildContext context, Op? o) {
+  final m = ScaffoldMessenger.of(context);
+  Navigator.pop(context);
+  m.showSnackBar(SnackBar(content: Tx(o == null || o.st == 'pend' ? 'Ушло на подтверждение' : 'Записано'), behavior: SnackBarBehavior.floating));
+}
+
+/// Текст лимита: «Лимит 500 $, с этой суммой будет ≈ 620 $».
+(String, bool)? limitHint(String who, double add, String cur) {
+  final d = store.data;
+  final l = d.person(who)?.limUsd;
+  if (l == null) return null;
+  final k = d.rates()[cur];
+  final held = d.heldUsd(who);
+  if (k == null || add <= 0) return (txf('Лимит {0}, на руках ≈ {1}', [money(l, 'USD'), money(held.roundToDouble(), 'USD')]), false);
+  final after = held + add / k.v;
+  final over = after > l + 0.5;
+  return (txf('Лимит {0}, с этой суммой будет ≈ {1}{2}', [money(l, 'USD'), money(after.roundToDouble(), 'USD'), over ? tx(' · нужно согласие финансового менеджера') : '']), over);
+}
+
+// ======================= Себе =======================
+
+class SelfForm extends StatefulWidget {
+  final BuildContext root; // экран, откуда открыли: на нём откроется форма зарплаты
+  const SelfForm({super.key, required this.root});
+  @override
+  State<SelfForm> createState() => _SelfFormState();
+}
+
+class _SelfFormState extends State<SelfForm> {
+  final a = TextEditingController(), note = TextEditingController();
+  String mode = 'take', cur = 'USD', err = '';
+  DateTime due = DateTime.now().add(const Duration(days: 7));
+  bool saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    a.addListener(() => setState(() {}));
+  }
+
+  Future<void> _save() async {
+    final n = parseNum(a.text) ?? 0;
+    if (n <= 0) return setState(() => err = 'Введите сумму');
+    final me = store.me;
+    final o = Op(id: store.newId(), t: now(), by: me, who: me, type: mode == 'take' ? T.take : T.ret, note: note.text.trim());
+    if (mode == 'take') {
+      o
+        ..amt = [Amt(cur, -n)]
+        ..pur = 'Личное'
+        ..due = DateTime(due.year, due.month, due.day, 23, 59).millisecondsSinceEpoch;
+    } else {
+      o.amt = [Amt(cur, n)];
+    }
+    setState(() => saving = true);
+    try {
+      await sendOp(o);
+    } catch (e) {
+      return setState(() {
+        saving = false;
+        err = txf('Не удалось сохранить: {0}', [e]);
+      });
+    }
+    if (mounted) _done(context, o);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = store.data, me = store.me;
+    final debt = debtTxt(d.pstat(me).d);
+    final lh = mode == 'take' ? limitHint(me, parseNum(a.text) ?? 0, cur) : null;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Tx('Себе', style: TextStyle(fontSize: 22)),
+      Chips(
+        opts: const ['take', 'ret', 'sal'],
+        value: mode,
+        label: (k) => k == 'take' ? tx('Беру в долг') : (k == 'ret' ? 'Возвращаю' : 'Зарплата'),
+        onSel: (v) {
+          if (v == 'sal') {
+            // Зарплата — своя форма: оклад месяца, сверх оклада — личный долг.
+            final root = widget.root;
+            Navigator.pop(context);
+            if (root.mounted) openOpForm(root, type: T.sal, who: store.me);
+            return;
+          }
+          setState(() => mode = v);
+        },
+      ),
+      AmountField(a, cur, (v) => setState(() => cur = v)),
+      if (mode == 'take')
+        LineRow(
+          onTap: () async {
+            final x = await showDatePicker(context: context, initialDate: due, firstDate: DateTime.now().subtract(const Duration(days: 1)), lastDate: DateTime.now().add(const Duration(days: 730)));
+            if (x != null) setState(() => due = x);
+          },
+          left: const Muted('Верну до'),
+          right: Tx('${due.day}.${two(due.month)}.${due.year}'),
+        ),
+      Padding(padding: const EdgeInsets.only(top: 8), child: Muted(txf('Мой долг сейчас: {0}', [debt.isEmpty ? tx('нет') : debt]), size: 13)),
+      if (lh != null) Tx(lh.$1, style: TextStyle(fontSize: 13, color: lh.$2 ? warnC(context) : muted(context))),
+      const FieldLabel('Контекст'),
+      TextField(controller: note, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: tx('по желанию'))),
+      if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Tx(err, style: TextStyle(color: errC(context)))),
+      const SizedBox(height: 16),
+      FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), onPressed: saving ? null : _save, child: Tx(saving ? 'Сохраняю…' : 'Записать')),
+    ]);
+  }
+}
+
+// ======================= Не себе =======================
+
+class NotSelfForm extends StatefulWidget {
+  final BuildContext root;
+  const NotSelfForm({super.key, required this.root});
+  @override
+  State<NotSelfForm> createState() => _NotSelfFormState();
+}
+
+class _NotSelfFormState extends State<NotSelfForm> {
+  final a = TextEditingController(), note = TextEditingController();
+  final items = <(TextEditingController, TextEditingController)>[];
+  String dir = 'take', cur = 'TMT', kind = 'work', chk = 'now', forWho = 'ceo', src = 'left', dirn = directions.first, err = '';
+  String? photo, left; // left — расход, по которому возвращаю остаток
+  bool saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    a.addListener(() => setState(() {}));
+  }
+
+  List<Op> get _open => store.data.leftoverOpen().where((o) => o.who == store.me).toList();
+
+  double _rest(Op o) => store.data.leftover(o) - store.data.returned(o);
+
+  void _setLeft(Op o) {
+    left = o.id;
+    cur = o.amt.first.c;
+    a.text = numTxt(double.parse(_rest(o).toStringAsFixed(2)));
+  }
+
+  void _pickLeft(Op o) => setState(() => _setLeft(o));
+
+  Future<void> _save() async {
+    final n = parseNum(a.text) ?? 0;
+    if (n <= 0) return setState(() => err = 'Введите сумму');
+    final d = store.data, me = store.me;
+    final o = Op(id: store.newId(), t: now(), by: me, who: me, type: dir == 'take' ? T.take : T.put, note: note.text.trim());
+    if (dir == 'take') {
+      o.amt = [Amt(cur, -n)];
+      if (kind == 'work') {
+        o.pur = chk == 'now' ? 'Расход компании' : 'Подотчёт';
+        o.items = [
+          for (final (nm, pr) in items)
+            if (nm.text.trim().isNotEmpty || (parseNum(pr.text) ?? 0) > 0) Item(nm.text.trim(), parseNum(pr.text) ?? 0),
+        ];
+      } else if (forWho == 'ceo') {
+        final ceo = d.firstWith('ceo');
+        if (ceo == null) return setState(() => err = 'Нет человека с правами CEO');
+        o
+          ..type = T.ceo
+          ..who = ceo.id
+          ..via = me
+          ..dir = 'out'
+          ..kind = 'Без возврата';
+      } else {
+        final due = DateTime.now().add(const Duration(days: 7));
+        o
+          ..who = forWho
+          ..via = me
+          ..pur = 'Личное'
+          ..due = DateTime(due.year, due.month, due.day, 23, 59).millisecondsSinceEpoch;
+      }
+    } else {
+      if (src == 'left' && _open.isNotEmpty) {
+        final x = _open.firstWhere((o) => o.id == left, orElse: () => _open.first);
+        final rest = _rest(x);
+        if (n > rest + 0.004) return setState(() => err = txf('Больше остатка: осталось {0} {1}', [fmtNum(rest), cl(x.amt.first.c)]));
+        setState(() => saving = true);
+        try {
+          final r = await store.returnLeftover(x, n);
+          if (mounted) _done(context, r);
+        } catch (e) {
+          setState(() {
+            saving = false;
+            err = txf('Не удалось сохранить: {0}', [e]);
+          });
+        }
+        return;
+      }
+      o.amt = [Amt(cur, n)];
+      o.src = src == 'rev' ? 'Выручка' : (src == 'left' ? 'Возврат' : 'Прочее');
+      if (src == 'rev') o.dirn = dirn;
+    }
+    setState(() => saving = true);
+    try {
+      await sendOp(o, photo: photo);
+    } catch (e) {
+      return setState(() {
+        saving = false;
+        err = txf('Не удалось сохранить: {0}', [e]);
+      });
+    }
+    if (mounted) _done(context, o);
+  }
+
+  List<Widget> _items() {
+    var sum = 0.0;
+    for (final (_, p) in items) {
+      sum += parseNum(p.text) ?? 0;
+    }
+    final total = parseNum(a.text) ?? 0;
+    return [
+      for (var i = 0; i < items.length; i++)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Row(children: [
+            Expanded(flex: 3, child: TextField(controller: items[i].$1, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: tx('пункт')))),
+            const SizedBox(width: 8),
+            Expanded(flex: 2, child: TextField(controller: items[i].$2, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(hintText: tx('цена')), onChanged: (_) => setState(() {}))),
+            IconButton(onPressed: () => setState(() => items.removeAt(i)), icon: Icon(Icons.close, size: 18, color: muted(context)), tooltip: tx('Убрать')),
+          ]),
+        ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(onPressed: () => setState(() => items.add((TextEditingController(), TextEditingController()))), icon: const Icon(Icons.add), label: const Tx('пункт')),
+      ),
+      if (items.isNotEmpty) Muted(total > 0 ? txf('Покупки {0} из {1}', [fmtNum(sum), fmtNum(total)]) : txf('Покупки {0}', [fmtNum(sum)]), size: 13),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = store.data, me = store.me;
+    final ceo = d.firstWith('ceo');
+    final mates = d.ranked(d.people.where((p) => p.st == 'on' && p.id != me && p.rights != 'ceo'));
+    final whoOpts = [if (ceo != null && ceo.id != me) 'ceo', for (final p in mates) p.id];
+    if (whoOpts.isNotEmpty && !whoOpts.contains(forWho)) forWho = whoOpts.first;
+    final open = _open;
+    final f = <Widget>[];
+    if (dir == 'take') {
+      f.addAll([
+        AmountField(a, cur, (v) => setState(() => cur = v)),
+        Chips(opts: const ['work', 'other'], value: kind, label: (k) => k == 'work' ? tx('На работу') : tx('Для другого'), onSel: (v) => setState(() => kind = v)),
+      ]);
+      if (kind == 'work') {
+        f.addAll([
+          Chips(opts: const ['now', 'later'], value: chk, label: (k) => k == 'now' ? tx('Чек сейчас') : tx('Чек потом'), onSel: (v) => setState(() => chk = v)),
+          Padding(padding: const EdgeInsets.only(top: 6), child: Muted(chk == 'now' ? 'Сразу расход компании' : 'Висит на вас, пока не отчитаетесь чеком', size: 13)),
+          const FieldLabel('Контекст'),
+          TextField(controller: note, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: tx('на что ушли деньги'))),
+          ..._items(),
+          if (chk == 'now') ...[
+            const SizedBox(height: 6),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final p = await pickCheck(context);
+                if (p != null) setState(() => photo = p);
+              },
+              icon: const Icon(Icons.receipt_long_outlined, size: 18),
+              label: Tx(photo == null ? 'Фото чека' : 'Фото добавлено'),
+            ),
+            if (photo != null) Padding(padding: const EdgeInsets.only(top: 8), child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.file(File(photo!), height: 140, width: double.infinity, fit: BoxFit.cover))),
+          ],
+        ]);
+      } else {
+        String label(String k) => k == 'ceo' ? 'CEO и семья' : d.nm(k);
+        f.addAll([
+          if (whoOpts.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Некому: в списке пока никого нет')) else Chips(opts: whoOpts, value: forWho, label: label, onSel: (v) => setState(() => forWho = v)),
+          if (whoOpts.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Muted(forWho == 'ceo' ? 'Без возврата · на вас долга нет' : txf('Долг ляжет на {0}, когда он нажмёт «получил»', [d.nm(forWho)]), size: 13),
+            ),
+          const FieldLabel('Контекст'),
+          TextField(controller: note, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: tx('по желанию'))),
+        ]);
+      }
+    } else {
+      f.add(Chips(opts: const ['left', 'rev', 'oth'], value: src, label: (k) => k == 'left' ? tx('Остаток с работы') : (k == 'rev' ? 'Выручка' : 'Другое'), onSel: (v) => setState(() {
+            src = v;
+            if (v == 'left' && open.isNotEmpty) _setLeft(open.firstWhere((o) => o.id == left, orElse: () => open.first));
+          })));
+      if (src == 'left') {
+        if (open.isEmpty) {
+          f.add(const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Открытых расходов с остатком нет. Запишется как возврат в сейф.', size: 13)));
+          if (d.pstat(me).v.values.any((x) => x.abs() > 0.004))
+            f.add(Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: OutlinedButton(
+                onPressed: () {
+                  final root = widget.root;
+                  Navigator.pop(context);
+                  if (root.mounted) openOpForm(root, type: T.rep, who: me);
+                },
+                child: const Tx('Отчитаться по подотчёту'),
+              ),
+            ));
+        } else {
+          for (final o in open) {
+            final sel = (left ?? open.first.id) == o.id;
+            final c0 = o.amt.first.c;
+            f.add(Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => _pickLeft(o),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(border: Border.all(color: sel ? accent(context) : lineC(context)), borderRadius: BorderRadius.circular(12)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [Expanded(child: Tx(o.note.isNotEmpty ? o.note : d.title(o))), Muted(day(o.t), size: 13)]),
+                    Muted(txf('взял {0} · по чеку {1} · осталось {2} {3}', [fmtNum(o.amt.first.a.abs()), fmtNum(o.amt.first.a.abs() - d.leftover(o)), fmtNum(_rest(o)), cl(c0)]), size: 13),
+                  ]),
+                ),
+              ),
+            ));
+          }
+        }
+      }
+      final x = src == 'left' && open.isNotEmpty ? open.firstWhere((o) => o.id == left, orElse: () => open.first) : null;
+      if (x != null) {
+        f.add(const FieldLabel('Сумма'));
+        f.add(TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: InputDecoration(hintText: '0', suffixText: cl(x.amt.first.c))));
+        final rest = _rest(x) - (parseNum(a.text) ?? 0);
+        f.add(Padding(padding: const EdgeInsets.only(top: 6), child: Muted(rest.abs() <= 0.004 ? 'После записи · закрыто полностью' : (rest > 0 ? txf('После записи останется {0}', [fmtNum(rest)]) : 'Больше остатка'), size: 13)));
+      } else {
+        f.add(AmountField(a, cur, (v) => setState(() => cur = v)));
+      }
+      if (src == 'rev') {
+        f.add(const FieldLabel('Направление'));
+        f.add(Chips(opts: directions, value: dirn, onSel: (v) => setState(() => dirn = v)));
+      }
+      f.add(const FieldLabel('Контекст'));
+      f.add(TextField(controller: note, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: tx('по желанию'))));
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Tx('Не себе', style: TextStyle(fontSize: 22)),
+      Chips(opts: const ['take', 'put'], value: dir, label: (k) => k == 'take' ? tx('Взял') : tx('Положил'), onSel: (v) => setState(() {
+            dir = v;
+            err = '';
+            if (v == 'put' && src == 'left' && open.isNotEmpty) _setLeft(open.firstWhere((o) => o.id == left, orElse: () => open.first));
+          })),
+      ...f,
+      if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Tx(err, style: TextStyle(color: errC(context)))),
+      const SizedBox(height: 16),
+      FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), onPressed: saving ? null : _save, child: Tx(saving ? 'Сохраняю…' : 'Записать')),
+    ]);
+  }
+}

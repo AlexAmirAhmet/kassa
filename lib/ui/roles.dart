@@ -10,6 +10,7 @@ import '../store.dart';
 import '../sync.dart';
 import '../update.dart';
 import 'common.dart';
+import 'emp_forms.dart';
 import 'help.dart';
 import 'lock.dart';
 import 'more.dart';
@@ -259,65 +260,71 @@ class EmpHomeTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = store.data, me = store.me;
-    final p = d.person(me);
     final s = d.pstat(me);
     final mine = d.sorted().where((o) => (o.who == me || o.via == me) && o.type != T.open).toList();
-    final pend = mine.where((o) => o.st == 'pend').length, q = mine.where((o) => o.st == 'query').length;
     final toAck = d.sorted().where((o) => o.who == me && o.waitAck && o.active).toList();
+    final drafts = mine.where((o) => o.st == 'draft').toList();
+    final hasV = s.v.values.any((x) => x.abs() > 0.004);
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
-      if ((p?.r ?? '').isNotEmpty) Muted(p!.r),
-      const SizedBox(height: 8),
-      KV('Мой долг', debtTxt(s.d).isEmpty ? 'нет' : debtTxt(s.d)),
-      KV('Подотчёт', debtTxt(s.v).isEmpty ? 'нет' : debtTxt(s.v)),
-      if (s.over) Tx('Просрочен возврат личного долга', style: TextStyle(color: errC(context))),
+      Row(children: [
+        Expanded(child: StatTile('Мой долг', debtTxt(s.d).isEmpty ? tx('нет') : debtTxt(s.d), warn: s.over)),
+        const SizedBox(width: 8),
+        Expanded(child: StatTile('Подотчёт', hasV ? debtTxt(s.v) : tx('нет'), onTap: hasV ? () => openOpForm(context, type: T.rep, who: me) : null)),
+      ]),
+      if (s.over) Padding(padding: const EdgeInsets.only(top: 6), child: Tx('Просрочен возврат личного долга', style: TextStyle(color: warnC(context), fontSize: 13))),
+      if (hasV) const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Нажмите «Подотчёт», чтобы отчитаться чеком', size: 12)),
       for (final o in toAck)
         Container(
           margin: const EdgeInsets.only(top: 12),
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainer, border: Border.all(color: warnC(context)), borderRadius: BorderRadius.circular(16)),
+          decoration: BoxDecoration(border: Border.all(color: warnC(context)), borderRadius: BorderRadius.circular(16)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Tx(txf('{0} взял для вас', [d.nm(o.via!)]), style: const TextStyle(fontWeight: FontWeight.w500)),
             ...amtTexts(context, o, size: 24),
-            Muted('${o.pur == 'Подотчёт' ? 'подотчёт' : 'в долг'} · ${when(o.t)}${o.note.isNotEmpty ? ' · ${o.note}' : ''}'),
+            Muted('${o.pur == 'Подотчёт' ? tx('подотчёт') : tx('в долг')} · ${when(o.t)}${o.note.isNotEmpty ? ' · ${o.note}' : ''}'),
             const SizedBox(height: 10),
             FilledButton(onPressed: () => store.ackOp(o), child: const Tx('Подтверждаю: получил')),
             const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Пока не подтвердите, сумма числится на том, кто взял.', size: 13)),
           ]),
         ),
-      const MicCard(),
-      if (mine.any((o) => o.st == 'draft')) ...[
-        H2(txf('Не оформлено · {0}', [mine.where((o) => o.st == 'draft').length])),
-        for (final o in mine.where((o) => o.st == 'draft')) DraftCard(o),
+      const SizedBox(height: 16),
+      Row(children: [
+        Expanded(child: ChoiceButton(Icons.mic_none_rounded, 'Диктофон', () => openVoice(context))),
+        const SizedBox(width: 8),
+        Expanded(child: ChoiceButton(Icons.add, 'Записать', () => openWrite(context), iconColor: Theme.of(context).colorScheme.onSurface)),
+      ]),
+      if (drafts.isNotEmpty) ...[
+        H2(txf('Не оформлено · {0}', [drafts.length])),
+        for (final o in drafts) DraftCard(o),
       ],
-      if (pend + q > 0)
-        bigCard(context, 'Мои заявки', [if (pend > 0) txf('ждут подтверждения: {0}', [pend]), if (q > 0) txf('на уточнении: {0}', [q])].join(' · '), pend + q, toRequests ?? () {}, err: q > 0),
-      const H2('Записать'),
-      GridView.count(
-        crossAxisCount: 4,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
-        childAspectRatio: 1.25,
-        children: [
-          for (final t in [T.take, T.put, T.ret, T.rep])
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(padding: const EdgeInsets.all(4), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-              onPressed: () => openOpForm(context, type: t, who: me),
-              child: Tx(T.names[t]!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, height: 1.2)),
-            ),
-        ],
-      ),
-      const SizedBox(height: 8),
-      Muted(store.isTreasurer ? 'Свои операции вы подтверждаете сами.' : 'Заявка сразу уходит на подтверждение. Если финансового менеджера нет на месте, деньги можно взять — главное записать.', size: 13),
       const H2('Мои операции'),
       for (final o in mine.where((o) => o.st == 'query')) ReqCard(o),
       for (final o in mine.where((o) => o.st != 'query' && o.st != 'draft').take(10)) OpTile(o),
       if (mine.isEmpty) const Muted('Пока нет операций'),
-      const SizedBox(height: 16),
-      if (!store.hasSpaces) const Muted('Остаток всего сейфа видят финансовый менеджер и CEO.', size: 13),
     ]);
   }
+}
+
+/// Плитка «Мой долг» / «Подотчёт».
+class StatTile extends StatelessWidget {
+  final String label, value;
+  final bool warn;
+  final VoidCallback? onTap;
+  const StatTile(this.label, this.value, {super.key, this.warn = false, this.onTap});
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+          decoration: BoxDecoration(border: Border.all(color: warn ? warnC(context) : lineC(context)), borderRadius: BorderRadius.circular(14)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Muted(label, size: 13),
+            const SizedBox(height: 4),
+            Tx(value, maxLines: 2, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w400, color: warn ? warnC(context) : null)),
+          ]),
+        ),
+      );
 }
 
 class MyRequestsTab extends StatelessWidget {
@@ -327,12 +334,42 @@ class MyRequestsTab extends StatelessWidget {
     final list = store.data.sorted().where((o) => (o.who == store.me || o.via == store.me) && o.type != T.open).toList();
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
       const H1('Мои заявки'),
-      const Muted('Ждёт подтверждения, подтверждено или на уточнении.'),
-      const SizedBox(height: 8),
+      const SizedBox(height: 6),
+      Row(children: [
+        Expanded(child: ChoiceButton(Icons.person_outline, 'Себе', () => openSelf(context))),
+        const SizedBox(width: 8),
+        Expanded(child: ChoiceButton(Icons.group_outlined, 'Не себе', () => openNotSelf(context))),
+      ]),
+      const SizedBox(height: 12),
       for (final o in list.where((o) => o.st == 'query')) ReqCard(o),
-      for (final o in list.where((o) => o.st != 'query')) OpTile(o),
+      for (final o in list.where((o) => o.st != 'query')) ShortOpRow(o),
       if (list.isEmpty) const Padding(padding: EdgeInsets.only(top: 24), child: Center(child: Muted('Заявок пока нет'))),
     ]);
+  }
+}
+
+/// Короткая строка: «дата · время» и сумма. Нажатие — подробности.
+class ShortOpRow extends StatelessWidget {
+  final Op o;
+  const ShortOpRow(this.o, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final cancelled = !o.active || store.data.voided(o);
+    final t = DateTime.fromMillisecondsSinceEpoch(o.t);
+    final dot = o.st == 'query' || o.st == 'fixwait' ? warnC(context) : null;
+    return LineRow(
+      onTap: () => showOpSheet(context, o),
+      left: Text('${two(t.day)}.${two(t.month)} · ${two(t.hour)}:${two(t.minute)}${o.st == 'draft' ? ' · ${tx(tx('не оформлено'))}' : (o.st == 'pend' ? ' · ${tx(tx('ждёт'))}' : '')}', style: TextStyle(color: muted(context))),
+      right: Row(mainAxisSize: MainAxisSize.min, children: [
+        Opacity(
+          opacity: cancelled ? 0.55 : 1,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            for (final w in amtTexts(context, o)) cancelled ? DefaultTextStyle.merge(style: const TextStyle(decoration: TextDecoration.lineThrough), child: w) : w,
+          ]),
+        ),
+        if (dot != null) Padding(padding: const EdgeInsets.only(left: 6), child: Icon(Icons.circle, size: 8, color: dot)),
+      ]),
+    );
   }
 }
 
@@ -397,7 +434,7 @@ class TicketTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LineRow(
         onTap: () => ticketSheet(context, t, admin: admin),
-        left: TwoLine('${admin ? '${store.data.nm(t.who)} · ' : ''}${t.topic}${t.urg == 'Срочно' ? tx(tx(' · срочно')) : ''}', '${when(t.t)} · ${t.text}'),
+        left: TwoLine('${admin ? '${store.data.nm(t.who)} · ' : ''}${t.topic}${t.urg == 'Срочно' ? tx(tx(tx(' · срочно'))) : ''}', '${when(t.t)} · ${t.text}'),
         right: statusDot(context, t.st.toLowerCase(), ticketColor(context, t.st)),
       );
 }
@@ -837,7 +874,7 @@ class AdminServerTab extends StatelessWidget {
     final s = store, d = s.data;
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
       const H1('Сервер'),
-      KV('Связь', s.syncing ? 'синхронизация…' : (s.online == false ? 'нет связи' : 'есть')),
+      KV('Связь с сервером', s.syncing ? 'синхронизация…' : (s.online == false ? 'нет связи' : 'есть')),
       KV('Последняя', s.sync.lastOk == 0 ? 'ещё не было' : when(s.sync.lastOk)),
       KV('Людей', '${d.people.length}'),
       KV('Операций', '${d.ops.length}'),

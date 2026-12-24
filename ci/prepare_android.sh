@@ -9,6 +9,9 @@ grep -q 'android.permission.INTERNET' "$M" || sed -i '0,/<application/s//<uses-p
 # Вход по отпечатку пальца или лицу.
 # Диктофон.
 grep -q 'RECORD_AUDIO' "$M" || sed -i '0,/<application/s//<uses-permission android:name="android.permission.RECORD_AUDIO"\/>\n    <application/' "$M"
+# Связь: звонок сразу по кнопке; imo, WhatsApp, Telegram — видимость приложений (Android 11+).
+grep -q 'CALL_PHONE' "$M" || sed -i '0,/<application/s//<uses-permission android:name="android.permission.CALL_PHONE"\/>\n    <application/' "$M"
+grep -q 'com.imo.android.imoim' "$M" || sed -i '0,/<application/s//<queries><package android:name="com.imo.android.imoim"\/><package android:name="com.whatsapp"\/><package android:name="org.telegram.messenger"\/><\/queries>\n    <application/' "$M"
 grep -q 'USE_BIOMETRIC' "$M" || sed -i '0,/<application/s//<uses-permission android:name="android.permission.USE_BIOMETRIC"\/>\n    <application/' "$M"
 # Имя приложения на телефоне.
 sed -i 's/android:label="kassa"/android:label="Vault"/' "$M"

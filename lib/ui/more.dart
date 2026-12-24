@@ -227,7 +227,7 @@ class _RecountScreenState extends State<RecountScreen> {
   final otherCode = TextEditingController(), otherAmt = TextEditingController();
 
   List<String> _curs() {
-    final s = <String>{'TMT', 'USD', 'RUB'};
+    final s = <String>{'TMT', 'USD'};
     if (!widget.start) s.addAll(store.data.balance().keys);
     return s.toList();
   }
@@ -447,7 +447,7 @@ class _OldDebtsScreenState extends State<OldDebtsScreen> {
           Chips(opts: [for (final p in ps) p.id], value: who ?? '', label: d.nm, onSel: (v) => setState(() => who = v)),
           const FieldLabel('Сумма долга'),
           TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: const InputDecoration(hintText: '0')),
-          Chips(opts: const ['TMT', 'USD', 'RUB'], value: cur, label: cl, onSel: (v) => setState(() => cur = v)),
+          Chips(opts: const ['TMT', 'USD'], value: cur, label: cl, onSel: (v) => setState(() => cur = v)),
           const FieldLabel('Когда взял'),
           OutlinedButton(
             onPressed: () async {

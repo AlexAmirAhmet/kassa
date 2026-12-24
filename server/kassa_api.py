@@ -304,6 +304,18 @@ def fix_treasurer(c, me, did, b, old):
     return b
 
 
+CN_TYPES = ('tel', 'wa', 'tg', 'imo', 'oth')
+
+
+def clean_cn(v):
+    """Контакты человека для вкладки «Связь»: телефон, WhatsApp, Telegram, imo, другое."""
+    out = []
+    for x in (v if isinstance(v, list) else [])[:12]:
+        if isinstance(x, dict) and x.get('t') in CN_TYPES:
+            out.append({'t': x['t'], 'v': str(x.get('v') or '')[:80], 'pin': bool(x.get('pin'))})
+    return out
+
+
 def allow(c, u, kind, did, b):
     """Что этот пользователь может записать. Возвращает тело для записи или None."""
     role, me = u['role'], u['person']
@@ -369,6 +381,7 @@ def allow(c, u, kind, did, b):
         return b
     if kind == 'person':
         if role == 'admin':
+            b['cn'] = clean_cn(b.get('cn')) if 'cn' in b else (old or {}).get('cn', [])
             if b.get('rights') in ROLES:
                 c.execute('UPDATE users SET role=? WHERE person=?', (b['rights'], did))
             if old:
@@ -386,10 +399,13 @@ def allow(c, u, kind, did, b):
             b['st'] = 'wait' if (get_doc(c, 'cfg', 'main') or {}).get('ceoApprove') else 'on'
             b.pop('lim', None)
             b.pop('sal', None)
+            b['cn'] = clean_cn(b.get('cn'))
             return b
         if not old:
             return None
         nb = dict(old)
+        if did == me and 'cn' in b:
+            nb['cn'] = clean_cn(b['cn'])  # свои контакты человек правит сам
         if role == 'ceo':
             if b.get('st') in ('on', 'off', 'rejected'):
                 nb['st'] = b['st']
@@ -407,7 +423,7 @@ def allow(c, u, kind, did, b):
                     nb['n'] = str(b['n']).strip()[:80]
                 nb['r'] = str(b.get('r') or '')[:80]
             return nb
-        return None
+        return nb if did == me and 'cn' in b else None
     if kind == 'ticket':
         if role == 'admin':
             return b
@@ -940,6 +956,14 @@ def api_users(c, u):
     return {'users': out}
 
 
+def api_online(c, u):
+    """Кто из CEO, менеджеров и администраторов на связи (за последние 2 минуты). Видят все."""
+    rows = c.execute("SELECT u.person, MAX(t.last) FROM users u LEFT JOIN tokens t ON t.login=u.login "
+                     "WHERE u.active=1 AND u.role IN ('ceo','treasurer','admin') GROUP BY u.person").fetchall()
+    n = now_ms()
+    return {'on': sorted(r[0] for r in rows if r[1] is not None and n - r[1] < 120000)}
+
+
 def wipe(c):
     """Сброс тестовых данных: операции, пересчёты, отчёты, обращения, фото. Люди и входы остаются."""
     c.execute("DELETE FROM docs WHERE kind NOT IN ('person', 'cfg', 'arch')")  # архив до Vault не трогаем
@@ -1021,6 +1045,8 @@ class H(BaseHTTPRequestHandler):
                 elif self.path in ('/api/xls/make', '/api/xls/get'):
                     u = user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As'))
                     res = api_xls_make(c, u, body) if self.path == '/api/xls/make' else api_xls_get(c, u, body)
+                elif self.path == '/api/online':
+                    res = api_online(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')))
                 elif self.path == '/api/reset':
                     res = api_reset(c, user_by_token(c, self.headers.get('Authorization')))
                 elif self.path in ('/api/photo/put', '/api/photo/get', '/api/adduser', '/api/users'):

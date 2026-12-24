@@ -111,41 +111,92 @@ class _VoiceSheetState extends State<VoiceSheet> {
   Widget build(BuildContext context) {
     final add = widget.to != null;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Tx(add ? 'Ещё запись' : 'Диктофон', style: const TextStyle(fontSize: 22)),
-      const Muted('До 15 секунд на запись, до 5 записей на одно событие. Запись остаётся только в вашем телефоне.'),
-      const SizedBox(height: 16),
+      Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+        Expanded(child: Tx(add ? 'Ещё запись' : 'Диктофон', style: const TextStyle(fontSize: 22))),
+        Muted(txf('записи {0} из {1}', [have, kClipsMax]), size: 13),
+      ]),
+      const SizedBox(height: 12),
+      Center(child: Text('0:${two(sec)}', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w300))),
+      Center(child: Muted('/ 0:$kClipMax', size: 13)),
+      const SizedBox(height: 10),
       Center(
         child: SizedBox(
-          width: 96,
-          height: 96,
-          child: FilledButton(
-            style: FilledButton.styleFrom(shape: const CircleBorder(), backgroundColor: on ? errC(context) : null, padding: EdgeInsets.zero),
+          width: 72,
+          height: 72,
+          child: OutlinedButton(
+            style: OutlinedButton.styleFrom(shape: const CircleBorder(), padding: EdgeInsets.zero, side: BorderSide(color: on ? errC(context) : lineC(context), width: 1.5)),
             onPressed: _toggle,
-            child: Icon(on ? Icons.stop_rounded : Icons.mic_none_rounded, size: 42),
+            child: on ? Icon(Icons.crop_square_rounded, size: 30, color: errC(context)) : Icon(Icons.mic_none_rounded, size: 32, color: accent(context)),
           ),
         ),
       ),
+      const SizedBox(height: 6),
+      Center(child: Muted(on ? 'идёт запись · нажмите, чтобы остановить' : 'нажмите и говорите', size: 13)),
       const SizedBox(height: 8),
-      Center(child: Muted(on ? '0:${two(sec)} / 0:$kClipMax' : (have > 0 ? txf('Записей: {0} из {1}', [have, kClipsMax]) : 'Нажмите и говорите'), size: 15)),
-      const SizedBox(height: 8),
-      Wrap(spacing: 8, runSpacing: 8, children: [for (var i = 0; i < clips.length; i++) ClipButton(clips[i], secs[i])]),
+      for (var i = 0; i < clips.length; i++)
+        Container(
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: lineC(context)))),
+          child: Row(children: [
+            ClipButton(clips[i], secs[i]),
+            Expanded(child: Tx(txf('Запись {0}', [i + 1]))),
+            IconButton(
+              tooltip: tx('Убрать'),
+              onPressed: () => setState(() {
+                clips.removeAt(i);
+                secs.removeAt(i);
+              }),
+              icon: Icon(Icons.close, size: 18, color: muted(context)),
+            ),
+          ]),
+        ),
       if (!add) ...[
-        const FieldLabel('Что случилось'),
         Chips(opts: const [T.take, T.put], value: type, label: (k) => k == T.take ? tx('Взял') : tx('Положил'), onSel: (v) => setState(() => type = v)),
         const FieldLabel('Сумма'),
         TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: const InputDecoration(hintText: '0')),
-        Chips(opts: const ['TMT', 'USD', 'RUB'], value: cur, label: cl, onSel: (v) => setState(() => cur = v)),
-        const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Кто и когда — подставится само. Чеки и контекст добавите позже.', size: 13)),
+        Chips(opts: const ['TMT', 'USD'], value: cur, label: cl, onSel: (v) => setState(() => cur = v)),
       ],
       if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Tx(err, style: TextStyle(color: errC(context)))),
       const SizedBox(height: 16),
-      FilledButton(
-        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)), foregroundColor: Theme.of(context).colorScheme.onSurface),
         onPressed: saving ? null : _save,
-        child: Tx(add ? 'Сохранить запись' : 'Отправить как «не оформлено»'),
+        icon: Icon(Icons.send_outlined, size: 20, color: accent(context)),
+        label: Tx(add ? 'Сохранить запись' : 'Отправить', style: const TextStyle(fontSize: 16)),
       ),
+      if (!add) const Padding(padding: EdgeInsets.only(top: 6), child: Center(child: Muted('уйдёт как «не оформлено» · цель и чек — потом', size: 12))),
     ]);
   }
+}
+
+/// Контурный треугольник play (без заливки).
+class PlayOutline extends StatelessWidget {
+  final Color color;
+  final double size;
+  const PlayOutline(this.color, {super.key, this.size = 18});
+  @override
+  Widget build(BuildContext context) => CustomPaint(size: Size(size, size), painter: _PlayPainter(color));
+}
+
+class _PlayPainter extends CustomPainter {
+  final Color color;
+  _PlayPainter(this.color);
+  @override
+  void paint(Canvas canvas, Size s) {
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeJoin = StrokeJoin.round;
+    final path = Path()
+      ..moveTo(s.width * 0.28, s.height * 0.17)
+      ..lineTo(s.width * 0.83, s.height * 0.5)
+      ..lineTo(s.width * 0.28, s.height * 0.83)
+      ..close();
+    canvas.drawPath(path, p);
+  }
+
+  @override
+  bool shouldRepaint(_PlayPainter o) => o.color != color;
 }
 
 /// Кнопка прослушивания одной записи.
@@ -189,9 +240,10 @@ class _ClipButtonState extends State<ClipButton> {
   }
 
   @override
-  Widget build(BuildContext context) => OutlinedButton.icon(
+  Widget build(BuildContext context) => TextButton.icon(
         onPressed: _tap,
-        icon: Icon(playing ? Icons.stop_rounded : Icons.play_arrow_rounded),
+        style: TextButton.styleFrom(foregroundColor: muted(context)),
+        icon: playing ? Icon(Icons.crop_square_rounded, size: 18, color: errC(context)) : PlayOutline(accent(context)),
         label: Tx(widget.sec == null ? 'запись' : '0:${two(widget.sec!)}'),
       );
 }
