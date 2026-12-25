@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vault — утверждённые демо</title>
+<meta name="claude:search" content="Справочник утверждённых экранов приложения учёта наличных: каждое демо открывается с работающими кнопками. Тёмный интерфейс в стиле мобильного приложения: окно «Из кассы» для трёх ролей, вкладка «Люди | Журнал» менеджера и займ в кассу с возвратом частями. Похоже на прототип или макет интерфейса.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f7,#0d0f13);--card:light-dark(#ffffff,#15181e);--ink:light-dark(#15181e,#e8eaee);--mu:light-dark(#5d6470,#8e95a1);--line:light-dark(#dfe2e7,#262a32);--line2:light-dark(#c3c8d0,#3a3f49);--ac:light-dark(#2f63d8,#7ea6ff);--warn:light-dark(#a86a00,#e8b54a);--err:light-dark(#c62828,#ef6b6b);--g:light-dark(#1f9a5b,#5cc98b);--or:light-dark(#d06a12,#f0a050)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+button{font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line2);border-radius:10px;padding:8px 12px;min-height:40px;cursor:pointer}
+button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+input{font:inherit;font-size:16px;color:var(--ink);background:transparent;border:1px solid var(--line2);border-radius:10px;padding:9px 11px;width:100%}
+.mu{color:var(--mu);font-size:13px}.w{color:var(--warn)}.g{color:var(--g)}.b{color:var(--ac)}.o{color:var(--or)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:22px 16px 8px;max-width:760px;margin:0 auto}
+h1{font-size:32px;line-height:1.05;margin:0 0 6px;font-weight:600}
+.cat{display:grid;gap:8px;max-width:760px;margin:0 auto;padding:8px 16px}
+.cat button{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;padding:12px 14px;border-radius:14px;background:var(--card)}
+.cat button[aria-pressed=true]{border-color:var(--ac)}
+.st{font-size:12px;color:var(--mu);white-space:nowrap}
+main{max-width:760px;margin:0 auto;padding:12px 16px 48px}
+.note{font-size:14px;color:var(--mu);margin:4px 0 12px}
+.ph{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;max-width:440px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chips button{font-size:14px;padding:5px 12px;border-radius:999px;min-height:36px}
+.chips button[aria-pressed=true]{border-color:var(--ac);color:var(--ac)}
+.opt{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:11px 12px;margin-top:8px;border-radius:12px}
+.opt i{font-size:20px;color:var(--ac)}
+.lb{font-size:13px;color:var(--mu);margin-top:10px}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.rowb{cursor:pointer}
+.err{font-size:13px;color:var(--err);margin-top:8px;min-height:1px}
+.sw{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line2);border-radius:999px;overflow:hidden;margin-bottom:10px}
+.sw button{border:none;border-radius:999px;padding:9px 0;color:var(--mu)}
+.sw button[aria-pressed=true]{color:var(--ac);box-shadow:inset 0 0 0 1px var(--ac)}
+.gh{font-size:14px;color:var(--mu);margin-top:12px}
+.x{text-decoration:line-through;color:var(--mu)}
+.k{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.k button{text-align:left;padding:10px;border-radius:12px}
+</style>
+<header>
+<h1>Vault — утверждённые демо</h1>
+<div class="mu">Экраны, которые Сердар утвердил и которые ждут внедрения. По ним делается приложение: экран должен совпасть с демо. Цифры и имена в демо примерные.</div>
+</header>
+<nav class="cat" id="cat" aria-label="Демо"></nav>
+<main id="view"></main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const fm=n=>Math.round(n).toLocaleString('ru-RU').replace(/,/g,' ');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const chips=(k,list,val)=>'<div class="chips" role="group">'+list.map(o=>'<button data-k="'+k+'" data-v="'+o[0]+'" aria-pressed="'+(o[0]===val)+'">'+o[1]+'</button>').join('')+'</div>';
+
+const DEMOS=[
+ {id:'out-of-cash',name:'«Из кассы» — зачем берут деньги',st:'утверждено 25.12 · ждёт внедрения',note:'Шаг 1 у всех ролей — две кнопки «В кассу» и «Из кассы» (вместо «Взял/Положил», «Себе/Не себе», «Дал/Забрал»). Здесь шаг 2 внутри «Из кассы». Порядок пунктов утверждён: сотрудник — Расходы компании, На обмен, Для другого, Зарплата, Себе в долг; менеджер — то же, но «Вернуть долг компании» сразу после «На обмен», в формах есть «Записываю за»; CEO — как менеджер, последний пункт «Себе (без возврата)». «В кассу» ещё не разработано.',mount:outOfCash},
+ {id:'people-journal',name:'Менеджер: «Люди | Журнал» в одной вкладке',st:'утверждено 25.12 · ждёт внедрения',note:'Внизу 5 вкладок: Главная, Заявки, Журнал, Связь, Ещё. Внутри — переключатель «Люди | Журнал», по умолчанию журнал: поиск и все фильтры, группы по дням, короткая строка «имя · время · сумма», нажатие раскрывает цель, комментарий и статус.',mount:peopleJournal},
+ {id:'cash-loan',name:'Займ в кассу',st:'утверждено 25.12 с правками · ждёт внедрения',note:'Правки Сердара внесены: на главной только кнопка «Займ в кассу», без списка займов и сумм; имена «У кого заняли» и «Кто договорился» — только ручной ввод. Список займов — в окне «Займ в кассу» и строкой в «Заявки» → «Сводка».',mount:cashLoan}
+];
+
+function route(){
+ const id=(location.hash||'').slice(1);
+ const d=DEMOS.find(x=>x.id===id)||DEMOS[0];
+ $('cat').innerHTML=DEMOS.map(x=>'<button data-d="'+x.id+'" aria-pressed="'+(x.id===d.id)+'"><span>'+x.name+'</span><span class="st">'+x.st+'</span></button>').join('');
+ $('cat').querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.d});
+ $('view').innerHTML='<h2 style="font-size:22px;margin:8px 0 2px">'+d.name+'</h2><div class="note">'+d.note+'</div><div id="demo"></div>';
+ try{d.mount($('demo'))}catch(e){$('demo').textContent='Ошибка демо: '+e.message}
+}
+addEventListener('hashchange',route);
+
+/* ---------- Из кассы ---------- */
+function outOfCash(root){
+ let role='emp',step='list',opt=null,st={},rec=[];
+ const ROLES=[['emp','Сотрудник'],['fm','Менеджер'],['ceo','CEO']];
+ const opts=()=>{const W=['work','Расходы компании','ti-briefcase'],X=['exch','На обмен','ti-arrows-exchange'],D=['debt','Вернуть долг компании','ti-receipt-refund'],O=['other','Для другого','ti-users'],S=['sal','Зарплата','ti-cash'],M=['self',role==='ceo'?'Себе (без возврата)':'Себе в долг','ti-user'];return role==='emp'?[W,X,O,S,M]:[W,X,D,O,S,M]};
+ const amount=()=>'<div class="lb">Сумма</div><input type="number" id="oA" value="'+esc(st.a||'')+'" placeholder="0" style="font-size:20px">'+chips('c',[['TMT','ман'],['USD','$']],st.c);
+ const ctx=ph=>'<div class="lb">Контекст</div><input type="text" id="oN" value="'+esc(st.n||'')+'" placeholder="'+(ph||'по желанию')+'">';
+ const forWho=()=>role!=='fm'?'':'<div class="lb">Записываю за</div>'+chips('fw',[['me','Себя'],['p','Другого человека']],st.fw)+(st.fw==='p'?'<input type="text" id="oW" value="'+esc(st.fwn||'')+'" placeholder="имя">':'');
+ const usd=()=>{const v=+st.a||0;return st.c==='USD'?v:v/18};
+ function form(){
+  const title=opts().find(o=>o[0]===opt)[1];
+  let h='<button id="oBack" style="font-size:14px"><i class="ti ti-arrow-left" aria-hidden="true"></i> Из кассы</button><div style="font-size:20px;margin-top:6px">'+title+'</div>';
+  if(opt!=='debt')h+=forWho();
+  if(opt==='work'){h+=amount()+chips('chk',[['now','Чек сейчас'],['later','Чек потом']],st.chk)+'<div class="mu">'+(st.chk==='now'?'Сразу расход компании':'Подотчёт: висит на вас, пока не отчитаетесь чеком')+'</div>'+ctx('на что ушли деньги');let s=0;st.items.forEach((it,i)=>{s+=(+it.p||0);h+='<div style="display:flex;gap:6px;margin-top:6px"><input type="text" data-i="'+i+'" data-f="t" value="'+esc(it.t)+'" placeholder="пункт" style="flex:3"><input type="number" data-i="'+i+'" data-f="p" value="'+esc(it.p)+'" placeholder="цена" style="flex:2"></div>'});h+='<button id="oAdd" style="font-size:14px;margin-top:6px"><i class="ti ti-plus" aria-hidden="true"></i> пункт</button><div id="oH">'+hint()+'</div>';if(st.chk==='now')h+='<button style="font-size:14px;margin-top:8px;display:block"><i class="ti ti-camera" aria-hidden="true"></i> Фото чека</button>'}
+  if(opt==='exch')h+=amount()+'<div class="mu" style="margin-top:6px">Висит на вас, пока не вернёте обменянное: «В кассу» → «С обмена». Курс сделки посчитается сам</div>'+ctx('где меняете, по желанию');
+  if(opt==='debt')h+='<div class="lb">Кому возвращаем</div>'+chips('dt',[['loan','Займ · Ахмет 1 200 $'],['ceoD','CEO · компания должна 300 $']],st.dt)+'<div class="lb">Сумма, $</div><input type="number" id="oA" value="'+esc(st.a||'')+'" placeholder="0" style="font-size:20px"><button id="oAll" style="font-size:14px;margin-top:6px">Вернуть всё · '+(st.dt==='loan'?'1 200 $':'300 $')+'</button>'+ctx();
+  if(opt==='other')h+=amount()+'<div class="lb">Кому</div>'+chips('to',[['ceo','CEO и семья'],['Батыр','Батыр'],['Гулля','Гулля']],st.to)+'<div class="mu">'+(st.to==='ceo'?'Без возврата · долга нет':'Долг ляжет на '+st.to+', когда он нажмёт «получил»')+'</div>'+ctx();
+  if(opt==='sal')h+=amount()+chips('sk',[['ok','Оклад'],['av','Аванс']],st.sk)+'<div class="mu" style="margin-top:6px">Декабрь: оклад 600 $, взято 400 $, осталось 200 $</div><div id="oH">'+hint()+'</div>'+ctx();
+  if(opt==='self'){h+=amount();if(role!=='ceo')h+='<div class="lb">Верну до</div><input type="date" id="oD" value="'+esc(st.due||'2027-01-01')+'"><div class="mu" style="margin-top:6px">Мой долг сейчас: 150 $</div><div id="oH">'+hint()+'</div>';else h+='<div class="mu" style="margin-top:6px">Без возврата · долга нет</div>';h+=ctx()}
+  return h+'<div id="oErr" class="err" aria-live="polite"></div><button id="oSave" style="width:100%;margin-top:10px">Записать</button>';
+ }
+ function hint(){
+  if(opt==='work'){if(!st.items.length)return '';const s=st.items.reduce((x,i)=>x+(+i.p||0),0);return '<div class="mu" style="margin-top:4px">Покупки '+fm(s)+' из '+fm(+st.a||0)+'</div>'}
+  if(opt==='sal'){const over=usd()-200;return over>0.5?'<div class="w" style="font-size:13px">Сверх оклада '+fm(over)+' $ станет личным долгом</div>':''}
+  if(opt==='self'&&role!=='ceo'){const after=150+usd();return '<div style="font-size:13px" class="'+(after>500?'w':'mu')+'">Лимит 500 $, с этой суммой ≈ '+fm(after)+' $'+(after>500?' · нужно согласие менеджера':'')+'</div>'}
+  return ''}
+ const list=()=>'<div style="font-size:20px">Из кассы</div><div class="mu">Зачем берёте</div>'+opts().map(o=>'<button class="opt" data-o="'+o[0]+'"><i class="ti '+o[2]+'" aria-hidden="true"></i><span>'+o[1]+'</span></button>').join('');
+ const keep=()=>{const q=id=>root.querySelector('#'+id);if(q('oA'))st.a=q('oA').value;if(q('oN'))st.n=q('oN').value;if(q('oD'))st.due=q('oD').value;if(q('oW'))st.fwn=q('oW').value;root.querySelectorAll('[data-i]').forEach(e=>{st.items[+e.dataset.i][e.dataset.f]=e.value})};
+ function draw(){
+  root.innerHTML='<div class="chips" role="group" aria-label="Роль">'+ROLES.map(r=>'<button data-r="'+r[0]+'" aria-pressed="'+(r[0]===role)+'">'+r[1]+'</button>').join('')+'</div><div class="ph">'+(step==='list'?list():form())+'</div>'+(rec.length?'<div style="max-width:440px;margin-top:10px"><div class="mu">Записано (демо)</div>'+rec.map(x=>'<div class="row" style="font-size:14px"><span>'+esc(x[0])+'</span><span>'+x[1]+'</span></div>').join('')+'</div>':'');
+  const q=id=>root.querySelector('#'+id);
+  root.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{role=b.dataset.r;step='list';draw()});
+  root.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{opt=b.dataset.o;st={c:'TMT',chk:'now',to:'ceo',sk:'ok',dt:'loan',fw:'me',items:[]};step='form';draw()});
+  root.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{keep();st[b.dataset.k]=b.dataset.v;draw()});
+  if(q('oBack'))q('oBack').onclick=()=>{step='list';draw()};
+  if(q('oAdd'))q('oAdd').onclick=()=>{keep();st.items.push({t:'',p:''});draw()};
+  const upd=()=>{keep();const hh=q('oH');if(hh)hh.innerHTML=hint();if(q('oErr'))q('oErr').textContent=''};
+  root.querySelectorAll('[data-i]').forEach(e=>e.oninput=upd);
+  if(q('oA'))q('oA').oninput=upd;
+  if(q('oAll'))q('oAll').onclick=()=>{keep();st.a=st.dt==='loan'?1200:300;draw()};
+  if(q('oSave'))q('oSave').onclick=()=>{keep();const v=+st.a;if(!(v>0)){q('oErr').textContent='Введите сумму';return}if(role==='fm'&&st.fw==='p'&&!(st.fwn||'').trim()){q('oErr').textContent='Укажите, за кого записываете';return}
+   const name=opts().find(o=>o[0]===opt)[1],cur=(opt==='debt'||st.c==='USD')?'$':'ман',who=(role==='fm'&&st.fw==='p')?st.fwn.trim()+' · ':'';
+   rec.unshift([who+'из кассы · '+name,'−'+fm(v)+' '+cur+' · '+(role==='emp'?'ждёт подтверждения':'подтверждено')]);step='list';draw()};
+ }
+ draw();
+}
+
+/* ---------- Люди | Журнал ---------- */
+function peopleJournal(root){
+ const P=[{n:'Батыр',d:'200 $',over:true,v:'—',l:'500 $'},{n:'Азамат',d:'—',over:false,v:'—',l:'300 $'},{n:'Гулля',d:'50 $',over:false,v:'—',l:'200 $'},{n:'Мердан',d:'5 000 ман',over:false,v:'—',l:'—'},{n:'Сердар',d:'—',over:false,v:'—',l:'300 $'},{n:'Азиз',d:'—',over:false,v:'—',l:'—'}];
+ const O=[
+ {g:'Сегодня',t:'10:19',n:'Мердан',a:'−5 000 ман',k:'out',s:'самоподтверждение',p:'Личное · Аоково'},
+ {g:'Сегодня',t:'10:14',n:'Азамат',a:'−3 000 ман',k:'out',s:'подтверждено',p:'Расход компании · на козлину'},
+ {g:'Сегодня',t:'09:57',n:'Мердан',a:'−300 ман',k:'out',s:'не оформлено',p:'цель не указана'},
+ {g:'Сегодня',t:'08:06',n:'Сердар',a:'+200 ман',k:'in',s:'подтверждено',p:'Возврат остатка'},
+ {g:'Вчера',t:'18:40',n:'Батыр',a:'−200 $',k:'out',s:'подтверждено',p:'Личное'},
+ {g:'Вчера',t:'12:10',n:'Мердан',a:'−100 $ · +1 830 ман',k:'exch',s:'подтверждено',p:'Обмен · курс 18,3'},
+ {g:'Вчера',t:'11:00',n:'Гулля',a:'+700 ман',k:'in',s:'отменено',p:'Выручка · кофейня',x:true},
+ {g:'23 дек',t:'19:30',n:'Азиз',a:'−500 $',k:'ceo',s:'подтверждено',p:'Выдал CEO'},
+ {g:'23 дек',t:'10:02',n:'Гулля',a:'−50 $',k:'out',s:'подтверждено',p:'Личное'},
+ {g:'23 дек',t:'09:15',n:'Мердан',a:'+3 200 ман',k:'in',s:'подтверждено',p:'Выручка · мойка'}];
+ const F=[['all','Все'],['out','Выдачи'],['in','Поступления'],['exch','Обмен'],['ceo','CEO'],['x','Отменённые']];
+ let tab='J',person=null,open=null,fl='all',q='';
+ const match=o=>(fl==='all'?!o.x:fl==='x'?o.x:(o.k===fl&&!o.x))&&(!q||(o.n+' '+o.p+' '+o.a).toLowerCase().includes(q));
+ function rows(list,showName){let h='',g='';list.forEach(o=>{const i=O.indexOf(o);if(o.g!==g){g=o.g;h+='<div class="gh">'+g+'</div>'}h+='<div class="row rowb" role="button" tabindex="0" data-o="'+i+'"><span class="'+(o.x?'x':'')+'">'+(showName?o.n+' · ':'')+'<span class="mu">'+o.t+'</span></span><span class="'+(o.x?'x':'')+'">'+o.a+'</span></div>'+(open===i?'<div class="mu" style="padding:6px 0 10px">'+o.p+' · <span class="'+(o.s==='не оформлено'?'w':'')+'">'+o.s+'</span></div>':'')});return h||'<div class="mu" style="padding:14px 0">Ничего не найдено</div>'}
+ function draw(){
+  let h='<div class="sw" role="group" aria-label="Раздел"><button id="jP" aria-pressed="'+(tab==='P')+'">Люди</button><button id="jJ" aria-pressed="'+(tab==='J')+'">Журнал</button></div>';
+  if(tab==='J')h+='<label for="jQ" class="sr">Поиск</label><input id="jQ" type="text" value="'+esc(q)+'" placeholder="Поиск: имя, цель, комментарий"><div class="chips" role="group" aria-label="Фильтр">'+F.map(f=>'<button data-f="'+f[0]+'" aria-pressed="'+(f[0]===fl)+'">'+f[1]+'</button>').join('')+'</div><div aria-live="polite">'+rows(O.filter(match),true)+'</div>';
+  else if(!person)h+=P.map(p=>'<div class="row rowb" role="button" tabindex="0" data-p="'+p.n+'"><span>'+p.n+'</span><span class="'+(p.over?'w':(p.d==='—'?'mu':''))+'">'+(p.d==='—'?'долга нет':p.d+(p.over?' · просрочен':''))+'</span></div>').join('');
+  else{const p=P.find(x=>x.n===person);h+='<button id="jBk" style="font-size:14px;margin-bottom:6px"><i class="ti ti-arrow-left" aria-hidden="true"></i> Люди</button><div style="font-size:20px">'+p.n+'</div><div class="row"><span>Личный долг</span><span class="'+(p.over?'w':'')+'">'+p.d+(p.over?' · просрочен':'')+'</span></div><div class="row"><span>Подотчёт</span><span>'+p.v+'</span></div><div class="row"><span>Лимит</span><span>'+p.l+'</span></div><div style="font-weight:600;margin-top:12px">Записи</div>'+rows(O.filter(o=>o.n===p.n),false)}
+  h+='<div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line);margin-top:12px;padding-top:8px;font-size:11px;color:var(--mu);text-align:center" aria-hidden="true"><span><i class="ti ti-home" style="display:block;font-size:20px"></i>Главная</span><span><i class="ti ti-inbox" style="display:block;font-size:20px"></i>Заявки</span><span class="b"><i class="ti ti-list" style="display:block;font-size:20px"></i>Журнал</span><span><i class="ti ti-phone" style="display:block;font-size:20px"></i>Связь</span><span><i class="ti ti-dots" style="display:block;font-size:20px"></i>Ещё</span></div>';
+  root.innerHTML='<div class="ph">'+h+'</div>';
+  const g=id=>root.querySelector('#'+id);
+  g('jP').onclick=()=>{tab='P';person=null;open=null;draw()};
+  g('jJ').onclick=()=>{tab='J';open=null;draw()};
+  const qi=g('jQ');if(qi)qi.oninput=e=>{q=e.target.value.toLowerCase().trim();const pos=e.target.selectionStart;draw();const n=g('jQ');n.focus();n.setSelectionRange(pos,pos)};
+  root.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{fl=b.dataset.f;open=null;draw()});
+  const act=(sel,fn)=>root.querySelectorAll(sel).forEach(r=>{r.onclick=()=>fn(r);r.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fn(r)}}});
+  act('[data-o]',r=>{const i=+r.dataset.o;open=open===i?null:i;draw()});
+  act('[data-p]',r=>{person=r.dataset.p;open=null;draw()});
+  if(g('jBk'))g('jBk').onclick=()=>{person=null;open=null;draw()};
+ }
+ draw();
+}
+
+/* ---------- Займ в кассу ---------- */
+function cashLoan(root){
+ let S,view,form,cur;
+ const init=()=>{S={usd:1050,tmt:9000,K:18,loans:[{id:1,who:'Ахмет',by:'Азиз',c:'USD',a:2000,due:'2026-12-20',ret:'same',note:'на закуп оборудования',t:'10.12',pays:[{t:'18.12',c:'USD',a:800}]}]};view='home';form=null;draw()};
+ const cl=c=>c==='USD'?'$':'ман';
+ const left=l=>l.a-l.pays.reduce((s,p)=>s+(p.c===l.c?p.a:(l.c==='USD'?p.a/S.K:p.a*S.K)),0);
+ const dd=d=>d.slice(8)+'.'+d.slice(5,7);
+ const over=l=>l.due&&left(l)>0.5&&l.due<'2026-12-25';
+ const owed=()=>S.loans.filter(l=>left(l)>0.5);
+ const tabs=act=>'<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px"><button data-v="home" aria-pressed="'+(act==='home')+'" style="'+(act==='home'?'border-color:var(--ac);color:var(--ac)':'')+'">Главная</button><button data-v="req" aria-pressed="'+(act==='req')+'" style="'+(act==='req'?'border-color:var(--ac);color:var(--ac)':'')+'">Заявки → Сводка</button></div>';
+ function home(){return tabs('home')+'<div class="mu">В сейфе сейчас</div><div class="g" style="font-size:34px;line-height:1.2">'+fm(S.usd)+' <span style="font-size:15px">$</span></div><div class="b" style="font-size:34px;line-height:1.2">'+fm(S.tmt)+' <span style="font-size:15px">ман</span></div><div class="o" style="border-top:1px solid var(--line);margin-top:4px;padding-top:6px">≈ '+fm(S.usd+S.tmt/S.K)+' $ <span class="mu">учётный курс 18</span></div><div style="font-weight:600;margin-top:14px">Касса</div><div class="k"><button><i class="ti ti-arrow-down-left g" aria-hidden="true"></i><br>Принял в кассу</button><button><i class="ti ti-arrow-up-right" style="color:var(--err)" aria-hidden="true"></i><br>Выдал CEO</button><button><i class="ti ti-arrows-exchange b" aria-hidden="true"></i><br>Обмен</button><button><i class="ti ti-cash b" aria-hidden="true"></i><br>Зарплата</button><button id="lOpen" style="grid-column:1/-1"><i class="ti ti-building-bank b" aria-hidden="true"></i> Займ в кассу</button></div><div class="mu" style="margin-top:8px">На главной только кнопка — займы и суммы здесь не показываются.</div>'}
+ function req(){const o=owed(),sum=o.reduce((s,l)=>s+(l.c==='USD'?left(l):left(l)/S.K),0);return tabs('req')+'<div style="font-weight:600">Сводка</div><div class="row"><span>Ждут подтверждения</span><span>2</span></div><div class="row rowb" role="button" tabindex="0" id="lSum"><span>Займы: компания должна</span><span>'+(o.length?'≈ '+fm(sum)+' $ ›':'ничего ›')+'</span></div><div class="row"><span>Компания должна CEO</span><span>300 $</span></div>'}
+ function win(){const o=owed(),c=S.loans.filter(l=>left(l)<=0.5);return '<button id="lBack" style="font-size:14px"><i class="ti ti-arrow-left" aria-hidden="true"></i> Назад</button><div style="font-size:20px;margin-top:6px">Займ в кассу</div><button id="lNew" style="width:100%;margin-top:10px"><i class="ti ti-plus" aria-hidden="true"></i> Новый займ</button><div style="font-weight:600;margin-top:14px">Открытые займы</div>'+(o.length?o.map(l=>'<div class="row rowb" role="button" tabindex="0" data-l="'+l.id+'"><div><div>'+esc(l.who)+'</div><div class="mu">'+(l.due?(over(l)?'<span class="w">просрочен · до '+dd(l.due)+'</span>':'до '+dd(l.due)):'без срока')+'</div></div><div style="text-align:right">'+fm(left(l))+' '+cl(l.c)+'<div class="mu">из '+fm(l.a)+'</div></div></div>').join(''):'<div class="mu" style="padding:8px 0">Открытых займов нет</div>')+c.map(l=>'<div class="row rowb" role="button" tabindex="0" data-l="'+l.id+'"><span class="mu">'+esc(l.who)+' · закрыт</span><span class="mu">'+fm(l.a)+' '+cl(l.c)+'</span></div>').join('')+'<button id="lReset" style="width:100%;margin-top:12px;font-size:14px">Сбросить демо</button>'}
+ function newForm(){return '<button id="lBack2" style="font-size:14px"><i class="ti ti-arrow-left" aria-hidden="true"></i> Займ в кассу</button><div style="font-size:20px;margin-top:6px">Новый займ</div><div class="lb">У кого заняли</div><input type="text" id="lWho" value="'+esc(form.who)+'" placeholder="имя или организация"><div class="lb">Кто договорился</div><input type="text" id="lBy" value="'+esc(form.by)+'" placeholder="имя"><div class="lb">Сумма</div><input type="number" id="lAmt" value="'+esc(form.a)+'" placeholder="0" style="font-size:20px">'+chips('c',[['TMT','ман'],['USD','$']],form.c)+'<div class="lb">Срок возврата</div>'+chips('dueT',[['none','Без срока'],['date','До даты']],form.dueT)+(form.dueT==='date'?'<input type="date" id="lDue" value="'+esc(form.due)+'">':'')+'<div class="lb">Возвращать</div>'+chips('ret',[['same','В той же валюте'],['any','Можно в другой, по курсу дня']],form.ret)+'<div class="lb">Контекст</div><input type="text" id="lNote" value="'+esc(form.note)+'" placeholder="на что, условия"><button style="margin-top:8px;font-size:14px"><i class="ti ti-camera" aria-hidden="true"></i> Фото расписки</button><div id="lErr" class="err" aria-live="polite">'+(form.err||'')+'</div><button id="lSave" style="width:100%;margin-top:10px">Записать займ</button>'}
+ function card(){const l=S.loans.find(x=>x.id===cur),rest=left(l);return '<button id="lBack2" style="font-size:14px"><i class="ti ti-arrow-left" aria-hidden="true"></i> Займ в кассу</button><div style="font-size:20px;margin-top:6px">Займ · '+esc(l.who)+'</div><div class="mu">'+l.t+' · договорился '+esc(l.by||'—')+(l.note?' · '+esc(l.note):'')+'</div><div style="font-size:30px;margin-top:8px">'+fm(rest)+' '+cl(l.c)+' <span class="mu">осталось из '+fm(l.a)+'</span></div><div class="mu">'+(l.due?(over(l)?'<span class="w">срок прошёл: '+dd(l.due)+'</span>':'вернуть до '+dd(l.due)):'без срока')+' · '+(l.ret==='same'?'возврат в той же валюте':'можно в другой валюте по курсу дня')+'</div><div style="font-weight:600;margin-top:12px">История</div><div class="row"><span><i class="ti ti-arrow-down-left g" aria-hidden="true"></i> '+l.t+' · взяли</span><span>+'+fm(l.a)+' '+cl(l.c)+'</span></div>'+l.pays.map(p=>'<div class="row"><span><i class="ti ti-arrow-up-right" style="color:var(--err)" aria-hidden="true"></i> '+p.t+' · вернули</span><span>−'+fm(p.a)+' '+cl(p.c)+'</span></div>').join('')+(rest>0.5?'<div class="lb">Вернуть часть</div><input type="number" id="lPay" placeholder="сумма">'+(l.ret==='any'?chips('pc',[['USD','$'],['TMT','ман']],form&&form.pc||l.c):'')+'<div id="lPerr" class="err" aria-live="polite"></div><div style="display:flex;gap:8px;margin-top:6px"><button id="lPayP" style="flex:1">Вернуть часть</button><button id="lPayAll">Вернуть всё · '+fm(rest)+' '+cl(l.c)+'</button></div>':'<div class="row mu">Займ закрыт полностью</div>')}
+ const keep=()=>{if(view!=='new')return;const g=id=>root.querySelector('#'+id);form.who=g('lWho').value;form.by=g('lBy').value;form.a=g('lAmt').value;form.note=g('lNote').value;if(g('lDue'))form.due=g('lDue').value};
+ function draw(){
+  root.innerHTML='<div class="ph">'+(view==='home'?home():view==='req'?req():view==='win'?win():view==='new'?newForm():card())+'</div>';
+  const g=id=>root.querySelector('#'+id);
+  const act=(el,fn)=>{if(!el)return;el.onclick=fn;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fn()}}};
+  root.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;draw()});
+  act(g('lOpen'),()=>{view='win';draw()});
+  act(g('lSum'),()=>{view='win';draw()});
+  act(g('lBack'),()=>{view='home';draw()});
+  act(g('lBack2'),()=>{view='win';form=null;draw()});
+  act(g('lReset'),init);
+  act(g('lNew'),()=>{form={who:'',by:'',a:'',c:'USD',dueT:'none',due:'2027-01-10',ret:'same',note:'',err:''};view='new';draw()});
+  root.querySelectorAll('[data-l]').forEach(r=>act(r,()=>{cur=+r.dataset.l;form={};view='card';draw()}));
+  root.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{keep();form[b.dataset.k]=b.dataset.v;draw()});
+  ['lWho','lAmt'].forEach(id=>{if(g(id))g(id).oninput=()=>{g('lErr').textContent='';form.err=''}});
+  act(g('lSave'),()=>{keep();const a=parseFloat(form.a);if(!form.who.trim()){form.err='Укажите, у кого заняли';draw();return}if(!(a>0)){form.err='Введите сумму';draw();return}
+   S.loans.unshift({id:Date.now(),who:form.who.trim(),by:form.by.trim(),c:form.c,a,due:form.dueT==='date'?form.due:'',ret:form.ret,note:form.note.trim(),t:'26.12',pays:[]});if(form.c==='USD')S.usd+=a;else S.tmt+=a;view='win';form=null;draw()});
+  const pay=(v,c)=>{const l=S.loans.find(x=>x.id===cur);l.pays.push({t:'26.12',c,a:v});if(c==='USD')S.usd-=v;else S.tmt-=v;draw()};
+  act(g('lPayP'),()=>{const l=S.loans.find(x=>x.id===cur),v=parseFloat(g('lPay').value),c=form&&form.pc||l.c,restIn=c===l.c?left(l):(l.c==='USD'?left(l)*S.K:left(l)/S.K);if(!(v>0)){g('lPerr').textContent='Введите сумму';return}if(v>restIn+0.5){g('lPerr').textContent='Больше остатка: '+fm(restIn)+' '+cl(c);return}pay(v,c)});
+  act(g('lPayAll'),()=>{const l=S.loans.find(x=>x.id===cur);pay(Math.round(left(l)*100)/100,l.c)});
+  if(g('lPay'))g('lPay').oninput=()=>{g('lPerr').textContent=''};
+ }
+ init();
+}
+
+route();
+}
+</script>
+</body>
+</html>
