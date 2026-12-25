@@ -22,6 +22,7 @@ Vault — учёт наличных главного сейфа. Каждое д
 - Отчёт по подотчёту: нажмите плитку «Подотчёт» → сколько потратили по чеку и сколько вернули. Без фото чека отчёт не сохранится.
 - «Зарплата»: ЗП из сейфа засчитывается в оклад месяца. Всё, что сверх оклада, станет личным долгом.
 - Валюта в формах — манат или доллар.
+- «Не себе» → «Взял» → «На обмен»: деньги висят на вас, пока не вернёте обменянное: «Положил» → «С обмена». Курс сделки посчитается сам; если он сильно отличается от курса терминала, менеджер увидит это при подтверждении.
 - «Мои заявки»: те же кнопки «Себе» и «Не себе», ниже список — дата, время, сумма. Нажмите строку — подробности.
 ## Диктофон
 Нет времени заполнять поля — «Диктофон» → микрофон, наговорите до 15 секунд (до 5 записей), выберите «Взял» или «Положил», введите сумму → «Отправить». Заявка уйдёт как «не оформлено», сумма сразу учтётся. Запись остаётся только в вашем телефоне. Позже нажмите «Дооформить».
@@ -41,6 +42,7 @@ Vault — учёт наличных главного сейфа. Каждое д
 - Ещё → Курсы валют: курс маната и других валют к доллару. Действует последний: курс дня или курс обмена.
 - Ещё → Начальные долги: кто сколько должен по старому учёту. Остаток сейфа не меняется.
 ## Каждый день
+- Главная: доллары (зелёные) и манаты (синие) — факт, что лежит в сейфе. Оранжевая «≈ сумма в $» — расчётная, по учётному курсу CEO. Курс дня («1 $ = …») вписывайте в любое время — он для обменов и подсказок; жёлтая рамка — курсу больше 4 часов, скачок больше 5 % приложение переспросит.
 - Главная: сумма в сейфе в $, справа курс «1 $ = …». Утром нажмите на курс и впишите курс дня — общая сумма пересчитается. Жёлтая рамка — сегодня курс ещё не вписан.
 - «Касса»: «Принял в кассу» (выручка, от CEO, из другой кассы), «Выдал CEO», «Обмен», «Зарплата».
 - Заявки: сверху «Сводка» — ждут подтверждения, просрочки, подотчёт без отчёта, остаток расхода, ЗП без оклада, пересчёт, долг компании CEO. Ниже заявки: «Подтвердить» или «На уточнение» с вопросом. «Не оформлено» → «Напомнить оформить».
@@ -71,7 +73,8 @@ Vault — учёт наличных главного сейфа. Каждое д
 - Ещё → Лимиты → нажмите на человека: лимит в $ и оклад в месяц. ЗП сверх оклада становится долгом человека и входит в лимит.
 - «+» → «CEO»: что вы дали в кассу или забрали — вклад, инвестиция, долг компании, без возврата, возврат долга.
 - Исправление после отчёта: в карточке видно «было / стало / причина» → «Утвердить» или «Отклонить». После «Утвердить» Excel за период пересобирается как «версия 2», старая версия остаётся в архиве.
-- Новые люди: «Требует внимания» → «Новые люди», если администратор включил утверждение CEO.''',
+- Новые люди: «Требует внимания» → «Новые люди», если администратор включил утверждение CEO.
+- Ещё → Учётный курс: по нему считается расчётная (оранжевая) сумма в $. Курс дня менеджера на неё не влияет — сумма меняется только от движения денег или когда вы меняете учётный курс. В обзоре видно, как менялся курс дня.''',
     'admin': r'''## Администратор
 - Вкладка «Люди»: список со статусом — онлайн или когда был на связи.
 - Ещё → Права доступа: права (Сотрудник, Финансовый менеджер, CEO, Администратор) выбираете только вы. В карточке человека: имя, должность, права, статус, «Пригласить по ссылке», «Выдать вход». Новых сотрудников добавляет финансовый менеджер.
@@ -101,6 +104,7 @@ Baş sahypada — «Meniň bergim», «Hasabat puly» we iki düwme: «Diktofon�
 - Hasabat puly boýunça hasabat: «Hasabat puly» plitkasyna basyň → çek boýunça näçe harçlandy we näçe gaýtaryldy. Çegiň suraty bolmasa hasabat ýazylmaz.
 - «Aýlyk»: seýfden alnan aýlyk aýyň aýlyk mukdaryna goşulýar. Artygy şahsy bergi bolar.
 - Formalarda walýuta — manat ýa-da dollar.
+- «Özüme däl» → «Aldy» → «Çalyşmaga»: çalşylany gaýtarýançaňyz pul siziň üstüňizde: «Goýdy» → «Çalyşmakdan». Geleşigiň kursy özi hasaplanar; terminalyň kursundan ep-esli tapawutlansa, menejer tassyklanda görer.
 - «Meniň haýyşlarym»: şol «Özüme» we «Özüme däl» düwmeleri, aşakda sanaw — sene, wagt, mukdar. Setire basyň — jikme-jiklikler.
 ## Diktofon
 Meýdançalary doldurmaga wagt ýok bolsa — «Diktofon» → mikrofon, 15 sekunda çenli aýdyň (5 ýazga çenli), «Aldy» ýa-da «Goýdy» saýlaň, mukdary giriziň → «Iber». Haýyş «doly resmileşdirilmedi» bolup gider, mukdar şol bada hasaba alnar. Ýazgy diňe siziň telefonyňyzda galýar. Soňra «Doly resmileşdir» basyň.
@@ -120,6 +124,7 @@ Siz seýfiň hasabyny alyp barýarsyňyz: haýyşlary tassyklaýarsyňyz, hereke
 - Ýene → Walýuta kurslary: manadyň we beýleki walýutalaryň dollara kursy. Iň soňkusy hereket edýär: günüň kursy ýa-da çalyşmanyň kursy.
 - Ýene → Başlangyç bergiler: köne hasap boýunça kimiň näçe bergisi bar. Seýfiň galyndysy üýtgemeýär.
 ## Her gün
+- Baş sahypa: dollar (ýaşyl) we manat (gök) — seýfde ýatan hakyky pul. Mämişi «≈ jem $» — hasaplanan, CEO-nyň hasap kursy boýunça. Günüň kursuny («1 $ = …») islän wagtyňyz ýazyň — ol çalyşmak we maslahat üçin; sary gyra — kursa 4 sagatdan köp, 5 %-den uly bökük bolsa programma gaýtadan sorar.
 - Baş sahypa: seýfdäki jem $ bilen, sagda kurs «1 $ = …». Irden kursa basyň we günüň kursuny ýazyň — umumy jem täzeden hasaplanar. Sary gyra — şu gün kurs entek ýazylmadyk.
 - «Kassa»: «Kassa kabul etdi» (girdeji, CEO-dan, başga kassadan), «CEO-a berdi», «Çalyşmak», «Aýlyk».
 - Haýyşlar: ýokarda «Jemleme» — tassyklanmagyna garaşýanlar, möhleti geçenler, hasabatsyz hasabat puly, çykdajynyň galyndysy, aýlyk mukdary bellenmedik aýlyk, gaýtadan sanamak, kompaniýanyň CEO-a bergisi. Aşakda haýyşlar: «Tassykla» ýa-da sorag bilen «Düşündirmäge». «Doly resmileşdirilmedi» → «Resmileşdirmegi ýatlat».
@@ -150,7 +155,8 @@ Seýfiň doly şekili «Syn» bellikde. Haýyşlary tassyklamak gerek däl: muny
 - Ýene → Limitler → adama basyň: $ bilen limit we aýlyk mukdary. Aýlyk mukdaryndan artyk alnan aýlyk adamyň bergisi bolýar we limite girýär.
 - «+» → «CEO»: kassa näme berendigiňiz ýa-da aldygyňyz — goşant, maýa goýum, kompaniýanyň bergisi, gaýtarylmaýan, bergini gaýtarmak.
 - Hasabatdan soňky düzediş: kartda «öň / indi / sebäbi» görünýär → «Tassykla» ýa-da «Ret et». «Tassykla» basylandan soň döwrüň Excel-i «wersiýa 2» bolup täzeden ýygnalýar, köne wersiýa arhiwde galýar.
-- Täze adamlar: «Üns beriň» → «Täze adamlar», eger administrator CEO tassyklamagyny açan bolsa.''',
+- Täze adamlar: «Üns beriň» → «Täze adamlar», eger administrator CEO tassyklamagyny açan bolsa.
+- Ýene → Hasap kursy: mämişi «≈ jem $» şol kurs boýunça hasaplanýar. Menejeriň günüň kursy oňa täsir etmeýär — jem diňe pul hereketinden ýa-da siz hasap kursuny üýtgedeniňizde üýtgeýär. Synda günüň kursunyň nähili üýtgändigi görünýär.''',
     'admin': r'''## Administrator
 - «Adamlar» bölümi: ýagdaýy bilen sanaw — onlaýn ýa-da haçan aragatnaşykda bolandygy.
 - Ýene → Elýeterlilik hukuklary: hukuklary (Işgär, Maliýe menejeri, CEO, Administrator) diňe siz saýlaýarsyňyz. Adamyň kartasynda: ady, wezipesi, hukuklary, ýagdaýy, «Salgy arkaly çagyr», «Giriş ber». Täze işgärleri maliýe menejeri goşýar.
@@ -180,6 +186,7 @@ Home shows «My debt», «Advance» and two buttons: «Voice recorder» and «Re
 - Advance report: tap the «Advance» tile → how much was spent by receipt and how much returned. Without a receipt photo the report won't save.
 - «Salary»: salary from the safe counts toward the month's salary amount. Anything above it becomes a personal debt.
 - Currency in forms — manat or dollar.
+- «Not for myself» → «Took» → «For exchange»: the money stays on you until you return what you got: «Put in» → «From exchange». The deal rate is calculated automatically; if it differs a lot from the terminal rate, the manager sees it when confirming.
 - «My requests»: the same «For myself» and «Not for myself» buttons, below a list — date, time, amount. Tap a row for details.
 ## Voice recorder
 No time for fields — «Voice recorder» → microphone, speak up to 15 seconds (up to 5 recordings), choose «Took» or «Put in», enter the amount → «Send». The request goes as «not completed», the amount is counted right away. The recording stays only on your phone. Later tap «Complete».
@@ -199,6 +206,7 @@ You keep the safe's records: confirm requests, record movements and report to th
 - More → Exchange rates: rates of the manat and other currencies to the dollar. The latest one applies: today's rate or the exchange rate.
 - More → Opening debts: who owes what from the old records. The safe balance does not change.
 ## Every day
+- Home: dollars (green) and manat (blue) are the facts — what is in the safe. The orange «≈ total in $» is an estimate at the CEO's accounting rate. Enter today's rate («1 $ = …») any time — it is for exchanges and hints; a yellow border means the rate is over 4 hours old, a jump over 5 % is double-checked.
 - Home: the safe total in $, on the right the rate «1 $ = …». In the morning tap the rate and enter today's rate — the total is recalculated. A yellow border means today's rate isn't entered yet.
 - «Cash desk»: «Received into cash» (revenue, from CEO, from another safe), «Paid out to CEO», «Exchange», «Salary».
 - Requests: on top the «Summary» — awaiting confirmation, overdue, advances without a report, expense remainders, salary without a set amount, recount, company's debt to the CEO. Below, requests: «Confirm» or «Ask to clarify» with a question. «Not completed» → «Remind to complete».
@@ -229,7 +237,8 @@ The whole picture is on the «Overview» tab. You do not confirm requests — th
 - More → Limits → tap a person: limit in $ and monthly salary. Salary above it becomes the person's debt and counts toward the limit.
 - «+» → «CEO»: what you gave to the safe or took — contribution, investment, company debt, non-refundable, debt repayment.
 - Correction after a report: the card shows «was / now / reason» → «Approve» or «Reject». After «Approve» the period's Excel is rebuilt as «version 2»; the old one stays in the archive.
-- New people: «Needs attention» → «New people», if the administrator turned on CEO approval.''',
+- New people: «Needs attention» → «New people», if the administrator turned on CEO approval.
+- More → Accounting rate: the orange estimated total in $ uses it. The manager's daily rate does not affect it — the total changes only with money movement or when you change the accounting rate. The overview shows how the daily rate changed.''',
     'admin': r'''## Administrator
 - «People» tab: a list with status — online or when last connected.
 - More → Access rights: only you choose rights (Employee, Cash Manager, CEO, Administrator). In a person's card: name, position, rights, status, «Invite by link», «Issue sign-in». New employees are added by the Cash Manager.
@@ -259,6 +268,7 @@ Bosh sahifada — «Mening qarzim», «Hisobdor» va ikki tugma: «Diktofon» va
 - Hisobdor pul boʻyicha hisobot: «Hisobdor» plitkasini bosing → chek boʻyicha qancha sarflandi va qancha qaytarildi. Chek suratisiz hisobot saqlanmaydi.
 - «Maosh»: seyfdan olingan maosh oyning maosh miqdoriga hisoblanadi. Undan ortigʻi shaxsiy qarz boʻladi.
 - Formalarda valyuta — manat yoki dollar.
+- «Oʻzimga emas» → «Oldi» → «Almashtirishga»: almashtirilganini qaytarmaguningizcha pul sizda turadi: «Qoʻydi» → «Almashtirishdan». Bitim kursi oʻzi hisoblanadi; terminal kursidan ancha farq qilsa, menejer tasdiqlashda koʻradi.
 - «Mening soʻrovlarim»: oʻsha «Oʻzimga» va «Oʻzimga emas» tugmalari, pastda roʻyxat — sana, vaqt, summa. Qatorni bosing — tafsilotlar.
 ## Diktofon
 Maydonlarni toʻldirishga vaqt yoʻq boʻlsa — «Diktofon» → mikrofon, 15 soniyagacha gapiring (5 tagacha yozuv), «Oldi» yoki «Qoʻydi» ni tanlang, summani kiriting → «Yuborish». Soʻrov «toʻliq rasmiylashtirilmagan» boʻlib ketadi, summa darhol hisobga olinadi. Yozuv faqat telefoningizda qoladi. Keyin «Toʻldirish» ni bosing.
@@ -278,6 +288,7 @@ Siz seyf hisobini yuritasiz: soʻrovlarni tasdiqlaysiz, harakatlarni yozasiz va 
 - Yana → Valyuta kurslari: manat va boshqa valyutalarning dollarga kursi. Oxirgisi amal qiladi: kunlik kurs yoki almashtirish kursi.
 - Yana → Boshlangʻich qarzlar: eski hisob boʻyicha kim qancha qarzdor. Seyf qoldigʻi oʻzgarmaydi.
 ## Har kuni
+- Bosh sahifa: dollar (yashil) va manat (koʻk) — seyfdagi haqiqiy pul. Toʻq sariq «≈ jami $» — hisoblangan, CEO ning hisob kursi boʻyicha. Kunlik kursni («1 $ = …») istalgan vaqtda yozing — u almashtirish va maslahat uchun; sariq hoshiya — kursga 4 soatdan koʻp boʻldi, 5 % dan katta sakrashni ilova qayta soʻraydi.
 - Bosh sahifa: seyfdagi jami $ da, oʻngda kurs «1 $ = …». Ertalab kursni bosing va kunlik kursni yozing — umumiy summa qayta hisoblanadi. Sariq hoshiya — bugun kurs hali yozilmagan.
 - «Kassa»: «Kassaga qabul qildi» (tushum, CEO dan, boshqa kassadan), «CEO ga berdi», «Almashtirish», «Maosh».
 - Soʻrovlar: tepada «Xulosa» — tasdiqlashni kutayotganlar, muddati oʻtganlar, hisobotsiz hisobdor pul, xarajat qoldigʻi, oylik belgilanmagan maosh, qayta sanash, kompaniyaning CEO ga qarzi. Pastda soʻrovlar: «Tasdiqlash» yoki savol bilan «Aniqlashtirishga». «Toʻliq rasmiylashtirilmagan» → «Toʻldirishni eslatish».
@@ -308,7 +319,8 @@ Seyfning toʻliq manzarasi «Sharh» yorligʻida. Soʻrovlarni tasdiqlash shart 
 - Yana → Limitlar → odamga bosing: $ dagi limit va oylik maosh. Oylikdan ortiq maosh odamning qarzi boʻladi va limitga kiradi.
 - «+» → «CEO»: kassaga nima berganingiz yoki olganingiz — hissa, investitsiya, kompaniya qarzi, qaytarilmaydigan, qarzni qaytarish.
 - Hisobotdan keyingi tuzatish: kartada «edi / boʻldi / sabab» koʻrinadi → «Tasdiqlash» yoki «Rad etish». «Tasdiqlash»dan keyin davr Excel i «versiya 2» boʻlib qayta yigʻiladi, eski versiya arxivda qoladi.
-- Yangi odamlar: «Eʼtibor talab qiladi» → «Yangi odamlar», agar administrator CEO tasdiqlashini yoqqan boʻlsa.''',
+- Yangi odamlar: «Eʼtibor talab qiladi» → «Yangi odamlar», agar administrator CEO tasdiqlashini yoqqan boʻlsa.
+- Yana → Hisob kursi: toʻq sariq «≈ jami $» shu kurs boʻyicha hisoblanadi. Menejerning kunlik kursi unga taʼsir qilmaydi — jami faqat pul harakatidan yoki siz hisob kursini oʻzgartirganingizda oʻzgaradi. Sharhda kunlik kurs qanday oʻzgargani koʻrinadi.''',
     'admin': r'''## Administrator
 - «Odamlar» boʻlimi: holati bilan roʻyxat — onlayn yoki qachon aloqada boʻlgani.
 - Yana → Kirish huquqlari: huquqlarni (Xodim, Moliya menejeri, CEO, Administrator) faqat siz tanlaysiz. Odam kartasida: ism, lavozim, huquqlar, holat, «Havola orqali taklif qilish», «Kirish berish». Yangi xodimlarni moliya menejeri qoʻshadi.

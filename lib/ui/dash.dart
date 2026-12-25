@@ -104,7 +104,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
   @override
   Widget build(BuildContext context) {
     final d = store.data;
-    final r = d.rates();
+    final r = d.estRates(); // расчётная сумма — по учётному курсу CEO (если задан)
     final b = d.balance();
     final tot = d.toUsd(b, r);
     final parts = <(String, double)>[
@@ -125,11 +125,13 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
     final rc = d.rc.isEmpty ? null : d.rc.last;
     final ov = DebtGroups.sum(g.overdue);
 
-    final rateTxt = [
-      for (final c in b.keys)
-        if (c != 'USD' && r[c] != null && (b[c] ?? 0).abs() > 0.004)
-          '1 \$ = ${numTxt(r[c]!.v)} ${cl(c)} (${r[c]!.src == 'exch' ? txf('обмен {0}', [day(r[c]!.t)]) : tx('вручную')})',
-    ].join(' · ');
+    final acct = d.acctRate();
+    final today = d.rateLog().where((x) => DateUtils.isSameDay(DateTime.fromMillisecondsSinceEpoch(x.$1), DateTime.now())).toList();
+    final dayRate = d.rates()['TMT'];
+    final acctM = d.cfg['acct'] is Map ? d.cfg['acct'] as Map : null;
+    final acctPv = (acctM?['pv'] as num?)?.toDouble();
+    final acctToday = acct != null && acctPv != null && acctPv > 0 && DateUtils.isSameDay(DateTime.fromMillisecondsSinceEpoch(acct.t), DateTime.now());
+    final acctEffect = acctToday ? tot - d.toUsd(b, {...r, 'TMT': Rate(acctPv ?? 1, 0, 'acct')}) : 0.0;
 
     final att = <(Color, String, String, VoidCallback?)>[
       if (unread.isNotEmpty) (accent(context), 'Новый отчёт', unread.last.per, () => reportSheet(context, unread.last)),
@@ -237,7 +239,28 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
         ),
       ]),
       if (neg) Padding(padding: const EdgeInsets.only(top: 6), child: Tx('В сейфе меньше нуля — проверьте, введён ли начальный остаток.', style: TextStyle(color: errC(context), fontSize: 13))),
-      if (rateTxt.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Muted(rateTxt, size: 12)),
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Muted(acct != null ? txf('Расчётная сумма · учётный курс {0} · с {1}', [numTxt(acct.v), day(acct.t)]) : 'Расчётная сумма · по курсу дня (учётный курс не задан: Ещё → Учётный курс)', size: 12),
+      ),
+      if (acctToday)
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Muted(txf('Учётный курс сегодня изменён: {0} → {1} · расчётная сумма {2}', [numTxt(acctPv ?? 0), numTxt(acct?.v ?? 0), '${acctEffect >= 0 ? '+' : '−'}${usd(acctEffect.abs())}']), size: 12),
+        ),
+      if (dayRate != null)
+        InkWell(
+          onTap: () => sheet(context, (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Tx('Курс дня', style: TextStyle(fontSize: 22)), const SizedBox(height: 8), ...rateHistoryRows(c, todayOnly: false)])),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Muted(
+              today.length >= 2
+                  ? txf('Курс дня сегодня: {0} → {1} · изменений: {2} ›', [numTxt(today.first.$2), numTxt(today.last.$2), today.length])
+                  : txf('Курс дня: {0} · {1} ›', [numTxt(dayRate.v), dayRate.t > 0 ? when(dayRate.t) : '']),
+              size: 12,
+            ),
+          ),
+        ),
       if (noRate.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Muted(txf('Нет курса для: {0} — не входят в общую сумму', [noRate.map(cl).join(', ')]), size: 12)),
       const SizedBox(height: 12),
       // ---- три цифры ----

@@ -250,6 +250,12 @@ def main():
         check('финменеджер ставит ручной курс', r['accepted'] == 1)
         st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'cfg', 'id': 'main', 'body': {'id': 'main', 'rates': {}}}]}, tok['emp'])
         check('сотрудник курс не меняет', {'kind': 'cfg', 'id': 'main'} in r['rejected'])
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'cfg', 'id': 'main', 'body': {'id': 'main', 'rates': {}, 'acct': {'v': 18, 't': 2}}}]}, tok['boss'])
+        cf = [x['body'] for x in r['docs'] if x['kind'] == 'cfg'][-1]
+        check('учётный курс задаёт CEO, остальное CEO не меняет', cf.get('acct', {}).get('v') == 18 and 'RUB' in cf.get('rates', {}))
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'cfg', 'id': 'main', 'body': {**cf, 'acct': {'v': 5, 't': 3}}}]}, tok['fm'])
+        cf = [x['body'] for x in r['docs'] if x['kind'] == 'cfg'][-1]
+        check('учётный курс менеджер не меняет', cf.get('acct', {}).get('v') == 18)
         st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['boss'])
         check('CEO видит ручной курс', any(x['kind'] == 'cfg' for x in r['docs']))
         # фото слишком большое

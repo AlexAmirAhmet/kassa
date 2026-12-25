@@ -118,6 +118,7 @@ class Store extends ChangeNotifier {
   String newId() => 'o${DateTime.now().microsecondsSinceEpoch}';
 
   Future<void> addOp(Op o, {String? photoTmp}) async {
+    o.rk ??= data.rates()['TMT']?.v; // курс момента записи (у сотрудника курсов нет — запомнит менеджер при подтверждении)
     await _attachPhoto(o, photoTmp);
     data.ops.add(o);
     _mark('op', o.id);
@@ -137,6 +138,7 @@ class Store extends ChangeNotifier {
 
   // ---------- заявки ----------
   Future<void> confirmOp(Op o) async {
+    o.rk ??= data.rates()['TMT']?.v;
     o.st = 'ok';
     o.q = null;
     o.log.add([now(), o.type == T.xfer ? '$myName: получил' : 'Подтвердил: $myName']);
@@ -464,8 +466,25 @@ class Store extends ChangeNotifier {
     } else {
       final old = r[c] is Map ? r[c] as Map : null;
       r[c] = {'v': v, 't': now(), 'by': myName, if (old != null) 'pv': old['v'], if (old != null) 'pt': old['t'], if (old != null) 'pb': old['by']};
+      if (c == 'TMT') {
+        // история курса дня: последние 200 записей
+        final log = [...((data.cfg['rateLog'] as List?) ?? []), {'t': now(), 'v': v, 'by': myName}];
+        data.cfg['rateLog'] = log.length > 200 ? log.sublist(log.length - 200) : log;
+      }
     }
     data.cfg['rates'] = r;
+    _mark('cfg', 'main');
+    await commit();
+  }
+
+  /// Учётный курс для расчётной суммы — задаёт CEO.
+  Future<void> setAcctRate(double? v) async {
+    final old = data.cfg['acct'] is Map ? data.cfg['acct'] as Map : null;
+    if (v == null) {
+      data.cfg.remove('acct');
+    } else {
+      data.cfg['acct'] = {'v': v, 't': now(), 'by': myName, if (old != null) 'pv': old['v'], if (old != null) 'pt': old['t']};
+    }
     _mark('cfg', 'main');
     await commit();
   }

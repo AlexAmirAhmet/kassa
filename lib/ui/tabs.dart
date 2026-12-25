@@ -51,36 +51,31 @@ class HomeTab extends StatelessWidget {
           child: const Tx('Ввести остаток в сейфе'),
         ),
       ] else ...[
-        const Muted('В сейфе сейчас'),
-        Builder(builder: (c) {
-          final t = d.toUsd(b, d.rates());
-          final ac = t < -0.5 ? errC(c) : accent(c);
-          return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-            Expanded(
-              child: FittedBox(
+        Row(children: [const Expanded(child: Muted('В сейфе сейчас')), RateChip()]),
+        const SizedBox(height: 4),
+        for (final e in factOrder(b))
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Builder(builder: (c) {
+              final col = e.value < -0.004 ? errC(c) : (e.key == 'USD' ? factGreen(c) : (e.key == 'TMT' ? accent(c) : null));
+              return FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-                  Text('≈ ', style: TextStyle(fontSize: 22, color: muted(c))),
-                  Text('${t < -0.5 ? '−' : ''}${fmtNum(t.roundToDouble())}', style: TextStyle(fontSize: 46, fontWeight: FontWeight.w300, height: 1.1, color: ac)),
-                  Text(' \$', style: TextStyle(fontSize: 20, color: ac)),
+                  Text('${e.value < 0 ? '−' : ''}${fmtNum(e.value.abs())}', style: TextStyle(fontSize: 40, fontWeight: FontWeight.w300, height: 1.15, color: col)),
+                  const SizedBox(width: 8),
+                  Tx(cl(e.key), style: TextStyle(fontSize: 18, color: col ?? muted(c))),
                 ]),
-              ),
-            ),
-            const RateChip(),
-          ]);
-        }),
-        if (d.noRate(b).isNotEmpty) Muted(txf('Нет курса: {0}', [d.noRate(b).map(cl).join(', ')]), size: 12),
-        for (final e in b.entries.where((e) => e.value.abs() > 0.004))
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: lineC(context)))),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-              Tx('${e.value < 0 ? '−' : ''}${fmtNum(e.value)}', style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w300, height: 1.2)),
-              const SizedBox(width: 8),
-              Tx(cl(e.key), style: TextStyle(fontSize: 16, color: muted(context))),
-            ]),
+              );
+            }),
           ),
+        Container(
+          margin: const EdgeInsets.only(top: 6),
+          padding: const EdgeInsets.only(top: 8),
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: lineC(context)))),
+          child: EstLine(b),
+        ),
+        if (d.noRate(b).isNotEmpty) Muted(txf('Нет курса: {0}', [d.noRate(b).map(cl).join(', ')]), size: 12),
       ],
       if (d.ops.isNotEmpty) ...[
         const H2('Касса'),
@@ -155,19 +150,43 @@ Future<void> _acceptSheet(BuildContext context) async {
   if (ch == 'xfer') await openOpForm(context, type: T.xfer);
 }
 
-/// Курс доллара на главной менеджера: «1 $ = 19,50», по нажатию — окно курса дня.
+/// Валюты по факту: сначала $, потом ман, потом остальные.
+List<MapEntry<String, double>> factOrder(Map<String, double> b) {
+  int w(String c) => c == 'USD' ? 0 : (c == 'TMT' ? 1 : 2);
+  return b.entries.where((e) => e.value.abs() > 0.004).toList()..sort((x, y) => w(x.key).compareTo(w(y.key)));
+}
+
+/// Расчётная сумма (оранжевая): оценка по учётному курсу CEO, не факт.
+class EstLine extends StatelessWidget {
+  final Map<String, double> b;
+  const EstLine(this.b, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final d = store.data;
+    final t = d.estUsd(b);
+    final a = d.acctRate();
+    return Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 8, runSpacing: 2, children: [
+      Text('≈ ${t < -0.5 ? '−' : ''}${fmtNum(t.abs().roundToDouble())} \$', style: TextStyle(fontSize: 20, color: estOrange(context))),
+      Muted(a != null ? txf('учётный курс {0} · с {1}', [numTxt(a.v), day(a.t)]) : 'по курсу дня · учётный курс не задан', size: 13),
+    ]);
+  }
+}
+
+/// Курс дня на главной менеджера: «1 $ = 18,3». Жёлтая рамка — курсу больше 4 часов.
 class RateChip extends StatelessWidget {
-  const RateChip({super.key});
+  // без const: значок перерисовывается вместе с главной и сразу показывает новый курс
+  // ignore: prefer_const_constructors_in_immutables
+  RateChip({super.key});
   @override
   Widget build(BuildContext context) {
     final r = store.data.rates()['TMT'];
-    final today = r != null && r.t > 0 && DateUtils.isSameDay(DateTime.fromMillisecondsSinceEpoch(r.t), DateTime.now());
-    final g = Theme.of(context).brightness == Brightness.dark ? const Color(0xFF5CC98B) : const Color(0xFF1F9A5B);
+    final fresh = r != null && r.t > 0 && DateTime.now().millisecondsSinceEpoch - r.t < 4 * 3600 * 1000;
+    final g = factGreen(context);
     return OutlinedButton(
       style: OutlinedButton.styleFrom(
         shape: const StadiumBorder(),
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        side: BorderSide(color: today ? lineC(context) : warnC(context)),
+        side: BorderSide(color: fresh ? lineC(context) : warnC(context)),
       ),
       onPressed: () => showRateSheet(context),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -182,47 +201,167 @@ class RateChip extends StatelessWidget {
   }
 }
 
-/// Окно курса дня: поле, вчерашний курс и кто его вписал.
+/// Учётный курс — задаёт CEO. По нему считается расчётная сумма; курс дня её не трогает.
+class AcctRateScreen extends StatefulWidget {
+  const AcctRateScreen({super.key});
+  @override
+  State<AcctRateScreen> createState() => _AcctRateScreenState();
+}
+
+class _AcctRateScreenState extends State<AcctRateScreen> {
+  late final TextEditingController ctl = TextEditingController(text: store.data.acctRate() == null ? '' : numTxt(store.data.acctRate()!.v));
+  String err = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final d = store.data;
+    final a = d.acctRate();
+    final day0 = d.rates()['TMT'];
+    final b = d.balance();
+    final v = parseNum(ctl.text);
+    final g = factGreen(context);
+    return Scaffold(
+      appBar: AppBar(title: const Tx('Учётный курс')),
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 40), children: [
+        const Muted('По нему считается расчётная сумма в \$ (оранжевая). Курс дня, который вписывает менеджер, на неё не влияет — сумма меняется только от движения денег или когда вы меняете учётный курс.', size: 14),
+        const SizedBox(height: 16),
+        Row(children: [
+          const Text('1 ', style: TextStyle(fontSize: 18)),
+          Text('\$', style: TextStyle(fontSize: 18, color: g)),
+          const Text(' = ', style: TextStyle(fontSize: 18)),
+          Expanded(
+            child: TextField(
+              controller: ctl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              style: TextStyle(fontSize: 26, color: g),
+              onChanged: (_) => setState(() => err = ''),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Tx(cl('TMT'), style: const TextStyle(fontSize: 18)),
+        ]),
+        if (a != null) Padding(padding: const EdgeInsets.only(top: 8), child: Muted(txf('Сейчас: {0} · с {1}', [numTxt(a.v), day(a.t)]), size: 13)),
+        if (day0 != null) Padding(padding: const EdgeInsets.only(top: 2), child: Muted(txf('Курс дня: {0} · {1}', [numTxt(day0.v), day0.t > 0 ? when(day0.t) : '']), size: 13)),
+        if (v != null && v > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(txf('Расчётная сумма станет ≈ {0}', ['${fmtNum(d.toUsd(b, {...d.rates(), 'TMT': Rate(v, 0, 'acct')}).roundToDouble())} \$']), style: TextStyle(color: estOrange(context))),
+          ),
+        if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Tx(err, style: TextStyle(color: errC(context)))),
+        const SizedBox(height: 16),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+          onPressed: () async {
+            final x = parseNum(ctl.text);
+            if (x == null || x <= 0) {
+              setState(() => err = tx('Введите курс'));
+              return;
+            }
+            await store.setAcctRate(x);
+            if (context.mounted) {
+              toast(context, 'Учётный курс сохранён');
+              Navigator.pop(context);
+            }
+          },
+          child: const Tx('Сохранить'),
+        ),
+        if (a != null)
+          TextButton(
+            onPressed: () async {
+              await store.setAcctRate(null);
+              if (context.mounted) Navigator.pop(context);
+            },
+            child: const Tx('Убрать учётный курс (считать по курсу дня)'),
+          ),
+      ]),
+    );
+  }
+}
+
+/// История курса за сегодня: время, курс, кто вписал или какой обмен.
+List<Widget> rateHistoryRows(BuildContext context, {bool todayOnly = true}) {
+  final now = DateTime.now();
+  final log = store.data.rateLog().where((x) => !todayOnly || DateUtils.isSameDay(DateTime.fromMillisecondsSinceEpoch(x.$1), now)).toList().reversed.toList();
+  if (log.isEmpty) return [const Muted('Сегодня курс ещё не меняли', size: 13)];
+  return [
+    for (final x in log.take(30))
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(children: [
+          SizedBox(width: 92, child: Muted(todayOnly ? hhmm(x.$1) : '${day(x.$1)} ${hhmm(x.$1)}', size: 13)),
+          SizedBox(width: 64, child: Text(numTxt(x.$2), style: TextStyle(color: factGreen(context), fontWeight: FontWeight.w500))),
+          Expanded(child: Muted(x.$3, size: 13)),
+        ]),
+      ),
+  ];
+}
+
+String hhmm(int t) {
+  final d = DateTime.fromMillisecondsSinceEpoch(t);
+  return '${two(d.hour)}:${two(d.minute)}';
+}
+
+/// Окно курса дня: поле, предупреждение при скачке больше 5 %, история за сегодня.
 Future<void> showRateSheet(BuildContext context) async {
-  final man = ((store.data.cfg['rates'] as Map?) ?? {})['TMT'];
   final cur = store.data.rates()['TMT'];
   final ctl = TextEditingController(text: cur == null ? '' : numTxt(cur.v));
-  final g = Theme.of(context).brightness == Brightness.dark ? const Color(0xFF5CC98B) : const Color(0xFF1F9A5B);
-  String? prev;
-  if (man is Map) {
-    final today = DateUtils.isSameDay(DateTime.fromMillisecondsSinceEpoch((man['t'] as num?)?.toInt() ?? 0), DateTime.now());
-    final v = today ? man['pv'] : man['v'], t = today ? man['pt'] : man['t'], by = today ? man['pb'] : man['by'];
-    if (v is num) prev = txf('Прошлый курс {0} · {1}{2}', [numTxt(v.toDouble()), t is num ? when(t.toInt()) : '', by is String ? ' · $by' : '']);
-  }
+  final g = factGreen(context);
+  double? asked; // курс, по которому уже переспросили
+  String warn = '';
   await sheet(
     context,
-    (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Tx('Курс доллара на сегодня', style: TextStyle(fontSize: 22)),
-      Muted(day(now()), size: 13),
-      const SizedBox(height: 14),
-      Row(children: [
-        Text('1 ', style: const TextStyle(fontSize: 18)),
-        Text('\$', style: TextStyle(fontSize: 18, color: g)),
-        const Text(' = ', style: TextStyle(fontSize: 18)),
-        Expanded(child: TextField(controller: ctl, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 26, color: g))),
-        const SizedBox(width: 8),
-        Tx(cl('TMT'), style: const TextStyle(fontSize: 18)),
+    (c) => StatefulBuilder(
+      builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Tx('Курс дня', style: TextStyle(fontSize: 22)),
+        Muted(store.data.acctRate() != null ? 'Для обменов и подсказок. Расчётную сумму не меняет — она по учётному курсу CEO' : 'Для обменов и подсказок. Пока CEO не задал учётный курс, по нему считается и расчётная сумма', size: 13),
+        const SizedBox(height: 14),
+        Row(children: [
+          const Text('1 ', style: TextStyle(fontSize: 18)),
+          Text('\$', style: TextStyle(fontSize: 18, color: g)),
+          const Text(' = ', style: TextStyle(fontSize: 18)),
+          Expanded(
+            child: TextField(
+              controller: ctl,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              style: TextStyle(fontSize: 26, color: g),
+              onChanged: (_) => set(() {
+                asked = null;
+                warn = '';
+              }),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Tx(cl('TMT'), style: const TextStyle(fontSize: 18)),
+        ]),
+        if (warn.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Tx(warn, style: TextStyle(color: warnC(c), fontSize: 13))),
+        const SizedBox(height: 14),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+          onPressed: () async {
+            final v = parseNum(ctl.text);
+            if (v == null || v <= 0) return;
+            if (cur != null && cur.v > 0) {
+              final p = (v - cur.v).abs() / cur.v * 100;
+              if (p > 5 && asked != v) {
+                set(() {
+                  asked = v;
+                  warn = txf('Отличается от прошлого курса ({0}) на {1} %. Если верно — нажмите ещё раз', [numTxt(cur.v), p.round()]);
+                });
+                return;
+              }
+            }
+            await store.setManualRate('TMT', v);
+            if (c.mounted) Navigator.pop(c);
+            if (context.mounted) toast(context, 'Курс сохранён');
+          },
+          child: Tx(asked != null ? 'Да, курс верный' : 'Сохранить'),
+        ),
+        const SizedBox(height: 16),
+        const H2('Сегодня'),
+        ...rateHistoryRows(c),
       ]),
-      if (prev != null) Padding(padding: const EdgeInsets.only(top: 8), child: Muted(prev, size: 13)),
-      if (cur?.src == 'exch') Padding(padding: const EdgeInsets.only(top: 4), child: Muted(txf('Сейчас действует курс обмена {0}', [day(cur!.t)]), size: 13)),
-      const SizedBox(height: 16),
-      FilledButton(
-        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-        onPressed: () async {
-          final v = parseNum(ctl.text);
-          if (v == null || v <= 0) return;
-          await store.setManualRate('TMT', v);
-          if (c.mounted) Navigator.pop(c);
-          if (context.mounted) toast(context, 'Курс сохранён · общая сумма пересчитана');
-        },
-        child: const Tx('Сохранить'),
-      ),
-    ]),
+    ),
   );
 }
 
@@ -249,6 +388,12 @@ List<Widget> summaryRows(BuildContext context, {VoidCallback? onWaiting}) {
         onTap: () => showOpSheet(context, o),
         left: Tx(txf('{0}: остаток расхода не вернули', [d.nm(o.who)])),
         right: Tx('${fmtNum(d.leftover(o) - d.returned(o))} ${cl(o.amt.first.c)}'),
+      ),
+    for (final o in d.openExch())
+      LineRow(
+        onTap: () => showOpSheet(context, o),
+        left: Tx(txf('{0}: на обмене', [d.nm(o.owner)])),
+        right: Tx('${fmtNum(o.amt.first.a.abs())} ${cl(o.amt.first.c)}'),
       ),
     for (final p in d.salNoOklad()) LineRow(onTap: () => showPersonSheet(context, p), left: Tx(txf('{0}: взял ЗП, оклад не задан', [p.n])), right: const Muted('CEO → Лимиты', size: 13)),
     if (d.rc.isNotEmpty)
@@ -309,7 +454,7 @@ class PeopleTab extends StatelessWidget {
           final s = d.pstat(p.id);
           return LineRow(
             onTap: () => showPersonSheet(c, p),
-            left: TwoLine('${p.n}${p.st == 'off' ? tx(tx(' · отключён')) : ''}', p.r),
+            left: TwoLine('${p.n}${p.st == 'off' ? tx(tx(tx(' · отключён'))) : ''}', p.r),
             right: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
               if (s.over) statusDot(c, 'просрочено', errC(c)),
               if (nz(s.d)) Tx(txf('долг {0}', [debtTxt(s.d)])),

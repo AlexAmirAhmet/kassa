@@ -273,6 +273,7 @@ class EmpHomeTab extends StatelessWidget {
       ]),
       if (s.over) Padding(padding: const EdgeInsets.only(top: 6), child: Tx('Просрочен возврат личного долга', style: TextStyle(color: warnC(context), fontSize: 13))),
       if (hasV) const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Нажмите «Подотчёт», чтобы отчитаться чеком', size: 12)),
+      if (s.x.values.any((x) => x.abs() > 0.004)) Padding(padding: const EdgeInsets.only(top: 6), child: Muted(txf('На обмене: {0} · вернуть: «Записать» → «Не себе» → «Положил» → «С обмена»', [debtTxt(s.x)]), size: 12)),
       for (final o in toAck)
         Container(
           margin: const EdgeInsets.only(top: 12),
@@ -359,7 +360,7 @@ class ShortOpRow extends StatelessWidget {
     final dot = o.st == 'query' || o.st == 'fixwait' ? warnC(context) : null;
     return LineRow(
       onTap: () => showOpSheet(context, o),
-      left: Text('${two(t.day)}.${two(t.month)} · ${two(t.hour)}:${two(t.minute)}${o.st == 'draft' ? ' · ${tx(tx('не оформлено'))}' : (o.st == 'pend' ? ' · ${tx(tx('ждёт'))}' : '')}', style: TextStyle(color: muted(context))),
+      left: Text('${two(t.day)}.${two(t.month)} · ${two(t.hour)}:${two(t.minute)}${o.st == 'draft' ? ' · ${tx(tx(tx('не оформлено')))}' : (o.st == 'pend' ? ' · ${tx(tx(tx('ждёт')))}' : '')}', style: TextStyle(color: muted(context))),
       right: Row(mainAxisSize: MainAxisSize.min, children: [
         Opacity(
           opacity: cancelled ? 0.55 : 1,
@@ -434,7 +435,7 @@ class TicketTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LineRow(
         onTap: () => ticketSheet(context, t, admin: admin),
-        left: TwoLine('${admin ? '${store.data.nm(t.who)} · ' : ''}${t.topic}${t.urg == 'Срочно' ? tx(tx(tx(' · срочно'))) : ''}', '${when(t.t)} · ${t.text}'),
+        left: TwoLine('${admin ? '${store.data.nm(t.who)} · ' : ''}${t.topic}${t.urg == 'Срочно' ? tx(tx(tx(tx(' · срочно')))) : ''}', '${when(t.t)} · ${t.text}'),
         right: statusDot(context, t.st.toLowerCase(), ticketColor(context, t.st)),
       );
 }

@@ -238,6 +238,8 @@ class _NotSelfFormState extends State<NotSelfForm> {
   }
 
   List<Op> get _open => store.data.leftoverOpen().where((o) => o.who == store.me).toList();
+  List<Op> get _exch => store.data.openExch(store.me);
+  String? xTake; // «С обмена»: к какому «взял на обмен»
 
   double _rest(Op o) => store.data.leftover(o) - store.data.returned(o);
 
@@ -256,7 +258,9 @@ class _NotSelfFormState extends State<NotSelfForm> {
     final o = Op(id: store.newId(), t: now(), by: me, who: me, type: dir == 'take' ? T.take : T.put, note: note.text.trim());
     if (dir == 'take') {
       o.amt = [Amt(cur, -n)];
-      if (kind == 'work') {
+      if (kind == 'exch') {
+        o.pur = 'Обмен';
+      } else if (kind == 'work') {
         o.pur = chk == 'now' ? 'Расход компании' : 'Подотчёт';
         o.items = [
           for (final (nm, pr) in items)
@@ -294,6 +298,26 @@ class _NotSelfFormState extends State<NotSelfForm> {
             err = txf('Не удалось сохранить: {0}', [e]);
           });
         }
+        return;
+      }
+      if (src == 'exch') {
+        final ex = _exch;
+        if (ex.isEmpty) return setState(() => err = 'Нет взятого на обмен');
+        final t0 = ex.firstWhere((x) => x.id == xTake, orElse: () => ex.first);
+        o
+          ..amt = [Amt(t0.amt.first.c == 'USD' ? 'TMT' : 'USD', n)]
+          ..src = 'Обмен'
+          ..xOf = t0.id;
+        setState(() => saving = true);
+        try {
+          await sendOp(o);
+        } catch (e) {
+          return setState(() {
+            saving = false;
+            err = txf('Не удалось сохранить: {0}', [e]);
+          });
+        }
+        if (mounted) _done(context, o);
         return;
       }
       o.amt = [Amt(cur, n)];
@@ -349,9 +373,15 @@ class _NotSelfFormState extends State<NotSelfForm> {
     if (dir == 'take') {
       f.addAll([
         AmountField(a, cur, (v) => setState(() => cur = v)),
-        Chips(opts: const ['work', 'other'], value: kind, label: (k) => k == 'work' ? tx('На работу') : tx('Для другого'), onSel: (v) => setState(() => kind = v)),
+        Chips(opts: const ['work', 'other', 'exch'], value: kind, label: (k) => k == 'work' ? tx('На работу') : (k == 'other' ? 'Для другого' : 'На обмен'), onSel: (v) => setState(() => kind = v)),
       ]);
-      if (kind == 'work') {
+      if (kind == 'exch') {
+        f.addAll([
+          const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Висит на вас, пока не вернёте обменянное: «Положил» → «С обмена». Курс сделки посчитается сам', size: 13)),
+          const FieldLabel('Контекст'),
+          TextField(controller: note, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: tx('где меняете, по желанию'))),
+        ]);
+      } else if (kind == 'work') {
         f.addAll([
           Chips(opts: const ['now', 'later'], value: chk, label: (k) => k == 'now' ? tx('Чек сейчас') : tx('Чек потом'), onSel: (v) => setState(() => chk = v)),
           Padding(padding: const EdgeInsets.only(top: 6), child: Muted(chk == 'now' ? 'Сразу расход компании' : 'Висит на вас, пока не отчитаетесь чеком', size: 13)),
@@ -385,11 +415,57 @@ class _NotSelfFormState extends State<NotSelfForm> {
         ]);
       }
     } else {
-      f.add(Chips(opts: const ['left', 'rev', 'oth'], value: src, label: (k) => k == 'left' ? tx('Остаток с работы') : (k == 'rev' ? 'Выручка' : 'Другое'), onSel: (v) => setState(() {
-            src = v;
-            if (v == 'left' && open.isNotEmpty) _setLeft(open.firstWhere((o) => o.id == left, orElse: () => open.first));
-          })));
-      if (src == 'left') {
+      final ex = _exch;
+      if (src == 'exch' && ex.isEmpty) src = 'left';
+      f.add(Chips(
+          opts: [if (ex.isNotEmpty) 'exch', 'left', 'rev', 'oth'],
+          value: src,
+          label: (k) => k == 'exch' ? tx('С обмена') : (k == 'left' ? 'Остаток с работы' : (k == 'rev' ? 'Выручка' : 'Другое')),
+          onSel: (v) => setState(() {
+                src = v;
+                if (v == 'left' && open.isNotEmpty) _setLeft(open.firstWhere((o) => o.id == left, orElse: () => open.first));
+              })));
+      if (src == 'exch') {
+        final t0 = ex.firstWhere((x) => x.id == xTake, orElse: () => ex.first);
+        for (final o in ex) {
+          final sel = o.id == t0.id;
+          f.add(Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => setState(() => xTake = o.id),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(border: Border.all(color: sel ? accent(context) : lineC(context)), borderRadius: BorderRadius.circular(12)),
+                child: Row(children: [
+                  Expanded(child: Tx(txf('Взял на обмен {0}', ['${fmtNum(o.amt.first.a.abs())} ${cl(o.amt.first.c)}']))),
+                  Muted(when(o.t), size: 13),
+                ]),
+              ),
+            ),
+          ));
+        }
+        final other = t0.amt.first.c == 'USD' ? 'TMT' : 'USD';
+        final n = parseNum(a.text) ?? 0;
+        final took = t0.amt.first.a.abs();
+        final u = t0.amt.first.c == 'USD' ? took : n, z = t0.amt.first.c == 'USD' ? n : took;
+        final k = u > 0 && z > 0 ? z / u : null;
+        final ref = t0.rk ?? d.rates()['TMT']?.v;
+        final p = k == null || ref == null || ref <= 0 ? null : (k - ref) / ref * 100;
+        f.addAll([
+          const FieldLabel('Сколько получили'),
+          TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: InputDecoration(hintText: '0', suffixText: cl(other))),
+          if (k != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Tx(
+                p == null ? txf('Курс сделки {0}', [numTxt(double.parse(k.toStringAsFixed(2)))]) : txf('Курс сделки {0} · в терминале {1} ({2}{3} %)', [numTxt(double.parse(k.toStringAsFixed(2))), numTxt(ref!), p >= 0 ? '+' : '−', p.abs().toStringAsFixed(1)]),
+                style: TextStyle(fontSize: 13, color: p != null && p.abs() > 1 ? warnC(context) : muted(context)),
+              ),
+            ),
+        ]);
+      } else if (src == 'left') {
         if (open.isEmpty) {
           f.add(const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Открытых расходов с остатком нет. Запишется как возврат в сейф.', size: 13)));
           if (d.pstat(me).v.values.any((x) => x.abs() > 0.004))
@@ -433,7 +509,7 @@ class _NotSelfFormState extends State<NotSelfForm> {
         f.add(TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: InputDecoration(hintText: '0', suffixText: cl(x.amt.first.c))));
         final rest = _rest(x) - (parseNum(a.text) ?? 0);
         f.add(Padding(padding: const EdgeInsets.only(top: 6), child: Muted(rest.abs() <= 0.004 ? 'После записи · закрыто полностью' : (rest > 0 ? txf('После записи останется {0}', [fmtNum(rest)]) : 'Больше остатка'), size: 13)));
-      } else {
+      } else if (src != 'exch') {
         f.add(AmountField(a, cur, (v) => setState(() => cur = v)));
       }
       if (src == 'rev') {

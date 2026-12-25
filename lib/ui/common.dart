@@ -12,6 +12,10 @@ import 'roles.dart';
 Color muted(BuildContext c) => Theme.of(c).colorScheme.onSurface.withValues(alpha: 0.6);
 Color lineC(BuildContext c) => Theme.of(c).colorScheme.onSurface.withValues(alpha: 0.12);
 Color accent(BuildContext c) => Theme.of(c).colorScheme.primary;
+/// Доллары по факту и цифра курса — зелёные (исключение из правила цвета).
+Color factGreen(BuildContext c) => Theme.of(c).brightness == Brightness.dark ? const Color(0xFF5CC98B) : const Color(0xFF1F9A5B);
+/// Расчётная сумма — оранжевая: оценка, не факт (исключение из правила цвета).
+Color estOrange(BuildContext c) => Theme.of(c).brightness == Brightness.dark ? const Color(0xFFF0A050) : const Color(0xFFD06A12);
 Color errC(BuildContext c) => Theme.of(c).colorScheme.error;
 Color warnC(BuildContext c) =>
     Theme.of(c).brightness == Brightness.dark ? const Color(0xFFE2B65C) : const Color(0xFFA86A12);
@@ -233,7 +237,8 @@ void showOpSheet(BuildContext context, Op o) {
         ..._leftoverInfo(c, context, o),
       ],
       ..._salInfo(o),
-      if (o.via != null && o.via != o.who) KV('Взял', '${d.nm(o.via!)}${o.waitAck ? tx(' · ждёт «получил»') : (o.ack ? tx(' · получатель подтвердил') : '')}'),
+      ..._exchInfo(context, o),
+      if (o.via != null && o.via != o.who) KV('Взял', '${d.nm(o.via!)}${o.waitAck ? tx(tx(' · ждёт «получил»')) : (o.ack ? tx(tx(' · получатель подтвердил')) : '')}'),
       KV('Когда', when(o.t)),
       if (o.note.isNotEmpty) KV('Комментарий', o.note),
       if (o.due != null) KV('Вернуть до', day(o.due!)),
@@ -485,7 +490,7 @@ List<Widget> _fixInfo(BuildContext c, BuildContext root, Op o) {
     out.add(KV('Причина', o.fixWhy ?? '—'));
     if (o.fixOf != null) {
       out.add(KV('Было', '${d.title(orig)} · ${sum(orig)}'));
-      out.add(KV('Стало', '${d.title(o).replaceAll(tx(' · исправление'), '')} · ${sum(o)}'));
+      out.add(KV('Стало', '${d.title(o).replaceAll(tx(tx(' · исправление')), '')} · ${sum(o)}'));
     } else {
       out.add(KV('Отменяет', '${d.title(orig)} · ${sum(orig)}'));
     }
@@ -576,7 +581,7 @@ List<Widget> _leftoverInfo(BuildContext c, BuildContext root, Op o) {
   final rets = d.returnsOf(o);
   final out = <Widget>[
     KV('Остаток', '${fmtNum(left)} ${cl(cur)}'),
-    for (final r in rets) KV('Вернул', '${fmtNum(r.amt.first.a)} ${cl(cur)} · ${when(r.t)}${r.st == 'pend' ? tx(' · ждёт подтверждения') : ''}'),
+    for (final r in rets) KV('Вернул', '${fmtNum(r.amt.first.a)} ${cl(cur)} · ${when(r.t)}${r.st == 'pend' ? tx(tx(' · ждёт подтверждения')) : ''}'),
   ];
   final can = o.done || o.st == 'pend';
   if (rest > 0.004 && can && (o.who == store.me || (store.isTreasurer && !store.selfSpace)) && o.fixedBy == null) {
@@ -608,4 +613,33 @@ List<Widget> _salInfo(Op o) {
   final taken = d.salTaken(o.who, d.salKey(o), sal.c);
   if (taken == null) return [KV('Оклад', '${fmtNum(sal.a)} ${cl(sal.c)}')];
   return [KV('Оклад', txf('взял {0} из {1} {2} за {3}', [fmtNum(taken), fmtNum(sal.a), cl(sal.c), tx(o.month ?? '').toLowerCase()]))];
+}
+
+
+/// Обмен через человека: курс сделки и отклонение от курса терминала.
+List<Widget> _exchInfo(BuildContext context, Op o) {
+  final d = store.data;
+  if (o.type == T.take && o.pur == 'Обмен') {
+    final r = d.exchReturn(o);
+    if (r == null) return [KV('Обмен', tx('ждёт возврата обменянного'))];
+    final k = d.dealRate(r);
+    return [KV('Обмен', txf('вернул {0}{1}', ['${fmtNum(r.amt.first.a.abs())} ${cl(r.amt.first.c)}', k == null ? '' : txf(' · курс сделки {0}', [numTxt(k)])]))];
+  }
+  if (o.xOf == null) return [];
+  final take = d.ops.where((x) => x.id == o.xOf).firstOrNull;
+  final k = d.dealRate(o);
+  final ref = take?.rk ?? d.rates()['TMT']?.v;
+  final out = <Widget>[];
+  if (take != null && take.amt.isNotEmpty) out.add(KV('Взял на обмен', '${fmtNum(take.amt.first.a.abs())} ${cl(take.amt.first.c)} · ${when(take.t)}'));
+  if (k != null) {
+    final p = ref == null || ref <= 0 ? null : (k - ref) / ref * 100;
+    out.add(KV('Курс сделки', numTxt(k)));
+    if (p != null) {
+      out.add(Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Tx(txf('В терминале было {0} ({1}{2} %)', [numTxt(ref!), p >= 0 ? '+' : '−', p.abs().toStringAsFixed(1)]), style: TextStyle(fontSize: 13, color: p.abs() > 1 ? warnC(context) : muted(context))),
+      ));
+    }
+  }
+  return out;
 }

@@ -441,10 +441,19 @@ def allow(c, u, kind, did, b):
             return nb
         return None
     if kind == 'cfg':
-        if role not in ('treasurer', 'admin') or did != 'main':
+        if did != 'main':
+            return None
+        if role == 'ceo':
+            # CEO задаёт только учётный курс; остальное в настройках не трогает
+            nb = dict(old or {})
+            if isinstance(b.get('acct'), dict) or b.get('acct') is None:
+                nb['acct'] = b.get('acct')
+            return nb
+        if role not in ('treasurer', 'admin'):
             return None
         if role != 'admin':
             b['ceoApprove'] = (old or {}).get('ceoApprove', False)  # эту настройку меняет только администратор
+            b['acct'] = (old or {}).get('acct')  # учётный курс — только CEO и администратор
         return b
     if kind == 'arch':
         return None  # архив меняется только через /api/arch/*

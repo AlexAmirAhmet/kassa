@@ -137,6 +137,8 @@ class Op {
   String? want; // какой статус будет после «да» CEO
   String? retOf; // возврат остатка по расходу с этим номером
   String? salOf; // ЗП сверх оклада: долг к зарплате с этим номером
+  String? xOf; // вернул с обмена: к записи «взял на обмен» с этим номером
+  double? rk; // курс ман за 1 $ в момент записи (для долгов в $ и истории)
   List<List<dynamic>> log;
 
   Op({
@@ -175,6 +177,8 @@ class Op {
     this.want,
     this.retOf,
     this.salOf,
+    this.xOf,
+    this.rk,
     List<Item>? items,
     List<List<dynamic>>? log,
   })  : log = log ?? [],
@@ -227,6 +231,8 @@ class Op {
         if (want != null) 'want': want,
         if (retOf != null) 'retOf': retOf,
         if (salOf != null) 'salOf': salOf,
+        if (xOf != null) 'xOf': xOf,
+        if (rk != null) 'rk': rk,
         if (items.isNotEmpty) 'items': items.map((e) => e.toJson()).toList(),
         'log': log,
       };
@@ -267,6 +273,8 @@ class Op {
         want: m['want'] as String?,
         retOf: m['retOf'] as String?,
         salOf: m['salOf'] as String?,
+        xOf: m['xOf'] as String?,
+        rk: (m['rk'] as num?)?.toDouble(),
         items: ((m['items'] as List?) ?? []).map((e) => Item.fromJson(e as Map)).toList(),
         log: ((m['log'] as List?) ?? []).map((e) => List<dynamic>.from(e as List)).toList(),
       );
@@ -427,7 +435,8 @@ class PStat {
   final Map<String, double> d; // личный долг
   final Map<String, double> v; // подотчёт без отчёта
   final bool over;
-  PStat(this.d, this.v, this.over);
+  final Map<String, double> x; // взял на обмен и ещё не вернул
+  PStat(this.d, this.v, this.over, [Map<String, double>? x]) : x = x ?? {};
 }
 
 /// Люди задаются в приложении (на сервере); в коде имён нет.
@@ -618,7 +627,7 @@ class AppData {
   }
 
   PStat pstat(String id, {int? now}) {
-    final d = <String, double>{}, v = <String, double>{};
+    final d = <String, double>{}, v = <String, double>{}, xm = <String, double>{};
     var overdue = false;
     final n = now ?? DateTime.now().millisecondsSinceEpoch;
     for (final o in act.where((o) => o.owner == id)) {
@@ -644,9 +653,39 @@ class AppData {
         }
         if (o.spent != null) _add(v, o.spent!.c, -o.spent!.a);
       }
+      if (o.type == T.take && o.pur == 'Обмен' && exchReturn(o) == null) {
+        for (final x in o.amt) {
+          _add(xm, x.c, -x.a);
+        }
+      }
     }
     final over = overdue && d.values.any((a) => a > 0.004);
-    return PStat(d, v, over);
+    return PStat(d, v, over, xm);
+  }
+
+  // ---------- обмен через человека ----------
+  /// Возврат с обмена к записи «взял на обмен».
+  Op? exchReturn(Op take) {
+    for (final o in ops) {
+      if (o.xOf == take.id && o.active) return o;
+    }
+    return null;
+  }
+
+  /// Взятое на обмен и ещё не возвращённое.
+  List<Op> openExch([String? who]) =>
+      act.where((o) => o.type == T.take && o.pur == 'Обмен' && (who == null || o.owner == who) && exchReturn(o) == null).toList()..sort((a, b) => a.t.compareTo(b.t));
+
+  /// Курс сделки (ман за 1 \$) для возврата с обмена; null — не обмен ман ↔ \$.
+  double? dealRate(Op ret) {
+    if (ret.xOf == null) return null;
+    final take = ops.where((o) => o.id == ret.xOf).firstOrNull;
+    if (take == null || take.amt.isEmpty || ret.amt.isEmpty) return null;
+    final a = take.amt.first, b = ret.amt.first;
+    final u = a.c == 'USD' ? a.a.abs() : (b.c == 'USD' ? b.a.abs() : 0.0);
+    final z = a.c == 'TMT' ? a.a.abs() : (b.c == 'TMT' ? b.a.abs() : 0.0);
+    if (u <= 0 || z <= 0) return null;
+    return z / u;
   }
 
   /// Сколько компания должна CEO.
@@ -666,8 +705,13 @@ class AppData {
   /// Курсы к доллару: последний обмен с долларом, иначе ручной курс (cfg.rates).
   Map<String, Rate> rates() {
     final r = <String, Rate>{'USD': const Rate(1, 0, 'base')};
-    final ex = act.where((o) => o.type == T.exch && o.rev == null && !voided(o)).toList()..sort((a, b) => a.t.compareTo(b.t));
+    final ex = act.where((o) => (o.type == T.exch || (o.xOf != null && o.done)) && o.rev == null && !voided(o)).toList()..sort((a, b) => a.t.compareTo(b.t));
     for (final o in ex) {
+      if (o.xOf != null) {
+        final k = dealRate(o);
+        if (k != null) r['TMT'] = Rate(k, o.t, 'exch');
+        continue;
+      }
       Amt? u, z;
       for (final x in o.amt) {
         if (x.c == 'USD') {
@@ -709,15 +753,86 @@ class AppData {
   }
 
   /// Сколько человек держит у себя (личный долг + подотчёт), в долларах.
+  /// На руках в \$: манаты — по курсу дня, когда их брали (средний по взятому), а не по сегодняшнему.
   double heldUsd(String id) {
     final s = pstat(id);
     final m = <String, double>{};
-    for (final x in [s.d, s.v]) {
+    for (final x in [s.d, s.v, s.x]) {
       x.forEach((c, a) {
         if (a > 0) _add(m, c, a);
       });
     }
-    return toUsd(m);
+    final r = rates();
+    final k = takeRate(id);
+    if (k != null) r['TMT'] = Rate(k, 0, 'take');
+    return toUsd(m, r);
+  }
+
+  /// Средний курс (ман за 1 \$), по которому человек брал манаты; null — не брал или курс неизвестен.
+  double? takeRate(String id) {
+    var a = 0.0, u = 0.0;
+    for (final o in act.where((o) => o.owner == id && o.type == T.take)) {
+      final k = o.rk;
+      if (k == null || k <= 0) continue;
+      for (final x in o.amt) {
+        if (x.c == 'TMT' && x.a < 0) {
+          a += -x.a;
+          u += -x.a / k;
+        }
+      }
+    }
+    return u > 0 ? a / u : null;
+  }
+
+  // ---------- курсы: учётный и история ----------
+  /// Учётный курс CEO для расчётной суммы; null — не задан.
+  Rate? acctRate() {
+    final m = cfg['acct'];
+    if (m is! Map) return null;
+    final v = (m['v'] as num?)?.toDouble();
+    if (v == null || v <= 0) return null;
+    return Rate(v, (m['t'] as num?)?.toInt() ?? 0, 'acct');
+  }
+
+  /// Курсы для расчётной суммы: манат — по учётному курсу, если он задан.
+  Map<String, Rate> estRates() {
+    final r = rates();
+    final a = acctRate();
+    if (a != null) r['TMT'] = a;
+    return r;
+  }
+
+  /// Расчётная сумма в \$ (оценка, не факт).
+  double estUsd(Map<String, double> m) => toUsd(m, estRates());
+
+  /// История курса дня: вписанные менеджером и обмены, по времени. (время, курс, кто или «обмен»)
+  List<(int, double, String)> rateLog() {
+    final out = <(int, double, String)>[];
+    final log = cfg['rateLog'];
+    if (log is List) {
+      for (final x in log) {
+        if (x is Map && x['v'] is num && x['t'] is num) out.add(((x['t'] as num).toInt(), (x['v'] as num).toDouble(), (x['by'] ?? '') as String));
+      }
+    }
+    for (final o in act.where((o) => (o.type == T.exch || (o.xOf != null && o.done)) && o.rev == null && !voided(o))) {
+      double? k;
+      if (o.xOf != null) {
+        k = dealRate(o);
+      } else {
+        Amt? u, z;
+        for (final x in o.amt) {
+          if (x.c == 'USD') {
+            u = x;
+          } else if (x.c == 'TMT') {
+            z = x;
+          }
+        }
+        if (u != null && z != null && u.a != 0) k = (z.a / u.a).abs();
+      }
+      if (k != null) out.add((o.t, k, o.xOf != null ? 'обмен · ${nm(o.who)}' : 'обмен'));
+    }
+    out.sort((a, b) => a.$1.compareTo(b.$1));
+    return out;
   }
 
   List<String> dealers() {

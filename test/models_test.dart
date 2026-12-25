@@ -221,4 +221,51 @@ void main() {
     expect(q.cn[2].pin, isFalse);
     expect(Person.fromJson({'id': 'b', 'n': 'B'}).cn, isEmpty);
   });
+
+  test('обмен через человека: висит, закрывается, курс сделки', () {
+    final take = Op(id: 'x1', t: 100, by: 'e', who: 'e', type: T.take, amt: [const Amt('USD', -100)], pur: 'Обмен', st: 'ok', rk: 18);
+    final d = AppData(ops: [op(T.open, [const Amt('USD', 1000)]), take]);
+    expect(d.openExch('e').length, 1);
+    expect(d.pstat('e').x['USD'], 100);
+    final back = Op(id: 'x2', t: 200, by: 'e', who: 'e', type: T.put, amt: [const Amt('TMT', 1830)], src: 'Обмен', xOf: 'x1', st: 'pend');
+    d.ops.add(back);
+    expect(d.openExch('e'), isEmpty);
+    expect(d.pstat('e').x.values.every((v) => v.abs() < 0.001), isTrue);
+    expect(d.dealRate(back), closeTo(18.3, 0.001));
+    expect(d.balance()['USD'], 900);
+    expect(d.balance()['TMT'], 1830);
+    // пока менеджер не подтвердил, курс сделки не становится курсом дня
+    expect(d.rates()['TMT'], isNull);
+    back.st = 'ok';
+    expect(d.rates()['TMT']!.v, closeTo(18.3, 0.001));
+  });
+
+  test('расчётная сумма по учётному курсу, курс дня её не трогает', () {
+    final d = AppData(ops: [op(T.open, [const Amt('USD', 1050), const Amt('TMT', 9000)])], cfg: {
+      'rates': {'TMT': {'v': 20, 't': 5}},
+      'acct': {'v': 18, 't': 1},
+    });
+    expect(d.estUsd(d.balance()), closeTo(1550, 0.01));
+    d.cfg['rates'] = {'TMT': {'v': 25, 't': 6}};
+    expect(d.estUsd(d.balance()), closeTo(1550, 0.01));
+    d.cfg.remove('acct');
+    expect(d.estUsd(d.balance()), closeTo(1050 + 9000 / 25, 0.01));
+  });
+
+  test('долг в манатах в \$ — по курсу дня выдачи', () {
+    final t = Op(id: 't1', t: 100, by: 'e', who: 'e', type: T.take, amt: [const Amt('TMT', -3400)], pur: 'Личное', st: 'ok', rk: 17);
+    final d = AppData(ops: [t], cfg: {'rates': {'TMT': {'v': 13, 't': 5}}});
+    expect(d.heldUsd('e'), closeTo(200, 0.01));
+  });
+
+  test('история курса: вписанные и обмены по времени', () {
+    final d = AppData(ops: [op(T.exch, [const Amt('USD', -100), const Amt('TMT', 1810)])], cfg: {
+      'rateLog': [
+        {'t': 500, 'v': 17.8, 'by': 'Мердан'},
+        {'t': 2000, 'v': 18.3, 'by': 'Мердан'},
+      ],
+    });
+    final log = d.rateLog();
+    expect(log.map((x) => x.$2).toList(), [17.8, 18.1, 18.3]);
+  });
 }
