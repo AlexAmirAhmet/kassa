@@ -145,7 +145,10 @@ class OpTile extends StatelessWidget {
         onTap: () => showOpSheet(context, o),
         left: TwoLine(d.title(o), '${when(o.t)}${o.note.isNotEmpty ? ' · ${o.note}' : ''}'),
         right: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          ...amtTexts(context, o),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            if (linksOf(o).isNotEmpty) LinkIcon(o),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: amtTexts(context, o)),
+          ]),
           opStatus(context, o),
           if (store.sync.photosUp.contains(o.id)) statusDot(context, 'фото не отправлено', warnC(context)),
         ]),
@@ -225,6 +228,19 @@ void showOpSheet(BuildContext context, Op o) {
       KV('Кто', d.whoName(o)),
       KV('Записал', d.nm(o.by)),
       ..._fixInfo(c, context, o),
+      for (final l in linksOf(o))
+        LineRow(
+          onTap: () {
+            Navigator.pop(c);
+            showOpSheet(context, l.$1);
+          },
+          left: Row(children: [
+            Icon(Icons.subdirectory_arrow_right, size: 18, color: muted(c)),
+            const SizedBox(width: 8),
+            Expanded(child: Tx(l.$2, style: const TextStyle(fontSize: 14))),
+          ]),
+          right: Icon(Icons.chevron_right, color: muted(c)),
+        ),
       if (o.items.isNotEmpty) ...[
         const H2('Контекст'),
         for (final it in o.items) KV(it.n.isEmpty ? '—' : it.n, fmtNum(it.a)),
@@ -238,7 +254,7 @@ void showOpSheet(BuildContext context, Op o) {
       ],
       ..._salInfo(o),
       ..._exchInfo(context, o),
-      if (o.via != null && o.via != o.who) KV('Взял', '${d.nm(o.via!)}${o.waitAck ? tx(tx(' · ждёт «получил»')) : (o.ack ? tx(tx(' · получатель подтвердил')) : '')}'),
+      if (o.via != null && o.via != o.who) KV('Взял', '${d.nm(o.via!)}${o.waitAck ? tx(tx(tx(' · ждёт «получил»'))) : (o.ack ? tx(tx(tx(' · получатель подтвердил'))) : '')}'),
       KV('Когда', when(o.t)),
       if (o.note.isNotEmpty) KV('Комментарий', o.note),
       if (o.due != null) KV('Вернуть до', day(o.due!)),
@@ -490,7 +506,7 @@ List<Widget> _fixInfo(BuildContext c, BuildContext root, Op o) {
     out.add(KV('Причина', o.fixWhy ?? '—'));
     if (o.fixOf != null) {
       out.add(KV('Было', '${d.title(orig)} · ${sum(orig)}'));
-      out.add(KV('Стало', '${d.title(o).replaceAll(tx(tx(' · исправление')), '')} · ${sum(o)}'));
+      out.add(KV('Стало', '${d.title(o).replaceAll(tx(tx(tx(' · исправление'))), '')} · ${sum(o)}'));
     } else {
       out.add(KV('Отменяет', '${d.title(orig)} · ${sum(orig)}'));
     }
@@ -581,7 +597,7 @@ List<Widget> _leftoverInfo(BuildContext c, BuildContext root, Op o) {
   final rets = d.returnsOf(o);
   final out = <Widget>[
     KV('Остаток', '${fmtNum(left)} ${cl(cur)}'),
-    for (final r in rets) KV('Вернул', '${fmtNum(r.amt.first.a)} ${cl(cur)} · ${when(r.t)}${r.st == 'pend' ? tx(tx(' · ждёт подтверждения')) : ''}'),
+    for (final r in rets) KV('Вернул', '${fmtNum(r.amt.first.a)} ${cl(cur)} · ${when(r.t)}${r.st == 'pend' ? tx(tx(tx(' · ждёт подтверждения'))) : ''}'),
   ];
   final can = o.done || o.st == 'pend';
   if (rest > 0.004 && can && (o.who == store.me || (store.isTreasurer && !store.selfSpace)) && o.fixedBy == null) {
@@ -642,4 +658,90 @@ List<Widget> _exchInfo(BuildContext context, Op o) {
     }
   }
   return out;
+}
+
+
+/// «Вернули сразу»: список покупок и сдача пришли вместе — расход закрывается одной записью.
+class ReturnNowRow extends StatelessWidget {
+  final double left;
+  final String cur;
+  final bool on;
+  final ValueChanged<bool> onChanged;
+  const ReturnNowRow({super.key, required this.left, required this.cur, required this.on, required this.onChanged});
+  @override
+  Widget build(BuildContext context) {
+    final amount = '${fmtNum(left)} ${cl(cur)}';
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(children: [
+        Expanded(child: Tx(on ? txf('Остаток {0} · вернули сразу', [amount]) : txf('Остаток {0}', [amount]), style: TextStyle(fontSize: 14, color: on ? accent(context) : null))),
+        if (on)
+          TextButton(onPressed: () => onChanged(false), child: const Tx('отменить'))
+        else
+          OutlinedButton(
+            onPressed: () async {
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (c) => AlertDialog(
+                  title: const Tx('Вернули сразу?'),
+                  content: Tx(txf('Остаток {0} вернули в сейф? Расход закроется.', [amount])),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(c, false), child: const Tx('Нет')),
+                    FilledButton(onPressed: () => Navigator.pop(c, true), child: const Tx('Да')),
+                  ],
+                ),
+              );
+              if (ok == true) onChanged(true);
+            },
+            child: const Tx('Вернули сразу'),
+          ),
+      ]),
+    );
+  }
+}
+
+
+String _amtShort(Op o) => o.amt.isEmpty ? '' : o.amt.map((x) => money(x.a, x.c, sign: true)).join(' · ');
+
+/// Связанные операции: возврат ↔ расход, исправление ↔ исправленная запись, ЗП сверх оклада ↔ долг, обмен.
+List<(Op, String)> linksOf(Op o) {
+  final d = store.data;
+  Op? f(String? id) => id == null ? null : d.ops.where((x) => x.id == id).firstOrNull;
+  final out = <(Op, String)>[];
+  void add(Op? x, String label) {
+    if (x != null && x.id != o.id && !out.any((e) => e.$1.id == x.id)) out.add((x, label));
+  }
+
+  final r = f(o.retOf);
+  if (r != null) add(r, txf('К расходу от {0} · {1}', [day(r.t), _amtShort(r)]));
+  final x = f(o.xOf);
+  if (x != null) add(x, txf('Взял на обмен {0} · {1}', [day(x.t), _amtShort(x)]));
+  final s = f(o.salOf);
+  if (s != null) add(s, txf('К зарплате от {0} · {1}', [day(s.t), _amtShort(s)]));
+  final fo = f(o.fixOf);
+  if (fo != null) add(fo, txf('Исправляет запись от {0} · {1}', [day(fo.t), _amtShort(fo)]));
+  final fb = f(o.fixedBy);
+  if (fb != null) add(fb, txf('Исправлено записью от {0} · {1}', [day(fb.t), _amtShort(fb)]));
+  for (final y in d.ops) {
+    if (!y.active || y.id == o.id) continue;
+    if (y.retOf == o.id) add(y, txf('Вернул остаток {0} · {1}', [day(y.t), _amtShort(y)]));
+    if (y.salOf == o.id) add(y, txf('Сверх оклада — долг · {0}', [_amtShort(y)]));
+    if (y.xOf == o.id) add(y, txf('Вернул с обмена {0} · {1}', [day(y.t), _amtShort(y)]));
+  }
+  return out;
+}
+
+/// Серая стрелка-ссылка в строке списка: открывает связанную операцию.
+class LinkIcon extends StatelessWidget {
+  final Op o;
+  const LinkIcon(this.o, {super.key});
+  @override
+  Widget build(BuildContext context) => InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          final l = linksOf(o);
+          if (l.isNotEmpty) showOpSheet(context, l.first.$1);
+        },
+        child: Padding(padding: const EdgeInsets.all(6), child: Icon(Icons.subdirectory_arrow_right, size: 16, color: muted(context))),
+      );
 }

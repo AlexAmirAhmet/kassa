@@ -381,7 +381,10 @@ def allow(c, u, kind, did, b):
         return b
     if kind == 'person':
         if role == 'admin':
-            b['cn'] = clean_cn(b.get('cn')) if 'cn' in b else (old or {}).get('cn', [])
+            if 'cn' in b and int(b.get('cnT') or 0) >= int((old or {}).get('cnT') or 0):
+                b['cn'] = clean_cn(b.get('cn'))  # контакты новее сохранённых
+            else:
+                b['cn'], b['cnT'] = (old or {}).get('cn', []), (old or {}).get('cnT', 0)  # старая копия карточки не затирает контакты
             if b.get('rights') in ROLES:
                 c.execute('UPDATE users SET role=? WHERE person=?', (b['rights'], did))
             if old:
@@ -404,8 +407,8 @@ def allow(c, u, kind, did, b):
         if not old:
             return None
         nb = dict(old)
-        if did == me and 'cn' in b:
-            nb['cn'] = clean_cn(b['cn'])  # свои контакты человек правит сам
+        if did == me and 'cn' in b and int(b.get('cnT') or 0) >= int(old.get('cnT') or 0):
+            nb['cn'], nb['cnT'] = clean_cn(b['cn']), int(b.get('cnT') or 0)  # свои контакты человек правит сам
         if role == 'ceo':
             if b.get('st') in ('on', 'off', 'rejected'):
                 nb['st'] = b['st']
@@ -646,10 +649,15 @@ def report_sheets(c, s, e):
             if t < s or o.get('type') == 'open':
                 add(st, x['c'], x['a'])
             elif o.get('type') != 'exch':
-                add(inn if x['a'] * (-1 if o.get('rev') else 1) > 0 else out, x['c'], x['a'])
+                if o.get('retOf') and not o.get('rev'):
+                    add(out, x['c'], x['a'])  # возврат остатка расхода — не приход, а уменьшение расхода
+                else:
+                    add(inn if x['a'] * (-1 if o.get('rev') else 1) > 0 else out, x['c'], x['a'])
     summary = [['Валюта', 'Было', 'Пришло', 'Ушло', 'Стало']] + [[CURN.get(k, k), st.get(k, 0), inn.get(k, 0), out.get(k, 0), end[k]] for k in sorted(end)]
     lst = sorted((o for o in ops if s <= o.get('t', 0) <= e and o.get('type') != 'open'), key=lambda o: o.get('t', 0))
     live = {o['id'] for o in ops}
+    byid = {o['id']: o for o in ops}
+    dm = lambda t: datetime.fromtimestamp(t / 1000, TZ).strftime('%d.%m')
     rows = [['Дата', 'Кто', 'Операция', 'Сумма', 'Валюта', 'Статус', 'Комментарий']]
     took, now = {}, now_ms()
     for o in lst:
@@ -665,6 +673,13 @@ def report_sheets(c, s, e):
             what = 'СТОРНО · ' + what
         if o.get('fixOf'):
             what += ' · исправление'
+        link = byid.get(o.get('retOf') or o.get('xOf') or o.get('salOf') or '')
+        if o.get('retOf') and link:
+            what += ' · возврат остатка к расходу от ' + dm(link.get('t', 0))
+        if o.get('xOf') and link:
+            what += ' · с обмена (взял на обмен ' + dm(link.get('t', 0)) + ')'
+        if o.get('salOf') and link:
+            what += ' · сверх оклада к ЗП от ' + dm(link.get('t', 0))
         stt = STN.get(o.get('st'), o.get('st', ''))
         if o.get('fixedBy') and o['fixedBy'] in live:
             stt = 'исправлено'
@@ -675,6 +690,20 @@ def report_sheets(c, s, e):
                          stt if i == 0 else '', note if i == 0 else ''])
         for it in o.get('items') or []:
             rows.append(['', '', '  — ' + str(it.get('n', '')), it.get('a', 0), CURN.get((amts or [{}])[0].get('c'), ''), '', ''])
+        if ty == 'take' and o.get('pur') == 'Расход компании' and o.get('items') and amts:
+            cur = CURN.get(amts[0].get('c'), '')
+            took_a = abs(amts[0].get('a', 0))
+            check = sum(float(it.get('a') or 0) for it in o['items'])
+            rets = [r for r in ops if r.get('retOf') == o['id'] and not r.get('rev') and not (r.get('fixedBy') and r['fixedBy'] in live)]
+            back = sum(abs(x.get('a', 0)) for r in rets for x in r.get('amt') or [])
+            rows.append(['', '', '  по чеку', check, cur, '', ''])
+            for r in rets:
+                for x in r.get('amt') or []:
+                    rows.append(['', '', '  вернул остаток ' + dm(r.get('t', 0)), abs(x.get('a', 0)), cur, '', ''])
+            rows.append(['', '', '  расход компании', check, cur, '', ''])
+            left = took_a - check - back
+            if left > 0.004:
+                rows.append(['', '', '  остаток не вернули', round(left, 2), cur, '', ''])
         if ty in ('take', 'sal'):
             for x in o.get('amt') or []:
                 took.setdefault(o.get('who'), {})

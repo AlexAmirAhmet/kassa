@@ -268,4 +268,10 @@ void main() {
     final log = d.rateLog();
     expect(log.map((x) => x.$2).toList(), [17.8, 18.1, 18.3]);
   });
+
+  test('карточка человека: отметка времени контактов сохраняется', () {
+    final p = Person(id: 'a', n: 'A', cn: [Contact('tel', '1')], cnT: 77);
+    expect(Person.fromJson(p.toJson()).cnT, 77);
+    expect(Person.fromJson({'id': 'b', 'n': 'B'}).cnT, 0);
+  });
 }

@@ -86,6 +86,12 @@ def main():
         st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'boss', 'body': {'id': 'boss', 'n': 'boss', 'st': 'on', 'rights': 'ceo', 'cn': cn[:1]}}]}, tok['adm'])
         bb = [x['body'] for x in r['docs'] if x['kind'] == 'person' and x['id'] == 'boss']
         check('связь: администратор вносит номера', bb and bb[-1].get('cn') == cn[:1])
+        # старая копия карточки (без отметки времени контактов) не затирает новые номера
+        cn2 = [{'t': 'tel', 'v': '+99361000001', 'pin': True}, {'t': 'tel', 'v': '+99362000002', 'pin': True}]
+        call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'boss', 'body': {'id': 'boss', 'n': 'boss', 'st': 'on', 'rights': 'ceo', 'cn': cn2, 'cnT': 5000}}]}, tok['adm'])
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'boss', 'body': {'id': 'boss', 'n': 'boss', 'st': 'on', 'rights': 'ceo', 'cn': cn2[:1]}}]}, tok['adm'])
+        bb = [x['body'] for x in r['docs'] if x['kind'] == 'person' and x['id'] == 'boss']
+        check('связь: старая копия карточки не затирает второй номер', bb and len(bb[-1].get('cn', [])) == 2)
         st, r = call('/api/online', {}, tok['emp'])
         check('связь: онлайн видят все', st == 200 and 'boss' in r.get('on', []) and 'emp' not in r.get('on', []))
 
@@ -366,6 +372,28 @@ def main():
     finally:
         srv.terminate()
         shutil.rmtree(d, ignore_errors=True)
+    # Отчёт Excel: расход компании с чеком и возвратом остатка
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import importlib
+    os.environ['KASSA_DATA'] = tempfile.mkdtemp()
+    ka = importlib.import_module('kassa_api')
+    ka.init()
+    with ka.db() as c:
+        t0 = 1766700000000
+        docs = [
+            {'id': 'o0', 'type': 'open', 't': t0 - 10, 'st': 'ok', 'who': 'fm', 'amt': [{'c': 'TMT', 'a': 5000}]},
+            {'id': 'e1', 'type': 'take', 'pur': 'Расход компании', 't': t0, 'st': 'ok', 'who': 'emp', 'amt': [{'c': 'TMT', 'a': -1800}], 'items': [{'n': 'Печь', 'a': 900}, {'n': 'Меси', 'a': 700}]},
+            {'id': 'r1', 'type': 'put', 'src': 'Возврат', 'retOf': 'e1', 't': t0 + 1000, 'st': 'ok', 'who': 'emp', 'amt': [{'c': 'TMT', 'a': 150}]},
+        ]
+        for x in docs:
+            c.execute("INSERT INTO docs(kind,id,body,seq,by,at) VALUES('op',?,?,?,?,?)", (x['id'], json.dumps(x, ensure_ascii=False), 1, 'test', t0))
+        sh = dict(ka.report_sheets(c, t0 - 5, t0 + 5000))
+    ops_rows = [r[2] for r in sh['Операции']]
+    check('отчёт: расход — по чеку, вернул остаток, остаток не вернули', any('по чеку' in x for x in ops_rows) and any('вернул остаток' in x for x in ops_rows) and any('остаток не вернули' in x for x in ops_rows))
+    check('отчёт: возврат помечен ссылкой на расход', any('возврат остатка к расходу от' in x for x in ops_rows))
+    summ = sh['Сводка'][1]
+    check('отчёт: возврат остатка не считается приходом', summ[2] == 0 and summ[3] == -1650)
+    shutil.rmtree(os.environ['KASSA_DATA'], ignore_errors=True)
     print('ИТОГ:', 'всё OK' if not fails else f'ошибок {fails}')
     sys.exit(1 if fails else 0)
 

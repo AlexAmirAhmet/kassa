@@ -299,7 +299,8 @@ class Person {
   Map<String, double>? lim;
   Amt? sal; // оклад в месяц, задаёт CEO
   List<Contact> cn; // «Связь»: телефоны и мессенджеры
-  Person({required this.id, required this.n, this.r = '', this.st = 'on', this.lim, this.sal, String? rights, List<Contact>? cn})
+  int cnT; // когда контакты меняли: старая копия карточки их не затрёт
+  Person({required this.id, required this.n, this.r = '', this.st = 'on', this.lim, this.sal, String? rights, List<Contact>? cn, this.cnT = 0})
       : rights = rights ?? 'employee',
         cn = cn ?? [];
 
@@ -308,7 +309,7 @@ class Person {
 
   /// Лимит в долларах (старые лимиты по валютам: берём только доллары).
   double? get limUsd => lim?['USD'];
-  Map<String, dynamic> toJson() => {'id': id, 'n': n, 'r': r, 'st': st, 'rights': rights, if (lim != null) 'lim': lim, if (sal != null) 'sal': {'c': sal!.c, 'a': sal!.a}, 'cn': [for (final c in cn) c.toJson()]};
+  Map<String, dynamic> toJson() => {'id': id, 'n': n, 'r': r, 'st': st, 'rights': rights, if (lim != null) 'lim': lim, if (sal != null) 'sal': {'c': sal!.c, 'a': sal!.a}, 'cn': [for (final c in cn) c.toJson()], 'cnT': cnT};
   static Person fromJson(Map m) => Person(
         id: m['id'] as String,
         n: m['n'] as String,
@@ -318,6 +319,7 @@ class Person {
         lim: m['lim'] == null ? null : (m['lim'] as Map).map((k, v) => MapEntry(k as String, (v as num).toDouble())),
         sal: m['sal'] is Map ? Amt((m['sal'] as Map)['c'] as String, ((m['sal'] as Map)['a'] as num).toDouble()) : null,
         cn: m['cn'] is List ? [for (final x in m['cn'] as List) if (x is Map) Contact.fromJson(x)] : null,
+        cnT: (m['cnT'] as num?)?.toInt() ?? 0,
       );
 }
 

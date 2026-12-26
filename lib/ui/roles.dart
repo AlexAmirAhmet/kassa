@@ -360,8 +360,9 @@ class ShortOpRow extends StatelessWidget {
     final dot = o.st == 'query' || o.st == 'fixwait' ? warnC(context) : null;
     return LineRow(
       onTap: () => showOpSheet(context, o),
-      left: Text('${two(t.day)}.${two(t.month)} · ${two(t.hour)}:${two(t.minute)}${o.st == 'draft' ? ' · ${tx(tx(tx('не оформлено')))}' : (o.st == 'pend' ? ' · ${tx(tx(tx('ждёт')))}' : '')}', style: TextStyle(color: muted(context))),
+      left: Text('${two(t.day)}.${two(t.month)} · ${two(t.hour)}:${two(t.minute)}${o.st == 'draft' ? ' · ${tx(tx(tx(tx('не оформлено'))))}' : (o.st == 'pend' ? ' · ${tx(tx(tx(tx('ждёт'))))}' : '')}', style: TextStyle(color: muted(context))),
       right: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (linksOf(o).isNotEmpty) LinkIcon(o),
         Opacity(
           opacity: cancelled ? 0.55 : 1,
           child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -435,7 +436,7 @@ class TicketTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LineRow(
         onTap: () => ticketSheet(context, t, admin: admin),
-        left: TwoLine('${admin ? '${store.data.nm(t.who)} · ' : ''}${t.topic}${t.urg == 'Срочно' ? tx(tx(tx(tx(' · срочно')))) : ''}', '${when(t.t)} · ${t.text}'),
+        left: TwoLine('${admin ? '${store.data.nm(t.who)} · ' : ''}${t.topic}${t.urg == 'Срочно' ? tx(tx(tx(tx(tx(' · срочно'))))) : ''}', '${when(t.t)} · ${t.text}'),
         right: statusDot(context, t.st.toLowerCase(), ticketColor(context, t.st)),
       );
 }

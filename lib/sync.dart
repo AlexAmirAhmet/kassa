@@ -29,15 +29,16 @@ HttpClient _client() {
 Future<Map<String, dynamic>> apiPost(String path, Map<String, dynamic> body, {String? token, String? as}) async {
   final c = _client();
   try {
-    final req = await c.postUrl(Uri.parse('$kApiUrl$path'));
+    final req = await c.postUrl(Uri.parse('$kApiUrl$path')).timeout(const Duration(seconds: 15));
     req.headers.contentType = ContentType.json;
     if (token != null) req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
     if (as != null) req.headers.set('X-As', as);
     final bytes = utf8.encode(jsonEncode(body));
     req.contentLength = bytes.length; // без этого тело уходит частями и сервер видит пустой запрос
     req.add(bytes);
-    final res = await req.close().timeout(const Duration(seconds: 40));
-    final text = await res.transform(utf8.decoder).join();
+    final res = await req.close().timeout(const Duration(seconds: 60));
+    // ответ тоже ждём не вечно: связь может подвиснуть на середине, тогда синхронизация зависала навсегда
+    final text = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 60));
     Map<String, dynamic> j;
     try {
       j = jsonDecode(text) as Map<String, dynamic>;

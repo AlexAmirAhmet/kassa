@@ -17,6 +17,7 @@ class Store extends ChangeNotifier {
   late Directory dir;
   bool loaded = false;
   bool syncing = false;
+  int _syncStart = 0;
   bool? online; // null — ещё не проверяли
   String syncError = '';
   Timer? _timer, _debounce;
@@ -261,6 +262,7 @@ class Store extends ChangeNotifier {
   /// «Связь»: контакты человека (вносит администратор или сам человек).
   Future<void> saveContacts(Person p, List<Contact> cn) async {
     p.cn = cn;
+    p.cnT = now();
     _mark('person', p.id);
     await commit();
   }
@@ -913,8 +915,11 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> syncNow() async {
-    if (!loaded || !serverConfigured || !loggedIn || syncing) return;
+    if (!loaded || !serverConfigured || !loggedIn) return;
+    // если прошлая синхронизация почему-то не закончилась за 3 минуты — не ждём её вечно
+    if (syncing && DateTime.now().millisecondsSinceEpoch - _syncStart < 180000) return;
     syncing = true;
+    _syncStart = DateTime.now().millisecondsSinceEpoch;
     notifyListeners();
     try {
       if (sync.epoch == null) await _first();

@@ -229,7 +229,7 @@ class _NotSelfFormState extends State<NotSelfForm> {
   final items = <(TextEditingController, TextEditingController)>[];
   String dir = 'take', cur = 'TMT', kind = 'work', chk = 'now', forWho = 'ceo', src = 'left', dirn = directions.first, err = '';
   String? photo, left; // left — расход, по которому возвращаю остаток
-  bool saving = false;
+  bool saving = false, retNow = false;
 
   @override
   void initState() {
@@ -327,6 +327,10 @@ class _NotSelfFormState extends State<NotSelfForm> {
     setState(() => saving = true);
     try {
       await sendOp(o, photo: photo);
+      if (retNow && o.type == T.take && o.pur == 'Расход компании') {
+        final l = store.data.leftover(o);
+        if (l > 0.004) await store.returnLeftover(o, double.parse(l.toStringAsFixed(2)));
+      }
     } catch (e) {
       return setState(() {
         saving = false;
@@ -358,6 +362,8 @@ class _NotSelfFormState extends State<NotSelfForm> {
         child: TextButton.icon(onPressed: () => setState(() => items.add((TextEditingController(), TextEditingController()))), icon: const Icon(Icons.add), label: const Tx('пункт')),
       ),
       if (items.isNotEmpty) Muted(total > 0 ? txf('Покупки {0} из {1}', [fmtNum(sum), fmtNum(total)]) : txf('Покупки {0}', [fmtNum(sum)]), size: 13),
+      if (items.isNotEmpty && kind == 'work' && chk == 'now' && total - sum > 0.004)
+        ReturnNowRow(left: double.parse((total - sum).toStringAsFixed(2)), cur: cur, on: retNow, onChanged: (v) => setState(() => retNow = v)),
     ];
   }
 

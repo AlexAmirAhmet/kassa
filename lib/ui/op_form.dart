@@ -76,7 +76,7 @@ class _OpFormState extends State<OpForm> {
   bool atEdited = false;
   String? photo;
   String err = '';
-  bool saving = false;
+  bool saving = false, retNow = false; // retNow — «Вернули сразу» остаток расхода
 
   @override
   void initState() {
@@ -396,6 +396,11 @@ class _OpFormState extends State<OpForm> {
           }
         } else {
           await store.addOp(o, photoTmp: photo);
+          // «Вернули сразу»: остаток вернули вместе со списком покупок
+          if (retNow && o.type == T.take && o.pur == 'Расход компании') {
+            final l = store.data.leftover(o);
+            if (l > 0.004) await store.returnLeftover(o, double.parse(l.toStringAsFixed(2)));
+          }
         }
       }
     } catch (e) {
@@ -494,10 +499,11 @@ class _OpFormState extends State<OpForm> {
       if (items.isNotEmpty)
         Muted(
           total > 0
-              ? txf('Расписано {0} из {1} {2}{3}', [fmtNum(sum), fmtNum(total), cl(cur), left.abs() > 0.004 ? ' · ${left > 0 ? tx('остаток') : tx('больше суммы на')} ${fmtNum(left.abs())}' : tx(' · всё сходится')])
+              ? txf('Расписано {0} из {1} {2}{3}', [fmtNum(sum), fmtNum(total), cl(cur), left.abs() > 0.004 ? ' · ${left > 0 ? tx(tx('остаток')) : tx(tx('больше суммы на'))} ${fmtNum(left.abs())}' : tx(' · всё сходится')])
               : txf('Итого по пунктам: {0} {1}', [fmtNum(sum), cl(cur)]),
           size: 13,
         ),
+      if (items.isNotEmpty && pur == 'Расход компании' && widget.fix == null && total > 0 && left > 0.004) ReturnNowRow(left: left, cur: cur, on: retNow, onChanged: (v) => setState(() => retNow = v)),
     ];
   }
 
@@ -606,7 +612,7 @@ class _OpFormState extends State<OpForm> {
         break;
       case T.ceo:
         f.addAll([
-          FieldLabel(store.isTreasurer && !store.selfSpace ? 'CEO: ${store.data.firstWith('ceo')?.n ?? tx('не назначен')}' : 'Движение'),
+          FieldLabel(store.isTreasurer && !store.selfSpace ? 'CEO: ${store.data.firstWith('ceo')?.n ?? tx(tx('не назначен'))}' : 'Движение'),
           Chips(opts: const ['Дал', 'Забрал'], value: dir, onSel: (v) => setState(() {
                 dir = v;
                 kind = v == 'Дал' ? 'Вклад' : 'Без возврата';
