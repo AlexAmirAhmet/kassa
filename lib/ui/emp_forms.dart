@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../models.dart';
 import '../store.dart';
 import 'common.dart';
+import 'cash.dart';
 import 'op_form.dart';
 
 // «Записать» у сотрудника: «Себе» (долг, возврат) и «Не себе» (на работу, для другого, положил).
@@ -33,8 +34,11 @@ class ChoiceButton extends StatelessWidget {
       );
 }
 
-/// «Записать»: выбор «Себе / Не себе».
-Future<void> openWrite(BuildContext context) async {
+/// «Записать»: «В кассу» или «Из кассы» (сборка 33).
+Future<void> openWrite(BuildContext context) => openCash(context);
+
+/// Старый выбор «Себе / Не себе» (не используется с сборки 33).
+Future<void> openWriteOld(BuildContext context) async {
   final ch = await sheet<String>(
     context,
     (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

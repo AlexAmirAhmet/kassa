@@ -64,8 +64,8 @@ class T {
   static const loan = 'loan'; // займ в кассу: компания взяла в долг у человека или организации
   static const lret = 'lret'; // возврат займа (часть или всё)
   static const names = {
-    take: 'Взял',
-    put: 'Положил',
+    take: 'Из кассы',
+    put: 'В кассу',
     exch: 'Обмен',
     xfer: 'Из другой кассы',
     ret: 'Возврат долга',
@@ -76,8 +76,8 @@ class T {
     lret: 'Возврат займа',
   };
   static const titles = {
-    take: 'Взял из сейфа',
-    put: 'Положил в сейф',
+    take: 'Из кассы',
+    put: 'В кассу',
     ret: 'Возврат долга',
     rep: 'Отчёт по подотчёту',
     exch: 'Обмен валюты',
@@ -100,6 +100,12 @@ class T {
 }
 
 const purposes = ['Личное', 'Подотчёт', 'Расход компании', 'Для другого'];
+
+/// Слова «В кассу / Из кассы» (сборка 33): как цель показывается людям. В данных — прежние значения.
+const purTitles = {'Личное': 'Себе в долг', 'Расход компании': 'Расходы компании', 'Обмен': 'На обмен'};
+String purTitle(String? p) => purTitles[p] ?? (p ?? '');
+const srcTitles = {'Возврат': 'Остаток с работы', 'Прочее': 'Другое', 'Обмен': 'С обмена'};
+String srcTitle(String? s) => srcTitles[s] ?? (s ?? '');
 const directions = ['Мойка', 'Вулканизация', 'Кофейня', 'Столовая', 'Магазин масла', 'Замена масла', 'ВЭД', 'Агентство'];
 const months = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
 const statusNames = {'ok': 'подтверждено', 'self': 'самоподтверждение', 'cancelled': 'отменено', 'pend': 'ждёт подтверждения', 'query': 'на уточнении', 'draft': 'не оформлено', 'fixwait': 'исправление ждёт CEO'};
@@ -942,9 +948,9 @@ class AppData {
       case T.open:
         return tx('Стартовый остаток');
       case T.take:
-        return txf('{0} взял · {1}', [w, tx(o.pur ?? '')]);
+        return txf('{0} · из кассы · {1}', [w, tx(purTitle(o.pur))]);
       case T.put:
-        return txf('{0} положил · {1}', [w, tx(o.src ?? '')]) + (o.dirn != null ? ' · ${tx(o.dirn!)}' : '');
+        return txf('{0} · в кассу · {1}', [w, tx(srcTitle(o.src))]) + (o.dirn != null ? ' · ${tx(o.dirn!)}' : '');
       case T.ret:
         return txf('{0} вернул долг', [w]);
       case T.rep:
@@ -954,7 +960,7 @@ class AppData {
       case T.xfer:
         return tx('Передача из другой кассы');
       case T.ceo:
-        return txf('{0} {1} · {2}', [w, tx(o.dir == 'in' ? 'дал' : 'забрал'), tx(o.kind ?? '')]);
+        return txf('{0} · {1} · {2}', [w, tx(o.dir == 'in' ? 'в кассу' : 'из кассы'), tx(o.kind ?? '')]);
       case T.sal:
         return txf('{0} · {1} за {2}', [w, tx(o.kind ?? '').toLowerCase(), tx(o.month ?? '').toLowerCase()]) + (o.pay == 'ceo' ? tx(' · лично от CEO') : '');
       case T.loan:

@@ -9,6 +9,7 @@ import '../models.dart';
 import '../store.dart';
 import '../sync.dart';
 import '../update.dart';
+import 'cash.dart';
 import 'common.dart';
 import 'emp_forms.dart';
 import 'help.dart';
@@ -273,7 +274,7 @@ class EmpHomeTab extends StatelessWidget {
       ]),
       if (s.over) Padding(padding: const EdgeInsets.only(top: 6), child: Tx('Просрочен возврат личного долга', style: TextStyle(color: warnC(context), fontSize: 13))),
       if (hasV) const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Нажмите «Подотчёт», чтобы отчитаться чеком', size: 12)),
-      if (s.x.values.any((x) => x.abs() > 0.004)) Padding(padding: const EdgeInsets.only(top: 6), child: Muted(txf('На обмене: {0} · вернуть: «Записать» → «Не себе» → «Положил» → «С обмена»', [debtTxt(s.x)]), size: 12)),
+      if (s.x.values.any((x) => x.abs() > 0.004)) Padding(padding: const EdgeInsets.only(top: 6), child: Muted(txf('На обмене: {0} · вернуть: «Записать» → «В кассу» → «С обмена»', [debtTxt(s.x)]), size: 12)),
       for (final o in toAck)
         Container(
           margin: const EdgeInsets.only(top: 12),
@@ -337,9 +338,9 @@ class MyRequestsTab extends StatelessWidget {
       const H1('Мои заявки'),
       const SizedBox(height: 6),
       Row(children: [
-        Expanded(child: ChoiceButton(Icons.person_outline, 'Себе', () => openSelf(context))),
+        Expanded(child: ChoiceButton(Icons.south_west, 'В кассу', () => openCashDir(context, 'in'), iconColor: kInGreen)),
         const SizedBox(width: 8),
-        Expanded(child: ChoiceButton(Icons.group_outlined, 'Не себе', () => openNotSelf(context))),
+        Expanded(child: ChoiceButton(Icons.north_east, 'Из кассы', () => openCashDir(context, 'out'), iconColor: kOutRed)),
       ]),
       const SizedBox(height: 12),
       for (final o in list.where((o) => o.st == 'query')) ReqCard(o),
@@ -766,6 +767,15 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
             SelectableText(code, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w300, letterSpacing: 2)),
             const SizedBox(height: 8),
             Muted(txf('Логин: {0} · действует 48 часов, один раз', [lg]), size: 13),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: () => Navigator.push(dc, MaterialPageRoute(builder: (_) => const HelpScreen(only: 'invite'))),
+                icon: const Icon(Icons.help_outline, size: 18),
+                label: const Tx('Как подключить нового человека'),
+              ),
+            ),
           ]),
           actions: [
             TextButton(
@@ -919,9 +929,31 @@ Future<File?> photoFile(Op o) async {
 
 // ======================= режим проверки =======================
 
-/// Администратор выбирает, чьими глазами посмотреть на приложение.
-class ViewAsScreen extends StatelessWidget {
+/// Администратор выбирает, чьими глазами посмотреть на приложение (вход — двойной тап, с откликом).
+class ViewAsScreen extends StatefulWidget {
   const ViewAsScreen({super.key});
+  @override
+  State<ViewAsScreen> createState() => _ViewAsScreenState();
+}
+
+class _ViewAsScreenState extends State<ViewAsScreen> {
+  String? busy;
+
+  Future<void> _enter(Person p) async {
+    if (busy != null) return;
+    setState(() => busy = p.id);
+    final nav = Navigator.of(context);
+    final m = ScaffoldMessenger.of(context);
+    final err = await store.viewAs(p.id);
+    if (err != null) {
+      if (mounted) setState(() => busy = null);
+      m.showSnackBar(SnackBar(content: Tx(err)));
+      return;
+    }
+    nav.popUntil((r) => r.isFirst);
+    m.showSnackBar(SnackBar(content: Tx(txf('Вы вошли как {0}', [p.n])), behavior: SnackBarBehavior.floating));
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Tx('Режим проверки')),
@@ -929,49 +961,81 @@ class ViewAsScreen extends StatelessWidget {
           const Muted('Двойной тап по человеку: приложение откроется так, как видит его он, со всеми его кнопками. Каждое действие на сервере записывается как ваше.'),
           const SizedBox(height: 8),
           for (final p in store.data.ranked(store.data.people.where((p) => p.st == 'on' && p.id != store.sync.person)))
-            // Только двойной тап: одиночный ничего не делает, без окон и вопросов.
-            LineRow(
-              onDoubleTap: () async {
-                final nav = Navigator.of(context);
-                final m = ScaffoldMessenger.of(context);
-                final err = await store.viewAs(p.id);
-                if (err != null) {
-                  m.showSnackBar(SnackBar(content: Tx(err)));
-                  return;
-                }
-                nav.popUntil((r) => r.isFirst);
-              },
-              left: TwoLine(p.n, p.r),
-              right: statusDot(context, rightsNames[p.rights] ?? p.rights, accent(context)),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              decoration: BoxDecoration(color: busy == p.id ? accent(context).withValues(alpha: 0.16) : Colors.transparent, borderRadius: BorderRadius.circular(8)),
+              child: LineRow(
+                // Только двойной тап: одиночный ничего не делает, без окон и вопросов.
+                onDoubleTap: () => _enter(p),
+                left: Padding(padding: const EdgeInsets.only(left: 8), child: TwoLine(p.n, p.r)),
+                right: Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: busy == p.id
+                      ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: accent(context)))
+                      : statusDot(context, rightsNames[p.rights] ?? p.rights, accent(context)),
+                ),
+              ),
             ),
         ]),
       );
 }
 
-/// Полоса сверху в режиме проверки.
-class CheckBanner extends StatelessWidget {
-  const CheckBanner({super.key});
+/// Режим проверки: кнопка «↩ Сердар» в шапке (жёлтой полосы нет). Выход — двойной тап, с откликом.
+class CheckBackButton extends StatefulWidget {
+  const CheckBackButton({super.key});
   @override
-  Widget build(BuildContext context) => Material(
-        color: warnC(context).withValues(alpha: 0.18),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
-          child: Row(children: [
-            Expanded(child: Tx(txf('Режим проверки: {0}', [store.myName]), style: TextStyle(color: warnC(context), fontWeight: FontWeight.w500))),
-            // Выход — тоже только двойным тапом.
-            InkWell(
-              borderRadius: BorderRadius.circular(20),
-              onDoubleTap: () async {
-                final m = ScaffoldMessenger.of(context);
-                final err = await store.viewAs(null);
-                if (err != null) m.showSnackBar(SnackBar(content: Tx(err)));
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                child: Tx('Вернуться', style: TextStyle(color: accent(context), fontWeight: FontWeight.w500)),
-              ),
+  State<CheckBackButton> createState() => _CheckBackButtonState();
+}
+
+class _CheckBackButtonState extends State<CheckBackButton> {
+  bool busy = false, hint = false;
+
+  Future<void> _back() async {
+    if (busy) return;
+    setState(() => busy = true);
+    final m = ScaffoldMessenger.of(context);
+    final err = await store.viewAs(null);
+    if (mounted) setState(() => busy = false);
+    m.hideCurrentSnackBar();
+    m.showSnackBar(SnackBar(content: Tx(err ?? txf('Вы снова {0}', [store.myName])), behavior: SnackBarBehavior.floating));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final real = store.data.nm(store.sync.person ?? '');
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: AnimatedScale(
+        scale: busy ? 0.94 : 1,
+        duration: const Duration(milliseconds: 120),
+        child: Material(
+          color: busy || hint ? c.onSurface.withValues(alpha: 0.1) : Colors.transparent,
+          shape: StadiumBorder(side: BorderSide(color: c.outline.withValues(alpha: 0.6))),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: () {
+              // Одиночный тап только подсказывает.
+              setState(() => hint = true);
+              Future.delayed(const Duration(milliseconds: 350), () {
+                if (mounted) setState(() => hint = false);
+              });
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(content: Tx('Дважды — вернуться к себе'), duration: const Duration(milliseconds: 1200), behavior: SnackBarBehavior.floating));
+            },
+            onDoubleTap: _back,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                busy ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: c.onSurface)) : Icon(Icons.undo, size: 16, color: c.onSurface),
+                const SizedBox(width: 6),
+                Text(real, style: TextStyle(fontSize: 14, color: c.onSurface)),
+              ]),
             ),
-          ]),
+          ),
         ),
-      );
+      ),
+    );
+  }
 }

@@ -7,6 +7,7 @@ import 'i18n.dart';
 import 'models.dart';
 import 'store.dart';
 import 'sync.dart';
+import 'ui/common.dart';
 import 'ui/contacts.dart';
 import 'ui/dash.dart';
 import 'ui/lock.dart';
@@ -292,15 +293,17 @@ class _ShellState extends State<Shell> {
               titleSpacing: 16,
               title: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                 Tx(store.myName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, height: 1.1)),
-                if (!store.hasSpaces) const SizedBox(height: 4),
-                if (!store.hasSpaces)
+                // Режим проверки: под именем серая подпись вместо жёлтой полосы.
+                if (store.checking) const Padding(padding: EdgeInsets.only(top: 2), child: Muted('режим проверки', size: 12)),
+                if (!store.hasSpaces && !store.checking) const SizedBox(height: 4),
+                if (!store.hasSpaces && !store.checking)
                   Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                   decoration: BoxDecoration(color: pill.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(99)),
                   child: Tx(rightsNames[store.uiRole] ?? store.uiRole, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: pill)),
                 ),
               ]),
-              actions: const [SyncChip()],
+              actions: [if (store.checking) CheckBackButton(), const SyncChip()], // ignore: prefer_const_constructors
             ),
             // KeyedSubtree: при каждом изменении данных вкладки строятся заново.
             body: SafeArea(
@@ -315,7 +318,6 @@ class _ShellState extends State<Shell> {
                 child: Column(children: [
                   // Без const: подсветка должна меняться вместе с пространством.
                   if (store.hasSpaces) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: SpaceSwitch(key: ValueKey('sw${store.selfSpace}'))),
-                  if (store.checking) CheckBanner(), // ignore: prefer_const_constructors
                   Expanded(child: IndexedStack(index: tab, children: [for (final t in tabs) KeyedSubtree(key: ValueKey('$ui${t.$1}'), child: t.$3)])),
                 ]),
               ),

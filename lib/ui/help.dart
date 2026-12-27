@@ -7,13 +7,17 @@ import 'help_text.dart';
 
 /// Инструкция внутри приложения: общая часть и часть своей роли, на языке приложения.
 class HelpScreen extends StatelessWidget {
-  const HelpScreen({super.key});
+  /// Только один раздел, например «invite» (как подключить нового человека).
+  final String? only;
+  const HelpScreen({super.key, this.only});
 
   @override
   Widget build(BuildContext context) {
     final t = kHelp[appLang] ?? kHelp['ru']!;
     final role = store.uiRole;
-    final text = '${t[role] ?? t['employee']!}\n${t['all']!}';
+    final text = only != null
+        ? (t[only] ?? kHelp['ru']![only] ?? '')
+        : '${t[role] ?? t['employee']!}${role == 'admin' ? '\n${t['invite'] ?? ''}' : ''}\n${t['all']!}';
     final out = <Widget>[];
     for (final raw in text.split('\n')) {
       final l = raw.trim();

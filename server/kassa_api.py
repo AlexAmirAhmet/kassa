@@ -590,11 +590,13 @@ def api_photo_get(c, u, body):
 
 # ---------------- отчёты Excel ----------------
 
-TNAMES = {'open': 'Стартовый остаток', 'take': 'взял', 'put': 'положил', 'ret': 'вернул долг', 'rep': 'отчёт по подотчёту',
+TNAMES = {'open': 'Стартовый остаток', 'take': 'из кассы', 'put': 'в кассу', 'ret': 'вернул долг', 'rep': 'отчёт по подотчёту',
           'exch': 'Обмен', 'xfer': 'Передача из другой кассы', 'ceo': 'движение CEO', 'sal': 'зарплата',
           'loan': 'Займ в кассу', 'lret': 'Возврат займа'}
 STN = {'ok': 'подтверждено', 'self': 'самоподтверждение', 'pend': 'ждёт', 'query': 'на уточнении', 'draft': 'не оформлено', 'cancelled': 'отменено', 'fixwait': 'исправление ждёт CEO'}
-CURN = {'TMT': 'ман', 'USD': '$', 'RUB': '₽'}
+CURN = {'TMT': 'ман', 'USD': '$', 'RUB': '₽', 'EUR': '€'}
+PURN = {'Личное': 'себе в долг', 'Расход компании': 'расходы компании', 'Обмен': 'на обмен'}  # слова «В кассу / Из кассы» (сборка 33)
+SRCN = {'Возврат': 'остаток с работы', 'Прочее': 'другое', 'Обмен': 'с обмена'}
 
 
 def _col(i):
@@ -682,11 +684,13 @@ def report_sheets(c, s, e):
         ty = o.get('type')
         what = TNAMES.get(ty, ty)
         if ty == 'take':
-            what += ' · ' + (o.get('pur') or '')
+            what += ' · ' + PURN.get(o.get('pur') or '', o.get('pur') or '')
         if ty == 'put':
-            what += ' · ' + (o.get('src') or '')
+            what += ' · ' + SRCN.get(o.get('src') or '', o.get('src') or '')
         if ty == 'exch':
             what += ' у ' + (o.get('dealer') or '')
+        if ty == 'ceo':
+            what = 'CEO · ' + ('в кассу' if o.get('dir') == 'in' else 'из кассы') + ((' · ' + o['kind']) if o.get('kind') else '')
         if ty == 'loan':
             what += ' · у ' + (o.get('lender') or '') + ((' · договорился ' + o['agreed']) if o.get('agreed') else '')
         if ty == 'lret':

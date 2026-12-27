@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../store.dart';
 import '../update.dart';
+import 'cash.dart';
 import 'common.dart';
 import 'loan.dart';
 import 'more.dart';
@@ -88,8 +89,8 @@ class HomeTab extends StatelessWidget {
           crossAxisSpacing: 8,
           childAspectRatio: 2.3,
           children: [
-            _CashTile(Icons.south_west, const Color(0xFF4FBF7F), 'Принял в кассу', () => _acceptSheet(context)),
-            _CashTile(Icons.north_east, const Color(0xFFEF6B6B), 'Выдал CEO', () => openOpForm(context, type: T.ceo, ceoDir: 'Забрал')),
+            _CashTile(Icons.south_west, const Color(0xFF4FBF7F), 'В кассу', () => openCashDir(context, 'in')),
+            _CashTile(Icons.north_east, const Color(0xFFEF6B6B), 'Из кассы', () => openCashDir(context, 'out')),
             _CashTile(Icons.swap_horiz, accent(context), 'Обмен', () => openOpForm(context, type: T.exch)),
             _CashTile(Icons.payments_outlined, accent(context), 'Зарплата', () => openOpForm(context, type: T.sal)),
           ],
@@ -134,35 +135,6 @@ class _CashTile extends StatelessWidget {
           Tx(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
         ]),
       );
-}
-
-/// «Принял в кассу»: выручка, от CEO или из другой кассы.
-Future<void> _acceptSheet(BuildContext context) async {
-  final ch = await showModalBottomSheet<String>(
-    context: context,
-    showDragHandle: true,
-    useSafeArea: true,
-    builder: (s) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Tx('Принял в кассу', style: TextStyle(fontSize: 22)),
-        const SizedBox(height: 12),
-        for (final e in const [('put', 'Выручка', 'от направления: мойка, кофейня…'), ('ceo', 'От CEO', 'CEO дал в кассу'), ('xfer', 'Из другой кассы', 'передали из другого сейфа')])
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(56), alignment: Alignment.centerLeft, padding: const EdgeInsets.symmetric(horizontal: 14)),
-              onPressed: () => Navigator.pop(s, e.$1),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [Tx(e.$2, style: const TextStyle(fontSize: 16)), Muted(e.$3, size: 12)]),
-            ),
-          ),
-      ]),
-    ),
-  );
-  if (ch == null || !context.mounted) return;
-  if (ch == 'put') await openOpForm(context, type: T.put, who: store.me);
-  if (ch == 'ceo') await openOpForm(context, type: T.ceo, ceoDir: 'Дал');
-  if (ch == 'xfer') await openOpForm(context, type: T.xfer);
 }
 
 /// Валюты по факту: сначала $, потом ман, потом остальные.
@@ -532,8 +504,8 @@ class _PeopleJournalTabState extends State<PeopleJournalTab> {
 
   static final _f = <String, bool Function(Op)>{
     'Все': (o) => o.active,
-    'Выдачи': (o) => o.active && (o.type == T.take || o.type == T.sal || o.type == T.lret),
-    'Поступления': (o) => o.active && [T.put, T.xfer, T.ret, T.rep, T.open, T.loan].contains(o.type),
+    'Из кассы': (o) => o.active && (o.type == T.take || o.type == T.sal || o.type == T.lret || (o.type == T.ceo && o.dir == 'out')),
+    'В кассу': (o) => o.active && ([T.put, T.xfer, T.ret, T.rep, T.open, T.loan].contains(o.type) || (o.type == T.ceo && o.dir == 'in')),
     'Обмен': (o) => o.active && o.type == T.exch,
     'CEO': (o) => o.active && (o.type == T.ceo || o.pay == 'ceo'),
     'Отменённые': (o) => !o.active,
@@ -550,13 +522,13 @@ class _PeopleJournalTabState extends State<PeopleJournalTab> {
     final d = store.data;
     switch (o.type) {
       case T.take:
-        return tx(o.pur ?? 'Взял');
+        return '${tx('Из кассы')} · ${tx(purTitle(o.pur))}';
       case T.put:
-        return [tx(o.src ?? 'Положил'), if (o.dirn != null) tx(o.dirn!)].join(' · ');
+        return [tx('В кассу'), tx(srcTitle(o.src)), if (o.dirn != null) tx(o.dirn!)].join(' · ');
       case T.exch:
         return o.amt.length == 2 ? '${tx('Обмен')} · ${rateTxt(o.amt[0], o.amt[1])}' : tx('Обмен');
       case T.ceo:
-        return [tx(o.dir == 'in' ? 'CEO дал' : 'Выдал CEO'), if (o.kind != null) tx(o.kind!)].join(' · ');
+        return [tx(o.dir == 'in' ? 'В кассу' : 'Из кассы'), 'CEO', if (o.kind != null) tx(o.kind!)].join(' · ');
       case T.loan:
       case T.lret:
         return d.title(o);
