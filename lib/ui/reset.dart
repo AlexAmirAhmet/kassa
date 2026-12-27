@@ -192,7 +192,12 @@ class _AdminSafetyBlockState extends State<AdminSafetyBlock> {
 
   Future<void> _load() async {
     final l = await backupLast(), d = await backupDue();
-    if (mounted) setState(() => (last, due) = (l, d));
+    if (mounted) {
+      setState(() {
+        last = l;
+        due = d;
+      });
+    }
   }
 
   @override
