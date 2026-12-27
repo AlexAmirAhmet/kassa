@@ -37,7 +37,7 @@ Future<void> openOpForm(BuildContext context, {String? type, String? who, Op? dr
               ),
               onPressed: () => Navigator.pop(c, e.key),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                Tx(e.value, style: const TextStyle(fontWeight: FontWeight.w500)),
+                Tx(e.value, style: TextStyle(fontWeight: kMid)),
                 Tx(T.hints[e.key]!, maxLines: 2, style: TextStyle(fontSize: 12, color: muted(c))),
               ]),
             ),

@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 
 import '../i18n.dart';
@@ -149,14 +151,34 @@ class _DemoEdgesState extends State<DemoEdges> with SingleTickerProviderStateMix
       );
 }
 
-/// Тема оформления: окно по центру, очень прозрачное; выбор сразу перекрашивает экран для пробы.
+/// Перестроить весь экран (и const-виджеты): толщина шрифта зависит от темы.
+void rebuildAll() {
+  final root = navKey.currentContext;
+  if (root == null) return;
+  void r(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(r);
+  }
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final c = navKey.currentContext;
+    if (c is Element) c.visitChildren(r);
+  });
+}
+
+Future<void> _setTheme(String v) async {
+  await setTheme(v);
+  rebuildAll();
+}
+
+/// Тема оформления: окно по центру, матовое стекло; выбор сразу перекрашивает экран для пробы.
 Future<void> showThemeDialog(BuildContext context) async {
   final was = themeN.value;
   final ok = await showGeneralDialog<bool>(
     context: context,
     barrierDismissible: true,
     barrierLabel: tx('Отмена'),
-    barrierColor: Colors.black.withValues(alpha: 0.08),
+    barrierColor: Colors.black.withValues(alpha: 0.30), // затемнение вокруг 30 % (демо 27.12)
     pageBuilder: (c, _, __) => ValueListenableBuilder<String>(
       valueListenable: themeN,
       builder: (c, t, _) {
@@ -170,7 +192,7 @@ Future<void> showThemeDialog(BuildContext context) async {
                 side: BorderSide(color: on ? cs.primary : cs.onSurface.withValues(alpha: 0.25), width: on ? 1.5 : 1),
                 foregroundColor: on ? cs.primary : cs.onSurface,
               ),
-              onPressed: () => setTheme(v),
+              onPressed: () => _setTheme(v),
               icon: Icon(ic, size: 20),
               label: Text(tx(label)),
             ),
@@ -180,9 +202,14 @@ Future<void> showThemeDialog(BuildContext context) async {
         return Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Material(
-              color: cs.surface.withValues(alpha: 0.42),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: cs.onSurface.withValues(alpha: 0.15))),
+            // Матовое стекло: прозрачность 29 %, размытие только внутри окна 13 px.
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(22),
+              child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 13, sigmaY: 13),
+              child: Material(
+              color: cs.surfaceContainer.withValues(alpha: 0.71),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: isLight(c) ? edgeC(c) : cs.onSurface.withValues(alpha: 0.15), width: edgeW(c))),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -199,12 +226,14 @@ Future<void> showThemeDialog(BuildContext context) async {
                 ]),
               ),
             ),
+            ),
+            ),
           ),
         );
       },
     ),
   );
-  if (ok != true && themeN.value != was) await setTheme(was);
+  if (ok != true && themeN.value != was) await _setTheme(was);
 }
 
 /// Экран открылся по нажатию на уведомление — показать запись (ждём, пока приложение готово).
@@ -252,3 +281,12 @@ class DemoChip extends StatelessWidget {
 
 /// Крупные цифры: в тёмной теме тонкие, в светлой — обычные (шрифт на ступень жирнее).
 FontWeight get kThin => themeN.value == 'light' ? FontWeight.w400 : FontWeight.w300;
+
+bool isLight(BuildContext c) => Theme.of(c).brightness == Brightness.light;
+
+/// Края плиток и полей: в светлой теме графит 1,5 px, в тёмной — как раньше.
+Color edgeC(BuildContext c) => isLight(c) ? const Color(0xFF8F8A80) : Theme.of(c).colorScheme.onSurface.withValues(alpha: 0.12);
+double edgeW(BuildContext c) => isLight(c) ? 1.5 : 1.0;
+
+/// Заголовки: в светлой теме полужирные, в тёмной — средние, как раньше.
+FontWeight get kMid => themeN.value == 'light' ? FontWeight.w600 : FontWeight.w500;

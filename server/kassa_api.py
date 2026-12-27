@@ -771,6 +771,10 @@ def report_sheets(c, s, e):
     byid = {o['id']: o for o in ops}
     dm = lambda t: datetime.fromtimestamp(t / 1000, TZ).strftime('%d.%m')
     rows = [['Дата', 'Кто', 'Операция', 'Сумма', 'Валюта', 'Статус', 'Комментарий']]
+    # Отдельно приходы и расходы (обращение Мердана 27.12): те же правила, что в «Сводке».
+    in_rows = [['Дата', 'Кто', 'Откуда', 'Сумма', 'Валюта', 'Комментарий', 'Статус']]
+    out_rows = [['Дата', 'Кто', 'Зачем', 'Сумма', 'Валюта', 'Комментарий', 'Статус']]
+    in_tot, out_tot = {}, {}
     took, now = {}, now_ms()
     for o in lst:
         ty = o.get('type')
@@ -809,6 +813,14 @@ def report_sheets(c, s, e):
         for i, x in enumerate(amts or [{'c': '', 'a': 0}]):
             rows.append([_fmt_t(o.get('t', 0)), nm(o.get('who', '')) if i == 0 else '', what if i == 0 else '', x.get('a', 0), CURN.get(x.get('c'), x.get('c', '')),
                          stt if i == 0 else '', note if i == 0 else ''])
+        if ty != 'exch':
+            for x in o.get('amt') or []:
+                a = x.get('a', 0)
+                if not a:
+                    continue
+                inflow = not (o.get('retOf') and not o.get('rev')) and a * (-1 if o.get('rev') else 1) > 0
+                (in_rows if inflow else out_rows).append([_fmt_t(o.get('t', 0)), nm(o.get('who', '')), what, a, CURN.get(x.get('c'), x.get('c', '')), note, stt])
+                add(in_tot if inflow else out_tot, x.get('c'), a)
         for it in o.get('items') or []:
             rows.append(['', '', '  — ' + str(it.get('n', '')), it.get('a', 0), CURN.get((amts or [{}])[0].get('c'), ''), '', ''])
         if ty == 'take' and o.get('pur') == 'Расход компании' and o.get('items') and amts:
@@ -845,7 +857,11 @@ def report_sheets(c, s, e):
         r = [nm(pid), txt(took.get(pid)), txt(debt.get(pid)), txt(adv.get(pid))]
         if any(r[1:]):
             ppl.append(r)
-    sheets = [('Сводка', summary), ('Операции', rows), ('Люди', ppl)]
+    for r, tot in ((in_rows, in_tot), (out_rows, out_tot)):
+        r.append([])
+        for k in sorted(tot):
+            r.append(['Итого', '', '', round(tot[k], 2), CURN.get(k, k), '', ''])
+    sheets = [('Сводка', summary), ('Операции', rows), ('В кассу', in_rows), ('Из кассы', out_rows), ('Люди', ppl)]
     loans = loan_rows(ops, live, e)
     if len(loans) > 1:
         sheets.append(('Займы', loans))

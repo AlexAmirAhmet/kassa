@@ -216,7 +216,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
-                          child: Tx('${fmtNum((b[c] ?? 0).roundToDouble())} ${cl(c)}', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: sel == c ? accent(context) : null)),
+                          child: Tx('${fmtNum((b[c] ?? 0).roundToDouble())} ${cl(c)}', style: TextStyle(fontSize: 17, fontWeight: kMid, color: sel == c ? accent(context) : null)),
                         ),
                         Muted('${c == 'USD' ? '' : '≈ ${usd(u)} · '}${(u / (psum == 0 ? 1 : psum) * 100).round()}%', size: 12),
                       ]),
@@ -231,7 +231,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
                   Container(width: 12, height: 12, margin: const EdgeInsets.only(top: 5, right: 8), decoration: BoxDecoration(border: Border.all(color: muted(context)), borderRadius: BorderRadius.circular(4))),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Tx('${fmtNum((b[c] ?? 0).roundToDouble())} ${cl(c)}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500))),
+                      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Tx('${fmtNum((b[c] ?? 0).roundToDouble())} ${cl(c)}', style: TextStyle(fontSize: 17, fontWeight: kMid))),
                       Muted('курс не задан', size: 12),
                     ]),
                   ),
@@ -387,7 +387,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(child: Muted(li == null ? 'Остаток за 30 дней' : (li == pts.length - 1 ? 'Сейчас' : day(pts[li].$1)))),
-          Tx(usd(li == null ? last : pts[li].$2), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+          Tx(usd(li == null ? last : pts[li].$2), style: TextStyle(fontSize: 15, fontWeight: kMid)),
           if (li == null) Muted(' · ${ch >= 0 ? '+' : '−'}${ch.abs()}%', size: 13),
         ]),
         const SizedBox(height: 6),
@@ -436,9 +436,9 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(child: Muted(wi == null ? 'Неделя' : dayLabel(days[wi].$1))),
-          Tx('+${usd(shown.$1)}', style: TextStyle(fontSize: 15, color: accent(c), fontWeight: FontWeight.w500)),
+          Tx('+${usd(shown.$1)}', style: TextStyle(fontSize: 15, color: accent(c), fontWeight: kMid)),
           Muted('  ·  ', size: 13),
-          Tx('−${usd(shown.$2)}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+          Tx('−${usd(shown.$2)}', style: TextStyle(fontSize: 15, fontWeight: kMid)),
         ]),
         const SizedBox(height: 6),
         LayoutBuilder(builder: (cc, box) {

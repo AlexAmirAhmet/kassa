@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../i18n.dart';
 import '../store.dart';
 import 'common.dart';
+import 'frame.dart';
 import 'help_text.dart';
 
 /// Инструкция внутри приложения: общая часть и часть своей роли, на языке приложения.
@@ -23,7 +24,7 @@ class HelpScreen extends StatelessWidget {
       final l = raw.trim();
       if (l.isEmpty) continue;
       if (l.startsWith('## ')) {
-        out.add(Padding(padding: const EdgeInsets.only(top: 18, bottom: 6), child: Text(l.substring(3), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500))));
+        out.add(Padding(padding: const EdgeInsets.only(top: 18, bottom: 6), child: Text(l.substring(3), style: TextStyle(fontSize: 20, fontWeight: kMid))));
       } else if (l.startsWith('- ')) {
         out.add(Padding(
           padding: const EdgeInsets.only(bottom: 6),

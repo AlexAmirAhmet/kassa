@@ -265,7 +265,7 @@ class DraftCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [Expanded(child: Tx(store.data.title(o), style: const TextStyle(fontWeight: FontWeight.w500))), Muted(when(o.t), size: 13)]),
+        Row(children: [Expanded(child: Tx(store.data.title(o), style: TextStyle(fontWeight: kMid))), Muted(when(o.t), size: 13)]),
         const SizedBox(height: 4),
         ...amtTexts(context, o, size: 24),
         if (cl.isNotEmpty) ...[const SizedBox(height: 8), Wrap(spacing: 8, runSpacing: 8, children: [for (final p in cl) ClipButton(p)])],

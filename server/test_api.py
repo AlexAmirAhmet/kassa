@@ -462,6 +462,7 @@ def main():
         ]
         for x in docs:
             c.execute("INSERT INTO docs(kind,id,body,seq,by,at) VALUES('op',?,?,?,?,?)", (x['id'], json.dumps(x, ensure_ascii=False), 1, 'test', t0))
+        names_all = [n for n, _ in ka.report_sheets(c, t0 - 5, t0 + 5000)]
         sh = dict(ka.report_sheets(c, t0 - 5, t0 + 5000))
     ops_rows = [r[2] for r in sh['Операции']]
     check('отчёт: расход — по чеку, вернул остаток, остаток не вернули', any('по чеку' in x for x in ops_rows) and any('вернул остаток' in x for x in ops_rows) and any('остаток не вернули' in x for x in ops_rows))
@@ -471,6 +472,15 @@ def main():
     check('отчёт: займ и возврат строками в «Операции»', any('Займ в кассу · у Ахмет' in x for x in ops_rows) and any('Возврат займа · Ахмет' in x for x in ops_rows))
     ln = sh.get('Займы') or []
     check('отчёт: лист «Займы» — займ, два возврата, осталось 1000 $', len(ln) == 4 and ln[1][1] == 'Ахмет' and ln[3][3] == 'возврат' and ln[3][7] == 1000)
+    names = names_all
+    check('отчёт: листы «В кассу» и «Из кассы» после «Операций»', names[:4] == ['Сводка', 'Операции', 'В кассу', 'Из кассы'])
+    sh2 = sh
+    ins = [r for r in sh2['В кассу'][1:] if r and r[0] != 'Итого']
+    outs = [r for r in sh2['Из кассы'][1:] if r and r[0] != 'Итого']
+    check('«В кассу»: займ, не возврат остатка', any('Займ' in r[2] for r in ins) and not any('возврат остатка' in r[2] for r in ins))
+    check('«Из кассы»: расход, возврат займа и возврат остатка', any(r[3] == -1800 for r in outs) and any('Возврат займа' in r[2] for r in outs) and any('возврат остатка' in r[2] for r in outs))
+    tot_in = [r for r in sh2['В кассу'] if r and r[0] == 'Итого']
+    check('«В кассу»: итог по валюте', any(r[4] == '$' and r[3] == 2000 for r in tot_in))
     shutil.rmtree(os.environ['KASSA_DATA'], ignore_errors=True)
     ev = ka.push_event
     check('событие: новая заявка', ev(None, {'st': 'pend'}) == 'new' and ev({'st': 'draft'}, {'st': 'pend'}) == 'new')

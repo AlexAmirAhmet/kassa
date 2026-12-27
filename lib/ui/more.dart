@@ -147,7 +147,7 @@ class _ReportScreenState extends State<ReportScreen> {
                 decoration: BoxDecoration(border: Border(bottom: BorderSide(color: lineC(c)))),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
-                    Tx(cl(k), style: const TextStyle(fontWeight: FontWeight.w500)),
+                    Tx(cl(k), style: TextStyle(fontWeight: kMid)),
                     const Spacer(),
                     Tx('${fmtNum(sm.st[k] ?? 0)} → ', style: TextStyle(fontSize: 18, fontWeight: kThin)),
                     Tx(fmtNum(sm.end[k] ?? 0), style: const TextStyle(fontSize: 18)),

@@ -44,7 +44,7 @@ class ReqCard extends StatelessWidget {
       decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainer, border: Border.all(color: lineC(context)), borderRadius: BorderRadius.circular(16)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Expanded(child: Tx(d.whoName(o), style: const TextStyle(fontWeight: FontWeight.w500))),
+          Expanded(child: Tx(d.whoName(o), style: TextStyle(fontWeight: kMid))),
           if (o.type == T.ceo) Padding(padding: const EdgeInsets.only(right: 8), child: statusDot(context, 'движение CEO', accent(context))),
           if (o.st == 'draft') Padding(padding: const EdgeInsets.only(right: 8), child: statusDot(context, 'не оформлено', draftC(context))),
           Muted(when(o.t), size: 13),
@@ -172,7 +172,7 @@ class SummaryBars extends StatelessWidget {
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: lineC(c)))),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Tx(cl(k), style: const TextStyle(fontWeight: FontWeight.w500)),
+              Tx(cl(k), style: TextStyle(fontWeight: kMid)),
               const Spacer(),
               Tx('${fmtNum(sm.st[k] ?? 0)} → ', style: TextStyle(fontSize: 18, fontWeight: kThin)),
               Tx(fmtNum(sm.end[k] ?? 0), style: const TextStyle(fontSize: 18)),
@@ -285,7 +285,7 @@ class EmpHomeTab extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(border: Border.all(color: warnC(context)), borderRadius: BorderRadius.circular(16)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Tx(txf('{0} взял для вас', [d.nm(o.via!)]), style: const TextStyle(fontWeight: FontWeight.w500)),
+            Tx(txf('{0} взял для вас', [d.nm(o.via!)]), style: TextStyle(fontWeight: kMid)),
             ...amtTexts(context, o, size: 24),
             Muted('${o.pur == 'Подотчёт' ? tx('подотчёт') : tx('в долг')} · ${when(o.t)}${o.note.isNotEmpty ? ' · ${o.note}' : ''}'),
             const SizedBox(height: 10),
@@ -446,7 +446,7 @@ Widget ticketStatus(BuildContext c, String st) {
       child: Icon(Icons.check, size: 12, color: g),
     ),
     const SizedBox(width: 6),
-    Tx('решено', style: TextStyle(fontSize: 14, color: g, fontWeight: FontWeight.w500)),
+    Tx('решено', style: TextStyle(fontSize: 14, color: g, fontWeight: kMid)),
   ]);
 }
 
@@ -1041,7 +1041,7 @@ class _CheckBackButtonState extends State<CheckBackButton> {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 busy ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: k)) : Icon(Icons.undo, size: 16, color: k),
                 const SizedBox(width: 6),
-                Text(real, style: TextStyle(fontSize: 14, color: k, fontWeight: FontWeight.w500)),
+                Text(real, style: TextStyle(fontSize: 14, color: k, fontWeight: kMid)),
               ]),
             ),
           ),

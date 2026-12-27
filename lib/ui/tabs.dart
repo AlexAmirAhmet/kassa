@@ -97,11 +97,11 @@ class _CashTile extends StatelessWidget {
           Container(
             width: 38,
             height: 38,
-            decoration: BoxDecoration(border: Border.all(color: lineC(context)), borderRadius: BorderRadius.circular(12)),
+            decoration: BoxDecoration(border: Border.all(color: edgeC(context), width: edgeW(context)), borderRadius: BorderRadius.circular(12)),
             child: Icon(icon, size: 21, color: color),
           ),
           const Spacer(),
-          Tx(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500)),
+          Tx(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 17, fontWeight: kMid)),
           const SizedBox(height: 2),
           Tx(hint, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, height: 1.25, color: muted(context))),
         ]),
@@ -114,7 +114,7 @@ Widget tileBox(BuildContext context, {required Widget child, VoidCallback? onTap
   final r = BorderRadius.circular(18);
   return Material(
     color: cs.surfaceContainer,
-    shape: RoundedRectangleBorder(borderRadius: r, side: BorderSide(color: lineC(context))),
+    shape: RoundedRectangleBorder(borderRadius: r, side: BorderSide(color: edgeC(context), width: edgeW(context))),
     clipBehavior: Clip.antiAlias,
     child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
   );
@@ -201,7 +201,7 @@ class RateField extends StatelessWidget {
               ]),
             ),
           ),
-          VerticalDivider(width: 1, thickness: 1, color: lineC(context)),
+          VerticalDivider(width: 1, thickness: edgeW(context), color: edgeC(context)),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -263,9 +263,9 @@ class RateChip extends StatelessWidget {
       onPressed: () => showRateSheet(context),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Text('1 ', style: TextStyle(color: muted(context))),
-        Text('\$', style: TextStyle(color: g, fontWeight: FontWeight.w500)),
+        Text('\$', style: TextStyle(color: g, fontWeight: kMid)),
         Text(' = ', style: TextStyle(color: muted(context))),
-        Text(r == null ? '—' : numTxt(r.v), style: TextStyle(color: g, fontWeight: FontWeight.w500)),
+        Text(r == null ? '—' : numTxt(r.v), style: TextStyle(color: g, fontWeight: kMid)),
         const SizedBox(width: 4),
         Icon(Icons.edit_outlined, size: 14, color: muted(context)),
       ]),
@@ -361,7 +361,7 @@ List<Widget> rateHistoryRows(BuildContext context, {bool todayOnly = true}) {
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(children: [
           SizedBox(width: 92, child: Muted(todayOnly ? hhmm(x.$1) : '${day(x.$1)} ${hhmm(x.$1)}', size: 13)),
-          SizedBox(width: 64, child: Text(numTxt(x.$2), style: TextStyle(color: factGreen(context), fontWeight: FontWeight.w500))),
+          SizedBox(width: 64, child: Text(numTxt(x.$2), style: TextStyle(color: factGreen(context), fontWeight: kMid))),
           Expanded(child: Muted(x.$3, size: 13)),
         ]),
       ),
@@ -701,7 +701,7 @@ class _PeopleJournalTabState extends State<PeopleJournalTab> {
             }),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Center(child: Tx(label, style: TextStyle(fontSize: 15, fontWeight: on ? FontWeight.w500 : FontWeight.w400, color: on ? c.primary : c.onSurface.withValues(alpha: 0.6)))),
+              child: Center(child: Tx(label, style: TextStyle(fontSize: 15, fontWeight: on ? kMid : FontWeight.w400, color: on ? c.primary : c.onSurface.withValues(alpha: 0.6)))),
             ),
           ),
         ),

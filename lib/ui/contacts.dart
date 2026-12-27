@@ -7,6 +7,7 @@ import '../link.dart';
 import '../models.dart';
 import '../store.dart';
 import 'common.dart';
+import 'frame.dart';
 
 // Вкладка «Связь»: CEO, менеджер, администратор — онлайн, звонок, мессенджеры.
 // У каждого своя записная книжка (видна только ему, хранится в его аккаунте на сервере).
@@ -84,7 +85,7 @@ class _ContactsTabState extends State<ContactsTab> {
         InkWell(
           onTap: () => _person(context, p),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Tx(p.n, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500)),
+            Tx(p.n, style: TextStyle(fontSize: 17, fontWeight: kMid)),
             statusLine(context, p, online),
           ]),
         ),
@@ -213,7 +214,7 @@ class ContactButton extends StatelessWidget {
         final i = p.phones.indexOf(c.v.trim()) + 1;
         icon = Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.call_outlined, size: 22, color: callGreen(context)),
-          if (i > 0) Text('$i', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+          if (i > 0) Text('$i', style: TextStyle(fontSize: 14, fontWeight: kMid)),
         ]);
         break;
       case 'wa':
