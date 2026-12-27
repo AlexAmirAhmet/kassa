@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Демо «В кассу»</title>
+<style>
+:root{color-scheme:light dark}
+body{margin:0;background:light-dark(#f4f5f7,#0d0f13);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.v{--ink:light-dark(#15181e,#e8eaee);--mu:light-dark(#5d6470,#8e95a1);--line:light-dark(#dfe2e7,#262a32);--line2:light-dark(#c3c8d0,#3a3f49);--ac:light-dark(#2f63d8,#7ea6ff);--err:light-dark(#c62828,#ef6b6b);--g:light-dark(#1f9a5b,#5cc98b);--r:light-dark(#c62828,#ef6b6b);--card:light-dark(#ffffff,#15181e);color-scheme:light dark;color:var(--ink);font-size:16px;line-height:1.45;max-width:440px;padding:.5rem 0}
+.v *{box-sizing:border-box}
+.v .ph{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px}
+.v button{font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line2);border-radius:10px;padding:8px 12px;min-height:40px;cursor:pointer}
+.v input.t{font:inherit;color:var(--ink);background:transparent!important;border:1px solid var(--line2)!important;border-radius:10px;padding:9px 11px;width:100%;height:auto;box-shadow:none!important}
+.v .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.v .chips button{font-size:14px;padding:5px 12px;border-radius:999px;min-height:36px}
+.v [aria-pressed=true]{border-color:var(--ac);color:var(--ac)}
+.v .mu{color:var(--mu);font-size:13px}.v .lb{font-size:13px;color:var(--mu);margin-top:12px;display:block}.v .err{font-size:13px;color:var(--err);min-height:1px;margin-top:6px}
+.v .opt{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:11px 12px;margin-top:8px;border-radius:12px}
+.v .opt svg{color:var(--ac);flex:none}
+.v .big{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.v .big button{padding:14px 10px;border-radius:14px;text-align:left;font-size:16px}
+.v .card{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px}
+.v .card[aria-pressed=true]{border-color:var(--ac)}
+.v .amt{display:flex;align-items:stretch;border:1px solid var(--line2);border-radius:10px;height:60px;background:transparent}
+.v .amt:focus-within{border-color:var(--ac)}
+.v .amt input#vA{all:unset;box-sizing:border-box!important;flex:1;min-width:0;height:100%!important;margin:0!important;padding:0 14px!important;font-size:26px!important;font-weight:300;color:var(--ink);background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;outline:none!important}
+.v .amt input#vA::placeholder{color:var(--mu)}
+.v .amt .sep{width:1px;background:var(--line2);margin:12px 0}
+.v .cur{touch-action:none;user-select:none;-webkit-user-select:none;cursor:ns-resize;width:84px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:26px;font-weight:300;outline:none}
+.v .cur.fix{cursor:default}
+.v .row{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+</style>
+</head>
+<body>
+<h2 class="sr-only">Демо «В кассу»: шаг 1 — «В кассу» и «Из кассы», шаг 2 — откуда деньги, по ролям; поле суммы одно, валюта справа</h2>
+<div class="v">
+<div class="chips" role="group" aria-label="Роль" id="vr"></div>
+<div class="ph" id="vp"></div>
+<div id="vrec" style="margin-top:10px"></div>
+</div>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fm=n=>Math.round(n).toLocaleString('ru-RU');
+const sv=(p,col)=>'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'+(col?' style="color:'+col+'"':'')+'>'+p+'</svg>';
+const I={in:sv('<path d="M17 7L7 17"/><path d="M16 17H7V8"/>','var(--g)'),out:sv('<path d="M7 17L17 7"/><path d="M8 7h9v9"/>','var(--r)'),
+rev:sv('<path d="M3 21h18"/><path d="M5 21V8l7-5l7 5v13"/><path d="M9 21v-6h6v6"/>'),ex:sv('<path d="M7 10h14l-4-4"/><path d="M17 14H3l4 4"/>'),
+left:sv('<path d="M9 14l-4-4l4-4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/>'),debt:sv('<path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-3-2l-2 2l-2-2l-2 2l-2-2z"/><path d="M14 8h-2.5a1.5 1.5 0 0 0 0 3h1a1.5 1.5 0 0 1 0 3H10"/>'),
+ceo:sv('<path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0-8 0"/><path d="M6 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2"/>'),safe:sv('<path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0-4 0"/><path d="M12 10V7"/>'),
+loan:sv('<path d="M3 21h18"/><path d="M3 10h18"/><path d="M5 6l7-3l7 3"/><path d="M4 10v11"/><path d="M20 10v11"/><path d="M8 14v3"/><path d="M12 14v3"/><path d="M16 14v3"/>'),oth:sv('<path d="M4 12h.01"/><path d="M12 12h.01"/><path d="M20 12h.01"/>'),inv:sv('<path d="M3 17l6-6l4 4l8-8"/><path d="M14 7h7v7"/>')};
+const CUR=['ман','$','₽','€'];
+const ROLES=[['emp','Сотрудник'],['fm','Менеджер'],['ceo','CEO']];
+const DIRS=['Мойка','Вулканизация','Кофейня','Столовая','Магазин масла','Замена масла','ВЭД','Агентство'];
+const OPTS={
+ emp:[['rev','Выручка',I.rev],['exch','С обмена',I.ex],['left','Остаток с работы',I.left],['debt','Возвращаю свой долг',I.debt],['oth','Другое',I.oth]],
+ fm:[['rev','Выручка',I.rev],['exch','С обмена',I.ex],['left','Остаток с работы',I.left],['debt','Возврат долга',I.debt],['ceo','От CEO',I.ceo],['safe','Из другой кассы',I.safe],['loan','Займ в кассу',I.loan],['oth','Другое',I.oth]],
+ ceo:[['dep','Вклад (без возврата)',I.ceo],['inv','Инвестиция',I.inv],['cdebt','В долг компании',I.debt],['rev','Выручка',I.rev],['oth','Другое',I.oth]]};
+let role='emp',step=0,opt=null,st={},rec=[];
+const field=(cur,fixed)=>'<div class="amt"><input id="vA" type="text" inputmode="decimal" placeholder="0" autocomplete="off" value="'+esc(st.a===undefined?(opt==='left'?'200':''):st.a)+'"><div class="sep" aria-hidden="true"></div><div class="cur'+(fixed?' fix':'')+'" id="vC" tabindex="0" role="spinbutton" aria-label="Валюта" aria-valuetext="'+cur+'">'+cur+'</div></div>';
+const amtF=()=>'<label class="lb" for="vA">Сумма</label>'+field(CUR[st.ci],false);
+const ctx=ph=>'<label class="lb" for="vN">Контекст</label><input class="t" id="vN" type="text" placeholder="'+(ph||'по желанию')+'">';
+const forWho=()=>role!=='fm'?'':'<div class="lb">Записываю за</div><div class="chips"><button data-k="fw" data-v="me" aria-pressed="'+(st.fw==='me')+'">Себя</button><button data-k="fw" data-v="p" aria-pressed="'+(st.fw==='p')+'">Другого человека</button></div>'+(st.fw==='p'?'<input class="t" id="vW" type="text" placeholder="имя" value="'+esc(st.fwn||'')+'">':'');
+function kTxt(){const v=parseFloat(String(st.a||'').replace(',','.'));return v>0?'Курс сделки '+(Math.round(v)/100).toString().replace('.',',')+' · в терминале 18':'Курс сделки посчитается сам'}
+function form(){
+ const o=OPTS[role].find(x=>x[0]===opt);
+ let h='<button id="vB" style="font-size:14px">← В кассу</button><div style="font-size:20px;margin-top:6px">'+o[1]+'</div>';
+ if(['rev','exch','left','oth'].includes(opt))h+=forWho();
+ if(opt==='rev')h+=amtF()+'<div class="lb">Направление</div><div class="chips">'+DIRS.map(d=>'<button data-k="dir" data-v="'+d+'" aria-pressed="'+(st.dir===d)+'">'+d+'</button>').join('')+'</div>'+ctx();
+ if(opt==='exch')h+='<div class="lb">Что брали на обмен</div><div class="card" aria-pressed="true">Взял на обмен 100 $ <span class="mu">· вчера 12:10</span></div><label class="lb" for="vA">Сколько получили</label>'+field('ман',true)+'<div class="mu" id="vK" style="margin-top:6px">'+kTxt()+'</div>';
+ if(opt==='left')h+='<div class="lb">К какому расходу</div><div class="card" aria-pressed="true"><div>на материалы <span class="mu">· вчера</span></div><div class="mu">взял 1 800 · по чеку 1 600 · осталось 200 ман</div></div><label class="lb" for="vA">Сумма</label>'+field('ман',true)+'<div class="mu" style="margin-top:6px">После записи · закрыто полностью</div>';
+ if(opt==='debt'){if(role==='fm')h+='<label class="lb" for="vW">Кто возвращает</label><input class="t" id="vW" type="text" placeholder="имя" value="'+esc(st.fwn||'')+'"><div class="mu" style="margin-top:4px">Начните писать — появятся люди с долгом</div>';h+=amtF()+(role==='emp'?'<div class="mu" style="margin-top:6px">Мой долг сейчас: 150 $</div><button id="vAll" style="font-size:14px;margin-top:6px">Вернуть всё · 150 $</button>':'')+ctx()}
+ if(opt==='ceo')h+=amtF()+'<div class="lb">Как дал</div><div class="chips">'+[['dep','Вклад'],['inv','Инвестиция'],['cdebt','В долг компании']].map(k=>'<button data-k="ck" data-v="'+k[0]+'" aria-pressed="'+(st.ck===k[0])+'">'+k[1]+'</button>').join('')+'</div><div class="mu">'+(st.ck==='cdebt'?'Компания будет должна CEO':'Без возврата')+'</div>'+ctx();
+ if(opt==='safe')h+=amtF()+ctx('откуда, кто передал');
+ if(opt==='loan')h+='<div class="mu" style="margin-top:8px">Откроется окно «Займ в кассу» → «Новый займ» (уже есть в сборке 32).</div>';
+ if(opt==='dep'||opt==='inv')h+=amtF()+'<div class="mu" style="margin-top:6px">Без возврата</div>'+ctx();
+ if(opt==='cdebt')h+=amtF()+'<div class="mu" style="margin-top:6px">Компания будет должна вам · видно в «Компания должна вам»</div>'+ctx();
+ if(opt==='oth')h+=amtF()+ctx('что за деньги');
+ if(opt!=='loan')h+='<div id="vE" class="err" aria-live="polite"></div><button id="vS" style="width:100%;margin-top:10px;min-height:48px;border-color:var(--ac);color:var(--ac)">Записать</button>';
+ return h}
+function draw(){
+ $('vr').innerHTML=ROLES.map(r=>'<button data-r="'+r[0]+'" aria-pressed="'+(r[0]===role)+'">'+r[1]+'</button>').join('');
+ let h;
+ if(step===0)h='<div style="font-size:20px">Записать</div><div class="big"><button id="vIn">'+I.in+'<br>В кассу</button><button aria-disabled="true" style="opacity:.55">'+I.out+'<br>Из кассы</button></div><div class="mu" style="margin-top:8px">«Из кассы» — по утверждённому демо, здесь не показано.</div>';
+ else if(step===1)h='<button id="vB0" style="font-size:14px">← Назад</button><div style="font-size:20px;margin-top:6px">В кассу</div><div class="mu">Откуда деньги</div>'+OPTS[role].map(o=>'<button class="opt" data-o="'+o[0]+'">'+o[2]+'<span>'+o[1]+'</span></button>').join('');
+ else h=form();
+ $('vp').innerHTML=h;
+ $('vrec').innerHTML=rec.length?'<div class="mu">Записано (демо)</div>'+rec.map(x=>'<div class="row"><span>'+x[0]+'</span><span>'+x[1]+'</span></div>').join(''):'';
+ document.querySelectorAll('#vr [data-r]').forEach(b=>b.onclick=()=>{role=b.dataset.r;step=0;draw()});
+ const q=id=>$(id);
+ if(q('vIn'))q('vIn').onclick=()=>{step=1;draw()};
+ if(q('vB0'))q('vB0').onclick=()=>{step=0;draw()};
+ if(q('vB'))q('vB').onclick=()=>{step=1;draw()};
+ document.querySelectorAll('#vp [data-o]').forEach(b=>b.onclick=()=>{opt=b.dataset.o;st={ci:0,dir:'Мойка',fw:'me',ck:'dep'};step=2;draw()});
+ const keep=()=>{if(q('vA'))st.a=q('vA').value;if(q('vW'))st.fwn=q('vW').value};
+ document.querySelectorAll('#vp [data-k]').forEach(b=>b.onclick=()=>{keep();st[b.dataset.k]=b.dataset.v;draw()});
+ if(q('vA'))q('vA').oninput=e=>{e.target.value=e.target.value.replace(/[^0-9.,\s]/g,'');st.a=e.target.value;if(q('vE'))q('vE').textContent='';if(q('vK'))q('vK').textContent=kTxt()};
+ if(q('vAll'))q('vAll').onclick=()=>{keep();st.a='150';st.ci=1;draw()};
+ const c=q('vC');
+ if(c&&!c.classList.contains('fix')){let y0=null;const stp=d=>{st.ci=(st.ci+d+4)%4;c.textContent=CUR[st.ci];c.setAttribute('aria-valuetext',CUR[st.ci])};
+  c.addEventListener('pointerdown',e=>{y0=e.clientY;c.setPointerCapture(e.pointerId)});c.addEventListener('pointerup',e=>{if(y0===null)return;const dy=e.clientY-y0;y0=null;if(Math.abs(dy)>=12)stp(dy<0?1:-1)});c.addEventListener('pointercancel',()=>{y0=null});
+  c.onkeydown=e=>{if(e.key==='ArrowUp'){e.preventDefault();stp(1)}if(e.key==='ArrowDown'){e.preventDefault();stp(-1)}}}
+ if(q('vS'))q('vS').onclick=()=>{keep();const v=parseFloat(String(st.a||'').replace(',','.').replace(/\s/g,''));if(!(v>0)){q('vE').textContent='Введите сумму';return}
+  if(role==='fm'&&(opt==='debt'||st.fw==='p')&&!(st.fwn||'').trim()){q('vE').textContent='Укажите, за кого записываете';return}
+  const o=OPTS[role].find(x=>x[0]===opt),cur=(opt==='exch'||opt==='left')?'ман':CUR[st.ci],who=(st.fwn&&role==='fm')?esc(st.fwn.trim())+' · ':'';
+  rec.unshift([who+'в кассу · '+o[1]+(opt==='rev'?' · '+st.dir:''),'+'+fm(v)+' '+cur+' · '+(role==='emp'?'ждёт подтверждения':'подтверждено')]);step=1;draw()};
+}
+draw();
+})();
+</script>
+</body>
+</html>
