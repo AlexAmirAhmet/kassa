@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Демо</title>
+<style>:root{color-scheme:light dark}body{margin:0;background:light-dark(#f4f5f7,#0d0f13);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button{font:inherit}</style></head><body>
+<h2 class="sr-only">Демо: скрытый у администратора «Сброс учёта» с инструкцией, красным предупреждением, галочкой и подтверждением</h2>
+<style>
+#rs{--ink:light-dark(#15181e,#e8eaee);--mu:light-dark(#5d6470,#8e95a1);--line:light-dark(#dfe2e7,#262a32);--line2:light-dark(#c3c8d0,#3a3f49);--ac:light-dark(#2f63d8,#7ea6ff);--rd:light-dark(#c62828,#ef6b6b);--rdbg:light-dark(#fdecec,#2a1416);--card:light-dark(#ffffff,#0f1115);--bar:light-dark(#f1f3f6,#171a20);color-scheme:light dark;color:var(--ink);max-width:400px;padding:.5rem 0;font-size:16px;line-height:1.45}
+#rs .scr{background:var(--card);border:1px solid var(--line);border-radius:18px;min-height:560px;display:flex;flex-direction:column;overflow:hidden}
+#rs .body{flex:1;padding:16px}
+#rs h3{font-size:24px;font-weight:400;margin:0 0 8px}
+#rs .mu{color:var(--mu);font-size:13px}
+#rs .row{display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer}
+#rs details{border:1px solid var(--line);border-radius:12px;margin-top:8px}
+#rs summary{cursor:pointer;padding:11px 12px;list-style:none;display:flex;justify-content:space-between;font-weight:500}
+#rs summary::-webkit-details-marker{display:none}
+#rs details .d{padding:0 12px 12px;font-size:14px}
+#rs .warn{margin-top:16px;border:1.5px solid var(--rd);background:var(--rdbg);border-radius:12px;padding:12px;color:var(--rd);font-size:15px;display:flex;gap:10px}
+#rs .warn b{font-size:22px;line-height:1}
+#rs .ck{display:flex;gap:10px;align-items:flex-start;margin-top:14px;cursor:pointer;font-size:15px}
+#rs .ck input{width:20px;height:20px;accent-color:var(--rd);margin-top:1px;flex:none}
+#rs .sure{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+#rs input.t{all:unset;box-sizing:border-box;display:block;width:100%;border:1px solid var(--line2)!important;border-radius:10px;padding:10px 11px;color:var(--ink)!important;font:inherit;letter-spacing:2px;margin-top:8px}
+#rs #go{all:unset;box-sizing:border-box;display:block;text-align:center;width:100%;height:50px;line-height:50px;border-radius:12px;margin-top:12px;cursor:pointer;font-size:16px;background:var(--rd)!important;color:#fff!important}
+#rs #go[aria-disabled=true]{opacity:.35;cursor:default}
+#rs .back{display:flex;align-items:center;justify-content:center;gap:8px;height:56px;border-top:1px solid var(--line);background:var(--bar);color:var(--ac);cursor:pointer}
+#rs .ok{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px}
+</style>
+<div id="rs"><div class="scr" id="sc"></div></div>
+<script>
+(function(){
+const sc=document.getElementById('sc');
+const AR='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M5 12l6 6M5 12l6-6"/></svg>';
+const I=[
+['Что это','Полная очистка учёта на сервере. Стирает всё, что записано в Vault, и учёт начинается с нуля.'],
+['Когда нужно','Только в крайнем случае: учёт запутан так, что исправлять записи по одной бессмысленно, или нужно начать новый период с чистого листа.'],
+['Что сотрётся','Все операции «В кассу» и «Из кассы», обмены, займы, зарплаты, пересчёты сейфа, заявки и вопросы, обращения, фото чеков, отчёты Excel. Остаток сейфа станет нулём.'],
+['Что останется','Люди, их права и входы (коды и отпечатки), записные книжки «Связи», архив до Vault, настройки.'],
+['Копия перед сбросом','Перед сбросом сервер сам делает копию всей базы. По ней всё можно вернуть — только через Claude.'],
+['Что увидят люди','У всех приложение обновится само: журнал пустой, остаток ноль. Сделанное до сброса в приложении не видно.'],
+['Как пользоваться','Прочитать всё, отметить галочку, ответить «да, сбросить», вписать слово СБРОС и нажать красную кнопку.']];
+let v='srv',ck=false,word='';
+function draw(){
+ if(v==='srv'){sc.innerHTML='<div class="body"><h3>Ещё</h3>'+['Сервер','Пользователи','Инструкция'].map((x,i)=>'<div class="row" data-i="'+i+'" role="button" tabindex="0"><span>'+x+'</span><span class="mu">›</span></div>').join('')+'</div>';sc.querySelector('[data-i="0"]').onclick=()=>{v='server';draw()};return}
+ if(v==='server'){sc.innerHTML='<div class="body"><h3>Сервер</h3><div class="row"><span>Адрес</span><span class="mu">611x</span></div><div class="row"><span>Ночные копии</span><span class="mu">03:15</span></div><div class="row" id="r" role="button" tabindex="0"><div><div>Сброс учёта</div><div class="mu">только администратор</div></div><span class="mu">›</span></div></div><div class="back" id="b">'+AR+'Назад</div>';document.getElementById('r').onclick=()=>{v='reset';ck=false;word='';draw()};document.getElementById('b').onclick=()=>{v='srv';draw()};return}
+ if(v==='done'){sc.innerHTML='<div class="body"><h3>Сброс учёта</h3><div class="ok">Учёт сброшен. Копия до сброса сохранена на сервере.</div></div><div class="back" id="b">'+AR+'Назад</div>';document.getElementById('b').onclick=()=>{v='server';draw()};return}
+ const ready=ck&&word.trim().toUpperCase()==='СБРОС';
+ sc.innerHTML='<div class="body"><h3>Сброс учёта</h3><div class="mu">Прочитайте каждый пункт.</div>'+I.map(x=>'<details><summary><span>'+x[0]+'</span><span class="mu">›</span></summary><div class="d">'+x[1]+'</div></details>').join('')+
+ '<div class="warn" role="alert"><b>!</b><span>Внимание! Весь учёт будет стёрт у всех. Вернуть его можно только из копии через Claude.</span></div>'+
+ '<label class="ck"><input type="checkbox" id="c" '+(ck?'checked':'')+'><span>Я прочитал и понимаю, что весь учёт будет стёрт</span></label>'+
+ (ck?'<div class="sure"><div style="font-weight:500;color:var(--rd)">Вы точно хотите всё сбросить?</div><div class="mu" style="margin-top:4px">Впишите слово СБРОС</div><input class="t" id="w" autocomplete="off" value="'+word+'" aria-label="Слово СБРОС"><div id="go" role="button" tabindex="0" aria-disabled="'+!ready+'">Да, сбросить всё</div></div>':'')+
+ '</div><div class="back" id="b">'+AR+'Назад</div>';
+ const g=id=>document.getElementById(id);
+ g('c').onchange=e=>{ck=e.target.checked;draw()};
+ g('b').onclick=()=>{v='server';draw()};
+ if(g('w')){g('w').oninput=e=>{word=e.target.value;g('go').setAttribute('aria-disabled',!(ck&&word.trim().toUpperCase()==='СБРОС'))};g('go').onclick=()=>{if(ck&&word.trim().toUpperCase()==='СБРОС'){v='done';draw()}}}
+}
+draw();
+})();
+</script>
+</body></html>

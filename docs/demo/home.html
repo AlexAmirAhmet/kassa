@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Демо</title>
+<style>:root{color-scheme:light dark}body{margin:0;background:light-dark(#f4f5f7,#0d0f13);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button{font:inherit}</style></head><body>
+<h2 class="sr-only">Демо: главная менеджера — две плитки сумм, поле «расчётная сумма | курс» с правкой по нажатию, касса плитками 2×2</h2>
+<style>
+#m2{--ink:light-dark(#15181e,#e8eaee);--mu:light-dark(#5d6470,#8e95a1);--line:light-dark(#dfe2e7,#2a2e36);--line2:light-dark(#c3c8d0,#3a3f49);--card:light-dark(#ffffff,#0e1014);--tile:light-dark(#f7f8fa,#14171c);--ac:light-dark(#2f63d8,#7ea6ff);--usd:light-dark(#1f9a5b,#5cc98b);--tmt:light-dark(#2f63d8,#7ea6ff);--or:light-dark(#c0661a,#f0a050);--in:light-dark(#1f9a5b,#5cc98b);--out:light-dark(#d64545,#f07070);color-scheme:light dark;color:var(--ink);max-width:400px;padding:.5rem 0;font-size:16px;line-height:1.3}
+#m2 .scr{position:relative;background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden;display:flex;flex-direction:column;min-height:720px}
+#m2 .bd{flex:1;padding:16px}
+#m2 .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+#m2 .nm{font-size:26px;font-weight:500}
+#m2 .mu{color:var(--mu)}
+#m2 .on{border:1px solid var(--usd);color:var(--usd);border-radius:99px;padding:6px 12px;font-size:14px}
+#m2 .seg{display:grid;grid-template-columns:1.4fr 1fr;border:1px solid var(--line);border-radius:99px;margin:12px 0 14px;font-size:14px;overflow:hidden}
+#m2 .seg div{text-align:center;padding:9px 4px;color:var(--mu)}
+#m2 .seg div:first-child{border:1.5px solid var(--ac);border-radius:99px;color:var(--ac)}
+#m2 h4{font-size:15px;font-weight:400;color:var(--mu);margin:16px 0 8px}
+#m2 .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#m2 .tl{all:unset;box-sizing:border-box;cursor:pointer;background:var(--tile)!important;border:1px solid var(--line)!important;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:8px;transition:transform .12s}
+#m2 .tl:active{transform:scale(.97)}
+#m2 .ic{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;border:1px solid var(--line)}
+#m2 .s{font-size:12.5px;color:var(--mu)}
+#m2 .b{font-weight:500;font-size:17px}
+#m2 .num{font-size:44px;font-weight:300;line-height:1}
+#m2 #rf{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:1fr auto;align-items:stretch;width:100%;margin-top:10px;background:var(--tile)!important;border:1px solid var(--line)!important;border-radius:18px;overflow:hidden;transition:transform .12s}
+#m2 #rf:active{transform:scale(.98)}
+#m2 #rf .l{padding:12px 14px}
+#m2 #rf .r{padding:12px 14px;border-left:1px solid var(--line);display:flex;flex-direction:column;justify-content:center;align-items:flex-end;gap:2px}
+#m2 .nav{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);padding:10px 0;font-size:11.5px;text-align:center;color:var(--mu)}
+#m2 .nav div:first-child{color:var(--ac)}
+#m2 .ov{position:absolute;inset:0;background:light-dark(rgba(20,24,30,.25),rgba(0,0,0,.45));display:flex;align-items:center;justify-content:center;padding:20px}
+#m2 .dlg{width:100%;background:light-dark(rgba(255,255,255,.9),rgba(22,25,31,.9));border:1px solid var(--line);border-radius:20px;padding:18px;backdrop-filter:blur(10px)}
+#m2 #ri{all:unset;box-sizing:border-box;display:block;width:100%;border:1px solid var(--line2)!important;border-radius:12px;padding:10px 12px;font-size:24px;color:var(--ink)!important;margin-top:8px}
+#m2 .bt{all:unset;box-sizing:border-box;flex:1;text-align:center;height:46px;line-height:46px;border-radius:12px;cursor:pointer;font-size:15px}
+#m2 #ok{background:var(--ac)!important;color:light-dark(#fff,#0e1014)!important}
+#m2 #cn{border:1px solid var(--line2)!important;color:var(--ink)!important}
+#m2 .toast{min-height:18px;color:var(--mu);font-size:13px;text-align:center;margin-top:10px}
+</style>
+<div id="m2"><div class="scr"><div class="bd" id="bd"></div>
+<div class="nav" aria-hidden="true"><div>Главная</div><div>Заявки</div><div>Журнал</div><div>Связь</div><div>Ещё</div></div>
+<div id="ovw"></div></div><div class="toast" id="to" aria-live="polite"></div></div>
+<script>
+(function(){
+const S=(d,c)=>'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="'+c+'" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
+const A=[['В кассу','выручка, от CEO, возврат долга',S('<path d="M17 7L7 17"/><path d="M16 17H7V8"/>','var(--in)')],['Из кассы','расходы, зарплата, на обмен',S('<path d="M7 17L17 7"/><path d="M8 7h9v9"/>','var(--out)')],['Обмен','у доллариста по курсу',S('<path d="M4 9h15"/><path d="M15 5l4 4-4 4"/><path d="M20 15H5"/><path d="M9 11l-4 4 4 4"/>','var(--ac)')],['Займ в кассу','взяли в долг для сейфа',S('<path d="M3 21h18"/><path d="M5 21V10M9.5 21V10M14.5 21V10M19 21V10"/><path d="M12 3l9 5H3z"/>','var(--ac)')]];
+const PEN='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
+const usd=300,tmt=468;let rate=18,edit=false;
+const bd=document.getElementById('bd'),ovw=document.getElementById('ovw'),to=document.getElementById('to');
+const fmt=n=>Math.round(n).toLocaleString('ru-RU');
+function draw(){
+ bd.innerHTML='<div class="hd"><div><div class="nm">Мердан</div><div class="mu" style="font-size:14px">финансовый менеджер</div></div><span class="on">● онлайн</span></div><div class="seg"><div>Финансовый менеджер</div><div>Сотрудник</div></div>'+
+ '<h4 style="margin-top:4px">В сейфе сейчас</h4><div class="g2">'+
+ '<button class="tl" data-a="Доллары"><span class="s">доллары</span><span class="num" style="color:var(--usd)">'+fmt(usd)+' <small style="font-size:18px">$</small></span></button>'+
+ '<button class="tl" data-a="Манаты"><span class="s">манаты</span><span class="num" style="color:var(--tmt)">'+fmt(tmt)+' <small style="font-size:18px">ман</small></span></button></div>'+
+ '<button id="rf" aria-label="Изменить курс дня"><div class="l"><div class="s">всего по курсу дня</div><div style="font-size:28px;font-weight:300;color:var(--or);margin-top:4px">≈ '+fmt(usd+tmt/rate)+' $</div></div><div class="r"><div class="s">курс дня</div><div style="font-size:18px;white-space:nowrap"><span style="color:var(--usd)">1 $</span> = <span style="color:var(--tmt)">'+rate+'</span> <span class="mu">'+PEN+'</span></div></div></button>'+
+ '<h4>Касса</h4><div class="g2">'+A.map(a=>'<button class="tl" data-a="'+a[0]+'" style="min-height:112px"><div class="ic">'+a[2]+'</div><div><div class="b">'+a[0]+'</div><div class="s">'+a[1]+'</div></div></button>').join('')+'</div>';
+ bd.querySelectorAll('[data-a]').forEach(e=>e.onclick=()=>{to.textContent='Открывается «'+e.dataset.a+'»'});
+ document.getElementById('rf').onclick=()=>{edit=true;dlg()};
+}
+function dlg(){
+ if(!edit){ovw.innerHTML='';return}
+ ovw.innerHTML='<div class="ov"><div class="dlg" role="dialog" aria-label="Курс дня"><div class="b" style="font-size:19px">Курс дня</div><div class="s" style="margin-top:4px">Сколько манат за 1 $ сегодня. Видят все, по нему считается «всего».</div><input id="ri" inputmode="decimal" value="'+rate+'" aria-label="Манат за 1 доллар"><div style="display:flex;gap:8px;margin-top:14px"><button class="bt" id="cn">Отмена</button><button class="bt" id="ok">Сохранить</button></div></div></div>';
+ const i=document.getElementById('ri');i.focus();i.select();
+ document.getElementById('cn').onclick=()=>{edit=false;dlg()};
+ document.getElementById('ok').onclick=()=>{const n=parseFloat(i.value.replace(',','.'));if(n>0){rate=n;to.textContent='Курс сохранён: 1 $ = '+n}edit=false;dlg();draw()};
+}
+draw();
+})();
+</script>
+</body></html>
