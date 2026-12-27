@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Демо</title>
+<style>:root{color-scheme:light dark}body{margin:0;background:light-dark(#f4f5f7,#0d0f13);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button{font:inherit}</style></head><body>
+<h2 class="sr-only">Два демо: предупреждение в режиме проверки и демо-режим с мерцающими краями экрана</h2>
+<style>
+.v{--ink:light-dark(#15181e,#e8eaee);--mu:light-dark(#5d6470,#8e95a1);--line:light-dark(#dfe2e7,#262a32);--line2:light-dark(#c3c8d0,#3a3f49);--ac:light-dark(#2f63d8,#7ea6ff);--g:light-dark(#1f9a5b,#5cc98b);--w:light-dark(#a86a12,#e2b65c);--card:light-dark(#ffffff,#0f1115);--demo:light-dark(#8b5cf6,#a78bfa);color-scheme:light dark;color:var(--ink);font-size:16px;line-height:1.4;max-width:400px;padding:.5rem 0}
+.v *{box-sizing:border-box}
+.v .lbl{font-size:13px;color:var(--mu);margin:14px 0 6px}
+.v .scr{background:var(--card);border:1px solid var(--line);border-radius:18px;height:540px;position:relative;overflow:hidden;display:flex;flex-direction:column}
+.v .top{display:flex;align-items:center;gap:8px;padding:14px;height:72px}
+.v .nm{font-size:22px;font-weight:500;line-height:1.1}
+.v .cap{font-size:12px;color:var(--mu);margin-top:2px}
+.v .on{display:flex;align-items:center;gap:6px;border:1px solid var(--g);color:var(--g);border-radius:99px;padding:5px 10px;font-size:13px;white-space:nowrap}
+.v .on i{width:7px;height:7px;border-radius:50%;background:var(--g);display:inline-block}
+.v .pill{display:flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:99px;padding:5px 10px;font-size:13px;white-space:nowrap;cursor:pointer;user-select:none;background:transparent;color:var(--ink);font-family:inherit}
+.v .body{flex:1;padding:4px 16px;overflow:hidden}
+.v .mu{color:var(--mu);font-size:14px}
+.v .amt{display:flex;border:1px solid var(--line2);border-radius:10px;height:54px;margin-top:6px}
+.v .amt span{display:flex;align-items:center}
+.v .bt{font-family:inherit;font-size:16px;border-radius:12px;height:50px;cursor:pointer;border:1px solid var(--line2);background:transparent;color:var(--ink)}
+.v .ov{position:absolute;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:18px}
+.v .dlg{background:var(--card);border:1px solid var(--line2);border-radius:18px;padding:18px;max-width:320px}
+.v .edge{position:absolute;inset:0;border-radius:18px;pointer-events:none;box-shadow:inset 0 0 0 2px var(--demo),inset 0 0 22px 4px color-mix(in srgb,var(--demo) 45%,transparent);animation:pl 2.4s ease-in-out infinite}
+@keyframes pl{0%,100%{opacity:.35}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.v .edge{animation:none;opacity:.8}}
+.v .tile{border:1px solid var(--line);border-radius:14px;padding:10px;flex:1}
+</style>
+<div class="v">
+<div class="lbl">1 · Режим проверки: щупать можно, сохранить — нет</div>
+<div class="scr" id="a"></div>
+<div class="lbl">2 · Демо-режим для любого: всё можно, ничего не уходит в учёт</div>
+<div class="scr" id="b"></div>
+<div class="sr-only" id="lv" aria-live="polite"></div>
+</div>
+<script>
+(function(){
+const lv=document.getElementById('lv');
+const BK='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14l-4-4l4-4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/></svg>';
+const SH='<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8-8 9c-4.5-1-8-4-8-9V7z"/><path d="M12 9v4"/><path d="M12 16h.01"/></svg>';
+const a=document.getElementById('a');
+function A(){
+ a.innerHTML='<div class="top"><div style="flex:1"><div class="nm">Азиз</div><div class="cap">режим проверки</div></div><div class="pill">'+BK+'Сердар</div><div class="on"><i></i>онлайн</div></div>'+
+ '<div class="body"><div style="font-size:20px;margin-bottom:6px">Расходы компании</div><div class="mu">Сумма</div><div class="amt"><span style="flex:1;padding:0 14px;font-size:24px">500</span><span style="width:1px;background:var(--line2);margin:12px 0"></span><span style="width:76px;justify-content:center;font-size:24px">ман</span></div>'+
+ '<div class="mu" style="margin-top:10px">Контекст</div><div style="border:1px solid var(--line2);border-radius:10px;height:44px;margin-top:6px;display:flex;align-items:center;padding:0 12px">на материалы</div>'+
+ '<div style="display:flex;gap:8px;margin-top:16px"><button class="bt" style="flex:1;color:var(--ac)">← Из кассы</button><button class="bt" id="aw" style="flex:2;background:var(--ac);border:0;color:light-dark(#fff,#0f1115)">Записать</button></div></div>';
+ document.getElementById('aw').onclick=()=>{
+  const o=document.createElement('div');o.className='ov';
+  o.innerHTML='<div class="dlg" role="alertdialog" aria-labelledby="dt"><div style="color:var(--w)">'+SH+'</div><div id="dt" style="font-size:19px;font-weight:500;margin:6px 0">Это не ваша территория</div><div class="mu" style="font-size:15px;color:var(--ink);opacity:.85">Вы в режиме проверки — аккаунт Азиза. Здесь можно смотреть и нажимать, но ничего не сохраняется и не отправляется: ни заявки, ни подтверждения, ни заметки.</div><button class="bt" id="ok" style="width:100%;margin-top:14px;color:var(--ac)">Понятно</button></div>';
+  a.appendChild(o);lv.textContent='Предупреждение: это не ваша территория';
+  document.getElementById('ok').onclick=()=>{o.remove();lv.textContent='Окно закрыто, ничего не отправлено'};
+ };
+}
+A();
+const b=document.getElementById('b');let demo=false,rec=[];
+function B(){
+ b.innerHTML='<div class="top"><div style="flex:1"><div class="nm">Вепа</div><div class="cap" style="'+(demo?'color:var(--demo)':'')+'">'+(demo?'демо: ничего не уходит в учёт':'сотрудник')+'</div></div><button class="pill" id="dm" aria-pressed="'+demo+'" style="'+(demo?'border-color:var(--demo);color:var(--demo)':'')+'">'+(demo?'Демо · выйти':'Демо')+'</button><div class="on"><i></i>онлайн</div></div>'+
+ '<div class="body"><div style="display:flex;gap:8px"><div class="tile"><div class="mu">Мой долг</div><div style="font-size:20px">'+(demo?'≈ '+(150+rec.length*100)+' $':'150 $')+'</div></div><div class="tile"><div class="mu">Подотчёт</div><div style="font-size:20px">нет</div></div></div>'+
+ '<button class="bt" id="bw" style="width:100%;margin-top:14px">Записать «Себе в долг» 100 $</button>'+
+ (rec.length?'<div class="mu" style="margin-top:12px">'+(demo?'В демо записано: ':'')+rec.length+' · подтверждено (демо)</div>':'')+
+ '<div class="mu" style="margin-top:14px">'+(demo?'В демо можно всё: записывать, подтверждать, утверждать. Выйдете — всё демо стирается, настоящие данные не тронуты.':'Нажмите «Демо» вверху, чтобы потренироваться.')+'</div></div>'+(demo?'<div class="edge" aria-hidden="true"></div>':'');
+ document.getElementById('dm').onclick=()=>{demo=!demo;rec=[];lv.textContent=demo?'Демо-режим включён':'Демо-режим выключен, демо-записи стёрты';B()};
+ document.getElementById('bw').onclick=()=>{if(!demo){lv.textContent='Вне демо это настоящая заявка — в демо-показе не отправляем';return}rec.push(1);B()};
+}
+B();
+})();
+</script>
+</body></html>
