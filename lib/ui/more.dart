@@ -6,6 +6,8 @@ import '../models.dart';
 import '../store.dart';
 import '../update.dart';
 import 'common.dart';
+import 'frame.dart';
+import 'handover.dart';
 import 'help.dart';
 import 'lock.dart';
 import 'roles.dart';
@@ -16,7 +18,7 @@ import 'xls.dart';
 class MoreTab extends StatelessWidget {
   const MoreTab({super.key});
 
-  void _go(BuildContext c, Widget w) => Navigator.push(c, MaterialPageRoute(builder: (_) => w));
+  void _go(BuildContext c, Widget w) => Navigator.push(c, VRoute(builder: (_) => w));
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +29,7 @@ class MoreTab extends StatelessWidget {
         );
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
       const H1('Ещё'),
+      if (store.loggedIn && !store.deputy) handoverRow(context),
       item('Отчёт CEO', 'Сводка за период', const ReportScreen()),
       item('Отчёты Excel', 'Автоотчёты, утверждение, выгрузка', const XlsScreen()),
       item('Пересчёт сейфа', 'Ввести факт и сверить с расчётом', const RecountScreen()),
@@ -40,12 +43,12 @@ class MoreTab extends StatelessWidget {
       item('Сервер', store.loggedIn ? 'Вход: ${store.sync.login}' : 'Вход и синхронизация', const ServerScreen()),
       item('Обновления', txf('Версия {0} · сборка {1}', [kVersionName, kBuild]), const UpdateScreen()),
       LineRow(
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HelpScreen())),
+        onTap: () => Navigator.push(context, VRoute(builder: (_) => const HelpScreen())),
         left: const TwoLine('Инструкция', 'Как работать в Vault'),
         right: Icon(Icons.chevron_right, color: muted(context)),
       ),
       LineRow(
-        onTap: () => sheet(context, (c) => const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [H1('Тема оформления'), ThemeChips()])),
+        onTap: () => showThemeDialog(context),
         left: TwoLine('Тема оформления', themeN.value == 'light' ? 'Светлая' : 'Тёмная'),
         right: Icon(Icons.chevron_right, color: muted(context)),
       ),
@@ -146,7 +149,7 @@ class _ReportScreenState extends State<ReportScreen> {
                   Row(children: [
                     Tx(cl(k), style: const TextStyle(fontWeight: FontWeight.w500)),
                     const Spacer(),
-                    Tx('${fmtNum(sm.st[k] ?? 0)} → ', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w300)),
+                    Tx('${fmtNum(sm.st[k] ?? 0)} → ', style: TextStyle(fontSize: 18, fontWeight: kThin)),
                     Tx(fmtNum(sm.end[k] ?? 0), style: const TextStyle(fontSize: 18)),
                   ]),
                   bar(sm.inn[k] ?? 0, accent(c)),
@@ -202,7 +205,7 @@ class _ReportScreenState extends State<ReportScreen> {
             ] else
               const Muted('Чтобы отправить отчёт CEO, войдите на сервер: Ещё → Сервер.', size: 13),
             const SizedBox(height: 10),
-            TextButton.icon(onPressed: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const XlsScreen())), icon: const Icon(Icons.table_chart_outlined), label: const Tx('Отчёты Excel')),
+            TextButton.icon(onPressed: () => Navigator.push(c, VRoute(builder: (_) => const XlsScreen())), icon: const Icon(Icons.table_chart_outlined), label: const Tx('Отчёты Excel')),
           ]);
         },
       ),
@@ -274,7 +277,7 @@ class _RecountScreenState extends State<RecountScreen> {
         TextField(
           controller: _c(k),
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300),
+          style: TextStyle(fontSize: 26, fontWeight: kThin),
           decoration: InputDecoration(hintText: widget.start ? '0' : fmtNum(b[k] ?? 0)),
         ),
         if (!widget.start && parseNum(_c(k).text) != null)
@@ -446,7 +449,7 @@ class _OldDebtsScreenState extends State<OldDebtsScreen> {
           const FieldLabel('Кто должен'),
           Chips(opts: [for (final p in ps) p.id], value: who ?? '', label: d.nm, onSel: (v) => setState(() => who = v)),
           const FieldLabel('Сумма долга'),
-          TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: const InputDecoration(hintText: '0')),
+          TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: const InputDecoration(hintText: '0')),
           Chips(opts: const ['TMT', 'USD'], value: cur, label: cl, onSel: (v) => setState(() => cur = v)),
           const FieldLabel('Когда взял'),
           OutlinedButton(
@@ -478,7 +481,7 @@ class RatesScreen extends StatelessWidget {
         Tx(txf('Курс: {0}', [cl(c)]), style: const TextStyle(fontSize: 22)),
         const Muted('Сколько этой валюты за 1 \$. Ручной курс нужен, только если обменов этой валюты ещё не было: курс из обмена важнее.'),
         FieldLabel('1 \$ = … ${cl(c)}'),
-        TextField(controller: ctl, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300)),
+        TextField(controller: ctl, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 26, fontWeight: kThin)),
         const SizedBox(height: 16),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
@@ -530,7 +533,7 @@ Future<void> promptUpdate(BuildContext context) async {
       ],
     ),
   );
-  if (ok == true && context.mounted) Navigator.push(context, MaterialPageRoute(builder: (_) => const UpdateScreen(auto: true)));
+  if (ok == true && context.mounted) Navigator.push(context, VRoute(builder: (_) => const UpdateScreen(auto: true)));
 }
 
 Future<void> checkUpdateSilently() async {

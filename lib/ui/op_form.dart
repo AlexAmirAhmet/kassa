@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../models.dart';
 import '../store.dart';
 import 'common.dart';
+import 'frame.dart';
 
 const _curs = kCurs; // ман, $, ₽, € — листаются в поле суммы; другая валюта — только у старых записей
 String _cl(String c) => c == 'Другая' ? 'Другая' : cl(c);
@@ -573,7 +574,7 @@ class _OpFormState extends State<OpForm> {
           _amount(a, c, (v) => c = v, 'Потратил по чеку'),
           ..._items(parseNum(a.text) ?? 0, cur(c)),
           const FieldLabel('Вернул остаток в сейф, в той же валюте'),
-          TextField(controller: r, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: const InputDecoration(hintText: '0')),
+          TextField(controller: r, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: const InputDecoration(hintText: '0')),
           const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Без фото чека отчёт не сохранится.')),
           _note(),
         ]);

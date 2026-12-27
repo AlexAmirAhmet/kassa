@@ -10,6 +10,7 @@ import 'package:record/record.dart';
 import '../models.dart';
 import '../store.dart';
 import 'common.dart';
+import 'frame.dart';
 import 'op_form.dart';
 
 // Диктофон: когда нет времени на поля. Голос остаётся только в телефоне автора.
@@ -116,7 +117,7 @@ class _VoiceSheetState extends State<VoiceSheet> {
         Muted(txf('записи {0} из {1}', [have, kClipsMax]), size: 13),
       ]),
       const SizedBox(height: 12),
-      Center(child: Text('0:${two(sec)}', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w300))),
+      Center(child: Text('0:${two(sec)}', style: TextStyle(fontSize: 28, fontWeight: kThin))),
       Center(child: Muted('/ 0:$kClipMax', size: 13)),
       const SizedBox(height: 10),
       Center(
@@ -152,7 +153,7 @@ class _VoiceSheetState extends State<VoiceSheet> {
       if (!add) ...[
         Chips(opts: const [T.take, T.put], value: type, label: (k) => k == T.take ? tx('Из кассы') : tx('В кассу'), onSel: (v) => setState(() => type = v)),
         const FieldLabel('Сумма'),
-        TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: const InputDecoration(hintText: '0')),
+        TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: const InputDecoration(hintText: '0')),
         Chips(opts: const ['TMT', 'USD'], value: cur, label: cl, onSel: (v) => setState(() => cur = v)),
       ],
       if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Tx(err, style: TextStyle(color: errC(context)))),

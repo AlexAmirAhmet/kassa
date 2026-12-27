@@ -6,6 +6,7 @@ import '../store.dart';
 import '../update.dart';
 import 'cash.dart';
 import 'common.dart';
+import 'frame.dart';
 import 'loan.dart';
 import 'more.dart';
 import 'op_form.dart';
@@ -34,7 +35,7 @@ class HomeTab extends StatelessWidget {
                   title: Tx(txf('Доступна версия {0}', [u.name])),
                   subtitle: u.notes.isEmpty ? null : Tx(u.notes),
                   trailing: const Icon(Icons.system_update_alt),
-                  onTap: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const UpdateScreen())),
+                  onTap: () => Navigator.push(c, VRoute(builder: (_) => const UpdateScreen())),
                 ),
               ),
       ),
@@ -49,34 +50,16 @@ class HomeTab extends StatelessWidget {
         const SizedBox(height: 14),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RecountScreen(start: true))),
+          onPressed: () => Navigator.push(context, VRoute(builder: (_) => const RecountScreen(start: true))),
           child: const Tx('Ввести остаток в сейфе'),
         ),
       ] else ...[
-        Row(children: [const Expanded(child: Muted('В сейфе сейчас')), RateChip()]),
-        const SizedBox(height: 4),
-        for (final e in factOrder(b))
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Builder(builder: (c) {
-              final col = e.value < -0.004 ? errC(c) : (e.key == 'USD' ? factGreen(c) : (e.key == 'TMT' ? accent(c) : null));
-              return FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-                  Text('${e.value < 0 ? '−' : ''}${fmtNum(e.value.abs())}', style: TextStyle(fontSize: 40, fontWeight: FontWeight.w300, height: 1.15, color: col)),
-                  const SizedBox(width: 8),
-                  Tx(cl(e.key), style: TextStyle(fontSize: 18, color: col ?? muted(c))),
-                ]),
-              );
-            }),
-          ),
-        Container(
-          margin: const EdgeInsets.only(top: 6),
-          padding: const EdgeInsets.only(top: 8),
-          decoration: BoxDecoration(border: Border(top: BorderSide(color: lineC(context)))),
-          child: EstLine(b),
-        ),
+        // Главная менеджера (утверждённое демо 27.12): суммы плитками, под ними поле «всего | курс дня».
+        const Muted('В сейфе сейчас'),
+        const SizedBox(height: 8),
+        SumTiles(b),
+        const SizedBox(height: 10),
+        RateField(b),
         if (d.noRate(b).isNotEmpty) Muted(txf('Нет курса: {0}', [d.noRate(b).map(cl).join(', ')]), size: 12),
       ],
       if (d.ops.isNotEmpty) ...[
@@ -85,29 +68,15 @@ class HomeTab extends StatelessWidget {
           crossAxisCount: 2,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-          childAspectRatio: 2.3,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 1.45,
           children: [
-            _CashTile(Icons.south_west, const Color(0xFF4FBF7F), 'В кассу', () => openCashDir(context, 'in')),
-            _CashTile(Icons.north_east, const Color(0xFFEF6B6B), 'Из кассы', () => openCashDir(context, 'out')),
-            _CashTile(Icons.swap_horiz, accent(context), 'Обмен', () => openOpForm(context, type: T.exch)),
-            _CashTile(Icons.payments_outlined, accent(context), 'Зарплата', () => openOpForm(context, type: T.sal)),
+            _CashTile(Icons.south_west, const Color(0xFF4FBF7F), 'В кассу', 'выручка, от CEO, возврат долга', () => openCashDir(context, 'in')),
+            _CashTile(Icons.north_east, const Color(0xFFEF6B6B), 'Из кассы', 'расходы, зарплата, на обмен', () => openCashDir(context, 'out')),
+            _CashTile(Icons.swap_horiz, accent(context), 'Обмен', 'у доллариста по курсу', () => openOpForm(context, type: T.exch)),
+            _CashTile(Icons.account_balance_outlined, accent(context), 'Займ в кассу', 'взяли в долг для сейфа', () => openLoans(context)),
           ],
-        ),
-        // Займ в кассу: на главной только кнопка — займы и суммы в её окне и в «Сводке».
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              foregroundColor: Theme.of(context).colorScheme.onSurface,
-            ),
-            onPressed: () => openLoans(context),
-            icon: Icon(Icons.account_balance_outlined, size: 20, color: accent(context)),
-            label: const Tx('Займ в кассу', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
-          ),
         ),
       ],
     ]);
@@ -117,24 +86,140 @@ class HomeTab extends StatelessWidget {
 class _CashTile extends StatelessWidget {
   final IconData icon;
   final Color color;
-  final String label;
+  final String label, hint;
   final VoidCallback onTap;
-  const _CashTile(this.icon, this.color, this.label, this.onTap);
+  const _CashTile(this.icon, this.color, this.label, this.hint, this.onTap);
   @override
-  Widget build(BuildContext context) => OutlinedButton(
-        style: OutlinedButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          alignment: Alignment.centerLeft,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          foregroundColor: Theme.of(context).colorScheme.onSurface,
-        ),
-        onPressed: onTap,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(icon, size: 20, color: color),
-          const SizedBox(height: 4),
-          Tx(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+  Widget build(BuildContext context) => tileBox(
+        context,
+        onTap: onTap,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(border: Border.all(color: lineC(context)), borderRadius: BorderRadius.circular(12)),
+            child: Icon(icon, size: 21, color: color),
+          ),
+          const Spacer(),
+          Tx(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500)),
+          const SizedBox(height: 2),
+          Tx(hint, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, height: 1.25, color: muted(context))),
         ]),
       );
+}
+
+/// Плитка главной: лёгкий фон, тонкая рамка, отклик на нажатие.
+Widget tileBox(BuildContext context, {required Widget child, VoidCallback? onTap, EdgeInsets padding = const EdgeInsets.all(14)}) {
+  final cs = Theme.of(context).colorScheme;
+  final r = BorderRadius.circular(18);
+  return Material(
+    color: cs.surfaceContainer,
+    shape: RoundedRectangleBorder(borderRadius: r, side: BorderSide(color: lineC(context))),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
+  );
+}
+
+/// Суммы в сейфе: доллары и манаты — две плитки на ширину экрана, другие валюты ниже.
+class SumTiles extends StatelessWidget {
+  final Map<String, double> b;
+  const SumTiles(this.b, {super.key});
+
+  Widget _tile(BuildContext c, String cur) {
+    final v = b[cur] ?? 0;
+    final col = v < -0.004 ? errC(c) : (cur == 'USD' ? factGreen(c) : (cur == 'TMT' ? accent(c) : Theme.of(c).colorScheme.onSurface));
+    const names = {'USD': 'доллары', 'TMT': 'манаты', 'RUB': 'рубли', 'EUR': 'евро'};
+    return tileBox(
+      c,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Tx(names[cur] ?? cur, style: TextStyle(fontSize: 12.5, color: muted(c))),
+        const SizedBox(height: 6),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+            Text('${v < 0 ? '−' : ''}${fmtNum(v.abs())}', style: TextStyle(fontSize: 40, fontWeight: kThin, height: 1.05, color: col)),
+            const SizedBox(width: 6),
+            Tx(cl(cur), style: TextStyle(fontSize: 17, color: col)),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final other = factOrder(b).map((e) => e.key).where((k) => k != 'USD' && k != 'TMT').toList();
+    final rows = <List<String>>[['USD', 'TMT']];
+    for (var i = 0; i < other.length; i += 2) {
+      rows.add(other.sublist(i, i + 2 > other.length ? other.length : i + 2));
+    }
+    return Column(children: [
+      for (final r in rows)
+        Padding(
+          padding: EdgeInsets.only(top: r == rows.first ? 0 : 10),
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(child: _tile(context, r[0])),
+              const SizedBox(width: 10),
+              Expanded(child: r.length > 1 ? _tile(context, r[1]) : const SizedBox()),
+            ]),
+          ),
+        ),
+    ]);
+  }
+}
+
+/// Поле из двух частей: слева «всего ≈ … $», справа «курс дня 1 $ = 18 ✎». Нажатие — правка курса.
+class RateField extends StatelessWidget {
+  final Map<String, double> b;
+  const RateField(this.b, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final d = store.data;
+    final t = d.estUsd(b);
+    final a = d.acctRate();
+    final r = d.rates()['TMT'];
+    final fresh = r != null && r.t > 0 && DateTime.now().millisecondsSinceEpoch - r.t < 4 * 3600 * 1000;
+    return tileBox(
+      context,
+      padding: EdgeInsets.zero,
+      onTap: () => showRateSheet(context),
+      child: IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                Tx(a != null ? txf('всего по учётному курсу {0}', [numTxt(a.v)]) : 'всего по курсу дня', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: muted(context))),
+                const SizedBox(height: 4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text('≈ ${t < -0.5 ? '−' : ''}${fmtNum(t.abs().roundToDouble())} \$', style: TextStyle(fontSize: 26, fontWeight: kThin, color: estOrange(context))),
+                ),
+              ]),
+            ),
+          ),
+          VerticalDivider(width: 1, thickness: 1, color: lineC(context)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisAlignment: MainAxisAlignment.center, children: [
+              Tx(fresh ? 'курс дня' : 'курс дня · обновите', style: TextStyle(fontSize: 12.5, color: fresh ? muted(context) : warnC(context))),
+              const SizedBox(height: 4),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('1 \$', style: TextStyle(fontSize: 18, color: factGreen(context))),
+                Text(' = ', style: TextStyle(fontSize: 18, color: muted(context))),
+                Text(r == null ? '—' : numTxt(r.v), style: TextStyle(fontSize: 18, color: accent(context))),
+                const SizedBox(width: 6),
+                Icon(Icons.edit_outlined, size: 16, color: muted(context)),
+              ]),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
 }
 
 /// Валюты по факту: сначала $, потом ман, потом остальные.
@@ -393,7 +478,7 @@ List<Widget> summaryRows(BuildContext context, {VoidCallback? onWaiting}) {
     for (final p in d.salNoOklad()) LineRow(onTap: () => showPersonSheet(context, p), left: Tx(txf('{0}: взял ЗП, оклад не задан', [p.n])), right: const Muted('CEO → Лимиты', size: 13)),
     if (d.rc.isNotEmpty)
       LineRow(
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RecountScreen())),
+        onTap: () => Navigator.push(context, VRoute(builder: (_) => const RecountScreen())),
         left: Tx(txf('Последний пересчёт · {0}', [when(d.rc.last.t)])),
         right: d.rc.last.diff.isEmpty ? const Tx('совпало') : Tx(d.rc.last.diff.entries.map((e) => money(e.value, e.key, sign: true)).join(', '), style: TextStyle(color: errC(context))),
       ),

@@ -17,6 +17,7 @@ import java.io.File
  *  Канал vault/link: звонок сразу, открыть чат в мессенджере, открыть приложение. */
 class MainActivity : FlutterFragmentActivity() {
     private var pendingCall: String? = null
+    private var link: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val prev = Thread.getDefaultUncaughtExceptionHandler()
@@ -29,6 +30,17 @@ class MainActivity : FlutterFragmentActivity() {
             prev?.uncaughtException(t, e)
         }
         super.onCreate(savedInstanceState)
+        link = intent?.dataString
+        // Уведомления о заявках: канал с высокой важностью (всплывают сверху).
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            val nm = getSystemService(android.app.NotificationManager::class.java)
+            nm?.createNotificationChannel(android.app.NotificationChannel("requests", "Заявки", android.app.NotificationManager.IMPORTANCE_HIGH))
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.dataString != null) link = intent.dataString
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -38,6 +50,10 @@ class MainActivity : FlutterFragmentActivity() {
                 "call" -> result.success(phone(call.argument<String>("n") ?: ""))
                 "open" -> result.success(view(call.argument<String>("u") ?: ""))
                 "app" -> result.success(app(call.argument<String>("p") ?: ""))
+                "initial" -> {
+                    result.success(link)
+                    link = null
+                }
                 else -> result.notImplemented()
             }
         }

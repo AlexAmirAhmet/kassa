@@ -11,7 +11,10 @@ import '../sync.dart';
 import '../update.dart';
 import 'cash.dart';
 import 'common.dart';
+import 'reset.dart';
+import 'frame.dart';
 import 'emp_forms.dart';
+import 'handover.dart';
 import 'help.dart';
 import 'lock.dart';
 import 'more.dart';
@@ -124,7 +127,7 @@ Future<void> fixSheet(BuildContext context, Op o) async {
       Muted(store.data.title(o)),
       if (o.q != null) Padding(padding: const EdgeInsets.only(top: 8), child: Tx(txf('Уточнение: {0}', [o.q]))),
       FieldLabel(txf('Сумма, {0}', [cl(x.c)])),
-      TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w300)),
+      TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 24, fontWeight: kThin)),
       const FieldLabel('Комментарий для финансового менеджера'),
       TextField(controller: n, decoration: InputDecoration(hintText: tx('Например: пересчитал, было 300'))),
       const SizedBox(height: 16),
@@ -171,7 +174,7 @@ class SummaryBars extends StatelessWidget {
             Row(children: [
               Tx(cl(k), style: const TextStyle(fontWeight: FontWeight.w500)),
               const Spacer(),
-              Tx('${fmtNum(sm.st[k] ?? 0)} → ', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w300)),
+              Tx('${fmtNum(sm.st[k] ?? 0)} → ', style: TextStyle(fontSize: 18, fontWeight: kThin)),
               Tx(fmtNum(sm.end[k] ?? 0), style: const TextStyle(fontSize: 18)),
             ]),
             bar(sm.inn[k] ?? 0, accent(c)),
@@ -193,9 +196,9 @@ Widget balances(BuildContext context) {
         padding: const EdgeInsets.symmetric(vertical: 4),
         decoration: BoxDecoration(border: Border(bottom: BorderSide(color: lineC(context)))),
         child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-          Tx('${e.value < 0 ? '−' : ''}${fmtNum(e.value)}', style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w300, height: 1.2)),
+          Tx('${e.value < 0 ? '−' : ''}${fmtNum(e.value)}', style: TextStyle(fontSize: 40, fontWeight: kThin, height: 1.2)),
           const SizedBox(width: 10),
-          Tx(cl(e.key), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w300, color: muted(context))),
+          Tx(cl(e.key), style: TextStyle(fontSize: 18, fontWeight: kThin, color: muted(context))),
         ]),
       ),
   ]);
@@ -210,12 +213,12 @@ Widget bigCard(BuildContext c, String title, String sub, int n, VoidCallback onT
         decoration: BoxDecoration(color: Theme.of(c).colorScheme.surfaceContainer, border: Border.all(color: lineC(c)), borderRadius: BorderRadius.circular(16)),
         child: Row(children: [
           Expanded(child: TwoLine(title, sub)),
-          Tx('$n', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w300, color: err ? errC(c) : accent(c))),
+          Tx('$n', style: TextStyle(fontSize: 30, fontWeight: kThin, color: err ? errC(c) : accent(c))),
         ]),
       ),
     );
 
-void push(BuildContext c, Widget w) => Navigator.push(c, MaterialPageRoute(builder: (_) => w));
+void push(BuildContext c, Widget w) => Navigator.push(c, VRoute(builder: (_) => w));
 
 /// «Ещё» для сотрудника, CEO и администратора.
 class RoleMoreTab extends StatelessWidget {
@@ -225,6 +228,7 @@ class RoleMoreTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
         const H1('Ещё'),
+        if (store.paused) const PausedCard(),
         for (final (t, s, w, n) in items)
           LineRow(
             onTap: () => push(context, w),
@@ -236,12 +240,12 @@ class RoleMoreTab extends StatelessWidget {
         LineRow(onTap: () => push(context, const ServerScreen()), left: TwoLine('Сервер', 'Вход: ${store.sync.login ?? ''}'), right: Icon(Icons.chevron_right, color: muted(context))),
         LineRow(onTap: () => push(context, const UpdateScreen()), left: const TwoLine('Обновления', 'Версия и обновление'), right: Icon(Icons.chevron_right, color: muted(context))),
         LineRow(
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HelpScreen())),
+          onTap: () => Navigator.push(context, VRoute(builder: (_) => const HelpScreen())),
           left: const TwoLine('Инструкция', 'Как работать в Vault'),
           right: Icon(Icons.chevron_right, color: muted(context)),
         ),
         LineRow(
-          onTap: () => sheet(context, (c) => const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [H1('Тема оформления'), ThemeChips()])),
+          onTap: () => showThemeDialog(context),
           left: TwoLine('Тема оформления', themeN.value == 'light' ? 'Светлая' : 'Тёмная'),
           right: Icon(Icons.chevron_right, color: muted(context)),
         ),
@@ -428,7 +432,23 @@ class TicketsScreen extends StatelessWidget {
       );
 }
 
-Color ticketColor(BuildContext c, String st) => st == 'Решено' ? muted(c) : (st == 'В работе' ? accent(c) : warnC(c));
+Color ticketColor(BuildContext c, String st) => st == 'Решено' ? factGreen(c) : muted(c);
+
+/// Статус обращения: «решено» — зелёная галочка в кружке и зелёное слово (вариант 3), остальные — серые с точкой.
+Widget ticketStatus(BuildContext c, String st) {
+  if (st != 'Решено') return statusDot(c, st.toLowerCase(), muted(c));
+  final g = factGreen(c);
+  return Row(mainAxisSize: MainAxisSize.min, children: [
+    Container(
+      width: 18,
+      height: 18,
+      decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: g, width: 1.5)),
+      child: Icon(Icons.check, size: 12, color: g),
+    ),
+    const SizedBox(width: 6),
+    Tx('решено', style: TextStyle(fontSize: 14, color: g, fontWeight: FontWeight.w500)),
+  ]);
+}
 
 class TicketTile extends StatelessWidget {
   final Ticket t;
@@ -438,7 +458,7 @@ class TicketTile extends StatelessWidget {
   Widget build(BuildContext context) => LineRow(
         onTap: () => ticketSheet(context, t, admin: admin),
         left: TwoLine('${admin ? '${store.data.nm(t.who)} · ' : ''}${t.topic}${t.urg == 'Срочно' ? tx(tx(tx(tx(tx(' · срочно'))))) : ''}', '${when(t.t)} · ${t.text}'),
-        right: statusDot(context, t.st.toLowerCase(), ticketColor(context, t.st)),
+        right: ticketStatus(context, t.st),
       );
 }
 
@@ -448,7 +468,7 @@ void ticketSheet(BuildContext context, Ticket t, {required bool admin}) {
     context,
     (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Tx('${t.topic} · ${store.data.nm(t.who)}', style: const TextStyle(fontSize: 22)),
-      statusDot(c, t.st.toLowerCase(), ticketColor(c, t.st)),
+      ticketStatus(c, t.st),
       const SizedBox(height: 10),
       Tx(t.text),
       if (!admin && t.reply != null) Padding(padding: const EdgeInsets.only(top: 10), child: Tx(txf('Ответ администратора: {0}', [t.reply]), style: TextStyle(color: accent(c)))),
@@ -578,10 +598,10 @@ class CeoLimitsScreen extends StatelessWidget {
         Tx(txf('Лимит: {0}', [p.n]), style: const TextStyle(fontSize: 22)),
         const Muted('Один лимит в долларах. Любая валюта, которую человек берёт, пересчитывается в \$ по текущему курсу.'),
         const FieldLabel('Лимит, \$'),
-        TextField(controller: u, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: InputDecoration(hintText: tx('пусто — без лимита'))),
+        TextField(controller: u, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: InputDecoration(hintText: tx('пусто — без лимита'))),
         const FieldLabel('Оклад в месяц'),
         Chips(opts: const ['TMT', 'USD'], value: sc, label: (k) => cl(k), onSel: (v) => set(() => sc = v)),
-        TextField(controller: sa, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: InputDecoration(hintText: tx('пусто — оклад не задан'))),
+        TextField(controller: sa, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: InputDecoration(hintText: tx('пусто — оклад не задан'))),
         const Muted('ЗП из сейфа засчитывается в оклад месяца. Всё, что сверх оклада, становится личным долгом и входит в лимит.', size: 13),
         const SizedBox(height: 16),
         FilledButton(
@@ -758,20 +778,20 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
       final (lg, code) = await store.invite(p, login.text.trim());
       await _loadLogins();
       if (!mounted) return;
-      final text = txf('Vault — учёт кассы.\n1) Скачайте приложение: {0}\n2) Откройте → «У меня приглашение».\n3) Код приглашения: {1} (действует 48 часов, один раз).\nЛогин: {2}', [kDownloadUrl, code, lg]);
+      final text = txf('Vault — учёт кассы.\n1) Скачайте приложение: {0}\n2) Откройте эту ссылку — код впишется сам: {3}\n   Или откройте Vault → «У меня приглашение».\n3) Код приглашения: {1} (действует 48 часов, один раз).\nЛогин: {2}', [kDownloadUrl, code, lg, '${kDownloadUrl}i.html#$code']);
       await showDialog<void>(
         context: context,
         builder: (dc) => AlertDialog(
           title: const Tx('Приглашение готово'),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SelectableText(code, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w300, letterSpacing: 2)),
+            SelectableText(code, style: TextStyle(fontSize: 28, fontWeight: kThin, letterSpacing: 2)),
             const SizedBox(height: 8),
             Muted(txf('Логин: {0} · действует 48 часов, один раз', [lg]), size: 13),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
                 style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                onPressed: () => Navigator.push(dc, MaterialPageRoute(builder: (_) => const HelpScreen(only: 'invite'))),
+                onPressed: () => Navigator.push(dc, VRoute(builder: (_) => const HelpScreen(only: 'invite'))),
                 icon: const Icon(Icons.help_outline, size: 18),
                 label: const Tx('Как подключить нового человека'),
               ),
@@ -820,7 +840,7 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Tx('Логин: ${r['login']}'),
             const SizedBox(height: 6),
-            SelectableText(txf('Код: {0}', [r['code']]), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300)),
+            SelectableText(txf('Код: {0}', [r['code']]), style: TextStyle(fontSize: 26, fontWeight: kThin)),
             const SizedBox(height: 10),
             const Muted('Код показывается один раз. Передайте его человеку лично, не в чат.'),
             if (p.st == 'wait') const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Войти получится после утверждения CEO.')),
@@ -896,7 +916,7 @@ class AdminServerTab extends StatelessWidget {
       const SizedBox(height: 14),
       FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)), onPressed: s.syncing ? null : () => s.syncNow(), child: const Tx('Синхронизировать сейчас')),
       const SizedBox(height: 14),
-      const Muted('Резервная копия базы — каждую ночь в 03:45.', size: 13),
+      const Muted('Резервная копия базы на сервере — каждую ночь в 03:15.', size: 13),
       const H2('Новые люди'),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
@@ -905,18 +925,7 @@ class AdminServerTab extends StatelessWidget {
         value: store.ceoApprove,
         onChanged: (v) => store.setCeoApprove(v),
       ),
-      const H2('Тестовый период'),
-      HoldButton(
-        label: tx('Сбросить тестовые данные · удерживать 3 с'),
-        title: tx('Сбросить тестовые данные на сервере?'),
-        text: tx('Удалятся все операции, пересчёты, отчёты, обращения и фото чеков у всех. Люди и входы останутся. Перед сбросом сервер сделает резервную копию.'),
-        onConfirm: (c) async {
-          final err = await store.serverReset();
-          if (c.mounted) toast(c, err ?? 'Тестовые данные сброшены');
-        },
-      ),
-      const SizedBox(height: 8),
-      const Muted('Работает только в тестовый период. После него кнопка перестанет действовать.', size: 13),
+      const AdminSafetyBlock(),
     ]);
   }
 }
@@ -1002,7 +1011,8 @@ class _CheckBackButtonState extends State<CheckBackButton> {
 
   @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
+    // Коралловая (утверждённое демо 27.12): рамка, стрелка и имя коралловые, лёгкая коралловая подложка.
+    final k = coral(context);
     final real = store.data.nm(store.sync.person ?? '');
     return Padding(
       padding: const EdgeInsets.only(right: 8),
@@ -1010,8 +1020,8 @@ class _CheckBackButtonState extends State<CheckBackButton> {
         scale: busy ? 0.94 : 1,
         duration: const Duration(milliseconds: 120),
         child: Material(
-          color: busy || hint ? c.onSurface.withValues(alpha: 0.1) : Colors.transparent,
-          shape: StadiumBorder(side: BorderSide(color: c.outline.withValues(alpha: 0.6))),
+          color: k.withValues(alpha: busy || hint ? 0.22 : 0.10),
+          shape: StadiumBorder(side: BorderSide(color: k)),
           child: InkWell(
             customBorder: const StadiumBorder(),
             onTap: () {
@@ -1028,9 +1038,9 @@ class _CheckBackButtonState extends State<CheckBackButton> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                busy ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: c.onSurface)) : Icon(Icons.undo, size: 16, color: c.onSurface),
+                busy ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: k)) : Icon(Icons.undo, size: 16, color: k),
                 const SizedBox(width: 6),
-                Text(real, style: TextStyle(fontSize: 14, color: c.onSurface)),
+                Text(real, style: TextStyle(fontSize: 14, color: k, fontWeight: FontWeight.w500)),
               ]),
             ),
           ),

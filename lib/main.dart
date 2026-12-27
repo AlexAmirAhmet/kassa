@@ -10,6 +10,8 @@ import 'sync.dart';
 import 'ui/common.dart';
 import 'ui/contacts.dart';
 import 'ui/dash.dart';
+import 'ui/frame.dart';
+import 'push.dart';
 import 'ui/lock.dart';
 import 'ui/more.dart';
 import 'ui/op_form.dart';
@@ -31,12 +33,13 @@ String? lastCrash;
 
 ThemeData _theme(Brightness b) {
   final dark = b == Brightness.dark;
-  final ac = dark ? const Color(0xFF7EA9FF) : const Color(0xFF2459D6);
-  final bg = dark ? const Color(0xFF0D0E10) : const Color(0xFFF5F5F3);
-  final sf = dark ? const Color(0xFF15171A) : Colors.white;
-  final ink = dark ? const Color(0xFFE8E9EB) : const Color(0xFF14161A);
-  final line = dark ? const Color(0xFF26292D) : const Color(0xFFE2E2DF);
-  final line2 = dark ? const Color(0xFF3A3D44) : const Color(0xFFCDD1D7);
+  // Светлая тема — слоновая кость (утверждённое демо 27.12).
+  final ac = dark ? const Color(0xFF7EA9FF) : const Color(0xFF2F5FD0);
+  final bg = dark ? const Color(0xFF0D0E10) : const Color(0xFFF6F1E7);
+  final sf = dark ? const Color(0xFF15171A) : const Color(0xFFFBF7EF);
+  final ink = dark ? const Color(0xFFE8E9EB) : const Color(0xFF2B2620);
+  final line = dark ? const Color(0xFF26292D) : const Color(0xFFE6DDCC);
+  final line2 = dark ? const Color(0xFF3A3D44) : const Color(0xFFD4C7B0);
   final scheme = ColorScheme.fromSeed(seedColor: ac, brightness: b).copyWith(
     primary: ac,
     onPrimary: bg,
@@ -45,12 +48,18 @@ ThemeData _theme(Brightness b) {
     surfaceContainerLow: sf,
     surfaceContainer: sf,
     surfaceContainerHigh: sf,
-    error: dark ? const Color(0xFFF07D76) : const Color(0xFFC03A34),
+    error: dark ? const Color(0xFFF07D76) : const Color(0xFFC2453C),
+    outline: line2,
+    onSurfaceVariant: dark ? null : const Color(0xFF857A6A),
   );
+  // В светлой теме шрифт на ступень жирнее.
+  final typo = Typography.material2021(platform: TargetPlatform.android);
+  final text = dark ? typo.white : typo.black.apply(fontWeightDelta: 1, bodyColor: ink, displayColor: ink);
   final border = OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: line));
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
+    textTheme: text,
     scaffoldBackgroundColor: bg,
     dividerColor: line,
     appBarTheme: AppBarTheme(backgroundColor: bg, surfaceTintColor: Colors.transparent, elevation: 0),
@@ -101,6 +110,8 @@ class KassaApp extends StatelessWidget {
 
   Widget _app(String l) => MaterialApp(
         title: 'Vault',
+        navigatorKey: navKey,
+        scaffoldMessengerKey: msgKey,
         debugShowCheckedModeBanner: false,
         theme: _theme(Brightness.light),
         darkTheme: _theme(Brightness.dark),
@@ -110,7 +121,9 @@ class KassaApp extends StatelessWidget {
         builder: (context, child) {
           final mq = MediaQuery.of(context);
           final b = mq.viewPadding.bottom;
-          if (b <= 0 || child == null) return child ?? const SizedBox();
+          if (child == null) return const SizedBox();
+          child = DemoEdges(child: child);
+          if (b <= 0) return child;
           return ColoredBox(
             color: Theme.of(context).colorScheme.surfaceContainer,
             child: Padding(
@@ -147,8 +160,10 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    Store.onGuard = () => showGuard();
     store.load();
     checkUpdateSilently();
+    initPush();
   }
 
   @override
@@ -177,7 +192,7 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
           final crash = lastCrash;
           if (crash != null) return CrashScreen(text: crash, onContinue: () => setState(() => lastCrash = null));
           if (!store.loaded) return const Scaffold(body: SizedBox());
-          if (!unlocked) return LockScreen(onDone: () => setState(() => unlocked = true));
+          if (!unlocked && store.needLock) return LockScreen(onDone: () => setState(() => unlocked = true));
           if (serverConfigured && !store.loggedIn && !later) {
             return LoginScreen(onLater: () => setState(() => later = true), onDone: () => setState(() {}));
           }
@@ -203,13 +218,31 @@ class _ShellState extends State<Shell> {
   void initState() {
     super.initState();
     updateAvail.addListener(_onUpdate);
+    pendingOpen.addListener(_onOpen);
     _onUpdate();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _onOpen();
+      if (mounted) askBio(context);
+    });
   }
 
   @override
   void dispose() {
     updateAvail.removeListener(_onUpdate);
+    pendingOpen.removeListener(_onOpen);
     super.dispose();
+  }
+
+  // Нажали на уведомление — открыть запись.
+  void _onOpen() {
+    final id = pendingOpen.value;
+    if (id == null || !mounted) return;
+    pendingOpen.value = null;
+    store.syncNow().whenComplete(() {
+      if (!mounted) return;
+      final i = store.data.ops.indexWhere((o) => o.id == id);
+      if (i >= 0) showOpSheet(context, store.data.ops[i]);
+    });
   }
 
   // Новая версия на сервере — сразу окно «Обновить», у всех ролей.
@@ -293,17 +326,22 @@ class _ShellState extends State<Shell> {
               titleSpacing: 16,
               title: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                 Tx(store.myName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, height: 1.1)),
-                // Режим проверки: под именем серая подпись вместо жёлтой полосы.
-                if (store.checking) const Padding(padding: EdgeInsets.only(top: 2), child: Muted('режим проверки', size: 12)),
-                if (!store.hasSpaces && !store.checking) const SizedBox(height: 4),
-                if (!store.hasSpaces && !store.checking)
+                // Под именем: демо (сиреневым), режим проверки (серым), замена должности.
+                if (store.demo)
+                  Padding(padding: const EdgeInsets.only(top: 2), child: Tx('демо: ничего не уходит в учёт', style: TextStyle(fontSize: 12, color: demoLilac(context))))
+                else if (store.checking)
+                  const Padding(padding: EdgeInsets.only(top: 2), child: Muted('режим проверки', size: 12))
+                else if (store.deputy)
+                  Padding(padding: const EdgeInsets.only(top: 2), child: Muted(txf('замещает {0}', [store.data.nm(store.data.handFrom!)]), size: 12)),
+                if (!store.hasSpaces && !store.checking && !store.demo) const SizedBox(height: 4),
+                if (!store.hasSpaces && !store.checking && !store.demo)
                   Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
                   decoration: BoxDecoration(color: pill.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(99)),
                   child: Tx(rightsNames[store.uiRole] ?? store.uiRole, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: pill)),
                 ),
               ]),
-              actions: [if (store.checking) CheckBackButton(), const SyncChip()], // ignore: prefer_const_constructors
+              actions: [if (store.checking && !store.demo) CheckBackButton(), if (store.loggedIn) const DemoChip(), if (!store.demo) const SyncChip()], // ignore: prefer_const_constructors
             ),
             // KeyedSubtree: при каждом изменении данных вкладки строятся заново.
             body: SafeArea(
@@ -354,6 +392,7 @@ Color roleColor(BuildContext c, String role) {
       return Theme.of(c).colorScheme.onSurface;
   }
 }
+
 
 
 /// Переключатель «своя роль / Сотрудник». Ширина — по надписям; длинная переносится,

@@ -6,6 +6,7 @@ import '../models.dart';
 
 import '../store.dart';
 import 'common.dart';
+import 'frame.dart';
 
 enum PinMode { set, enter, change }
 
@@ -106,7 +107,7 @@ class _PinScreenState extends State<PinScreen> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Tx('Vault', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w300)),
+              Tx('Vault', style: TextStyle(fontSize: 34, fontWeight: kThin)),
               Muted(whoLine(), size: 15),
               const SizedBox(height: 28),
               Tx(title, style: const TextStyle(fontSize: 17)),
@@ -140,7 +141,7 @@ class _PinScreenState extends State<PinScreen> {
                               onPressed: () => _key(k),
                               child: k == 'del'
                                   ? const Icon(Icons.backspace_outlined)
-                                  : Tx(k, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300)),
+                                  : Tx(k, style: TextStyle(fontSize: 26, fontWeight: kThin)),
                             ),
                   ],
                 ),
@@ -229,7 +230,7 @@ class _LockScreenState extends State<LockScreen> {
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Tx('Vault', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w300)),
+              Tx('Vault', style: TextStyle(fontSize: 34, fontWeight: kThin)),
               Muted(whoLine(), size: 15),
               const SizedBox(height: 40),
               IconButton.filledTonal(
@@ -259,8 +260,20 @@ class LockSettingsScreen extends StatelessWidget {
         body: AnimatedBuilder(
           animation: store,
           builder: (c, _) => ListView(padding: const EdgeInsets.all(16), children: [
-            const Muted('Приложение открывается по отпечатку пальца или лицу. Если они не срабатывают, телефон предложит свой код разблокировки.', size: 15),
-            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Tx('Вход по отпечатку пальца'),
+              subtitle: const Tx('Или по лицу. Если не срабатывает — код разблокировки телефона'),
+              value: store.data.bio == null || store.data.bio == 'on',
+              onChanged: (v) async {
+                if (!v) return store.setBio('off');
+                if (await bioCheck()) {
+                  await store.setBio('on');
+                } else if (c.mounted) {
+                  toast(c, 'Отпечаток не подтверждён — вход не включён');
+                }
+              },
+            ),
             const Muted('Спрашивается только после полного закрытия приложения. Свернуть, опустить шторку или выключить экран — можно.', size: 13),
             const SizedBox(height: 12),
             SwitchListTile(
@@ -270,15 +283,62 @@ class LockSettingsScreen extends StatelessWidget {
               value: store.data.pin != null,
               onChanged: (v) async {
                 if (v) {
-                  Navigator.push(c, MaterialPageRoute(builder: (_) => const PinScreen(mode: PinMode.change)));
+                  Navigator.push(c, VRoute(builder: (_) => const PinScreen(mode: PinMode.change)));
                 } else {
                   await store.clearPin();
                 }
               },
             ),
             if (store.data.pin != null)
-              LineRow(onTap: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const PinScreen(mode: PinMode.change))), left: const Tx('Сменить PIN'), right: Icon(Icons.chevron_right, color: muted(c))),
+              LineRow(onTap: () => Navigator.push(c, VRoute(builder: (_) => const PinScreen(mode: PinMode.change))), left: const Tx('Сменить PIN'), right: Icon(Icons.chevron_right, color: muted(c))),
           ]),
         ),
       );
+}
+
+
+/// Проверить отпечаток (или лицо) один раз.
+Future<bool> bioCheck() async {
+  final auth = LocalAuthentication();
+  try {
+    if (!await auth.isDeviceSupported()) return false;
+    return await auth.authenticate(localizedReason: tx('Вход в Vault'));
+  } catch (_) {
+    return false;
+  }
+}
+
+/// После входа: один раз предложить вход по отпечатку (по желанию).
+bool _bioAsked = false;
+Future<void> askBio(BuildContext context) async {
+  if (_bioAsked || !store.loggedIn || store.checking || store.data.bio != 'ask') return;
+  _bioAsked = true;
+  bool ok = false;
+  try {
+    ok = await LocalAuthentication().isDeviceSupported();
+  } catch (_) {}
+  if (!ok) {
+    await store.setBio('off');
+    return;
+  }
+  if (!context.mounted) return;
+  final yes = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (c) => AlertDialog(
+      icon: Icon(Icons.fingerprint, size: 36, color: accent(c)),
+      title: const Tx('Входить по отпечатку пальца?'),
+      content: const Tx('Приложение будет открываться по отпечатку пальца или лицу — никто другой не откроет его на вашем телефоне. Включить или выключить можно в любой момент: Ещё → Вход в приложение.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Tx('Не сейчас')),
+        TextButton(onPressed: () => Navigator.pop(c, true), child: const Tx('Включить')),
+      ],
+    ),
+  );
+  if (yes == true && await bioCheck()) {
+    await store.setBio('on');
+    if (context.mounted) toast(context, 'Вход по отпечатку включён');
+  } else {
+    await store.setBio('off');
+  }
 }

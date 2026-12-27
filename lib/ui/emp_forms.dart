@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../models.dart';
 import '../store.dart';
 import 'common.dart';
+import 'frame.dart';
 import 'cash.dart';
 import 'op_form.dart';
 
@@ -501,7 +502,7 @@ class _NotSelfFormState extends State<NotSelfForm> {
         final p = k == null || ref == null || ref <= 0 ? null : (k - ref) / ref * 100;
         f.addAll([
           const FieldLabel('Сколько получили'),
-          TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: InputDecoration(hintText: '0', suffixText: cl(other))),
+          TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: InputDecoration(hintText: '0', suffixText: cl(other))),
           if (k != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -552,7 +553,7 @@ class _NotSelfFormState extends State<NotSelfForm> {
       final x = src == 'left' && open.isNotEmpty ? open.firstWhere((o) => o.id == left, orElse: () => open.first) : null;
       if (x != null) {
         f.add(const FieldLabel('Сумма'));
-        f.add(TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300), decoration: InputDecoration(hintText: '0', suffixText: cl(x.amt.first.c))));
+        f.add(TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: InputDecoration(hintText: '0', suffixText: cl(x.amt.first.c))));
         final rest = _rest(x) - (parseNum(a.text) ?? 0);
         f.add(Padding(padding: const EdgeInsets.only(top: 6), child: Muted(rest.abs() <= 0.004 ? 'После записи · закрыто полностью' : (rest > 0 ? txf('После записи останется {0}', [fmtNum(rest)]) : 'Больше остатка'), size: 13)));
       } else if (src != 'exch') {

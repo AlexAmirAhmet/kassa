@@ -185,10 +185,18 @@ def main():
             with urllib.request.urlopen(req, context=ctx, timeout=10) as r:
                 return json.loads(r.read())
         r = call_as('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'x9', 'body': {'id': 'x9', 'who': 'emp', 'amt': []}}]}, 'emp')
-        check('режим проверки: администратор как сотрудник', r['user']['role'] == 'employee' and r['user']['person'] == 'emp' and r['accepted'] == 1)
+        check('режим проверки: администратор как сотрудник', r['user']['role'] == 'employee' and r['user']['person'] == 'emp')
+        check('режим проверки: запись не принята (только просмотр)', r['accepted'] == 0 and {'kind': 'op', 'id': 'x9'} in r['rejected'])
         check('режим проверки: видно только то, что видит сотрудник', all(x['body'].get('who') == 'emp' for x in r['docs'] if x['kind'] == 'op'))
-        r = call_as('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'x9', 'body': {'id': 'x9', 'who': 'emp', 'st': 'ok', 'amt': []}}]}, 'fm')
-        check('режим проверки: администратор как финменеджер подтверждает', [x for x in r['docs'] if x['id'] == 'x9'][-1]['body']['st'] == 'ok')
+        r = call_as('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'o_emp', 'body': {'id': 'o_emp', 'who': 'emp', 'st': 'cancelled', 'amt': []}}]}, 'fm')
+        check('режим проверки: как финменеджер — подтвердить/отменить нельзя', r['accepted'] == 0 and r['user']['role'] == 'treasurer')
+        for path, body in (('/api/photo/put', {'id': 'zz', 'data': img}), ('/api/xls/make', {'s': 1, 'e': 2}), ('/api/push/reg', {'token': 'abc'})):
+            try:
+                rr = call_as(path, body, 'fm')
+                ok = rr.get('ok') is False
+            except urllib.error.HTTPError as e:
+                ok = e.code == 403
+            check('режим проверки: ' + path + ' закрыт', ok)
         req = urllib.request.Request(f'https://localhost:{PORT}/api/sync', data=b'{}', method='POST')
         req.add_header('Authorization', 'Bearer ' + tok['emp2'] if 'emp2' in tok else 'Bearer ' + tok['fm'])
         req.add_header('X-As', 'boss')
@@ -379,10 +387,45 @@ def main():
                         {'kind': 'op', 'id': 'h1', 'body': {'id': 'h1', 't': T1, 'who': 'emp', 'type': 'put', 'st': 'ok', 'amt': [{'c': 'USD', 'a': 70}], 'fixedBy': 'h1s'}}])
         r = sync('boss', [{'kind': 'op', 'id': 'h1s', 'body': {'id': 'h1s', 'st': 'cancelled'}}])
         check('CEO «нет»: сторно отменено, исходная снова без пометки', op(r, 'h1s')['st'] == 'cancelled' and 'fixedBy' not in op(r, 'h1'))
-        # сброс тестовых данных
-        st, _ = call('/api/reset', {}, tok['fm'])
+        # замена менеджера: «Передать должность»
+        def hand(who, body):
+            return call('/api/sync', {'since': 0, 'docs': [{'kind': 'hand', 'id': 'main', 'body': body}]}, tok[who])[1]
+        r = hand('emp', {'active': True, 'to': 'emp'})
+        check('передать должность может только менеджер', {'kind': 'hand', 'id': 'main'} in r['rejected'])
+        r = hand('fm', {'active': True, 'to': 'adm'})
+        check('администратору должность не передаётся', {'kind': 'hand', 'id': 'main'} in r['rejected'])
+        r = hand('fm', {'active': True, 'to': 'emp', 'until': '2000-01-01'})
+        check('прошедшая дата не принимается', {'kind': 'hand', 'id': 'main'} in r['rejected'])
+        r = hand('fm', {'active': True, 'to': 'emp', 'until': None, 'note': 'отпуск', 'from': 'boss'})
+        h = [x for x in r['docs'] if x['kind'] == 'hand'][-1]['body']
+        check('должность передана до отмены, «от кого» ставит сервер', h['active'] and h['from'] == 'fm' and h['to'] == 'emp' and h['until'] is None)
+        st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['fm'])
+        check('у передавшего права на паузе', r['user']['role'] == 'employee' and r['user'].get('paused'))
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'dp1', 'body': {'id': 'dp1', 'who': 'emp', 'type': 'put', 'st': 'ok', 'amt': [{'c': 'USD', 'a': 5}]}}]}, tok['emp'])
+        dp = [x for x in r['docs'] if x['id'] == 'dp1'][-1]['body']
+        check('замещающий — менеджер, его действие помечено', r['user']['role'] == 'treasurer' and dp['st'] == 'ok' and dp.get('dep') == 'fm')
+        r = hand('emp', {'active': True, 'to': 'boss'})
+        check('замещающий не передаёт должность дальше', {'kind': 'hand', 'id': 'main'} in r['rejected'])
+        r = hand('emp', {'active': False})
+        check('вернуть должность замещающий не может', {'kind': 'hand', 'id': 'main'} in r['rejected'])
+        r = hand('fm', {'active': False})
+        st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['fm'])
+        st2, r2 = call('/api/sync', {'since': 0, 'docs': []}, tok['emp'])
+        check('должность вернулась: роли как были', r['user']['role'] == 'treasurer' and r2['user']['role'] == 'employee')
+        # уведомления: адрес телефона и копия базы
+        st, r = call('/api/push/reg', {'token': 'tok-fm', 'lang': 'ru'}, tok['fm'])
+        check('адрес уведомлений записан', st == 200 and r['ok'])
+        st, r = call('/api/backup/get', {}, tok['fm'])
+        check('копия базы — только администратору', st == 403)
+        st, r = call('/api/backup/get', {}, tok['adm'])
+        check('копия базы скачивается администратором', st == 200 and base64.b64decode(r['data'])[:15] == b'SQLite format 3')
+        # сброс учёта
+        st, _ = call('/api/reset', {'word': 'СБРОС'}, tok['fm'])
         check('сброс: не администратору нельзя', st == 403)
         st, _ = call('/api/reset', {}, tok['adm'])
+        check('сброс: без слова СБРОС нельзя', st == 400)
+        sqlite_db(d).execute("UPDATE meta SET v='0' WHERE k='test_mode'").connection.commit()
+        st, _ = call('/api/reset', {'word': 'сброс'}, tok['adm'])
         st2, r = call('/api/sync', {'since': 0, 'docs': []}, tok['adm'])
         kinds = {x['kind'] for x in r['docs']}
         check('сброс: операции удалены, люди остались', st == 200 and 'op' not in kinds and 'person' in kinds)
@@ -420,6 +463,11 @@ def main():
     ln = sh.get('Займы') or []
     check('отчёт: лист «Займы» — займ, два возврата, осталось 1000 $', len(ln) == 4 and ln[1][1] == 'Ахмет' and ln[3][3] == 'возврат' and ln[3][7] == 1000)
     shutil.rmtree(os.environ['KASSA_DATA'], ignore_errors=True)
+    ev = ka.push_event
+    check('событие: новая заявка', ev(None, {'st': 'pend'}) == 'new' and ev({'st': 'draft'}, {'st': 'pend'}) == 'new')
+    check('событие: ответ на вопрос', ev({'st': 'query'}, {'st': 'pend'}) == 'answer')
+    check('событие: просьба исправить', ev({'st': 'ok'}, {'st': 'ok', 'fixReq': 'сумма'}) == 'fix')
+    check('событие: правка своей заявки — без уведомления', ev({'st': 'pend'}, {'st': 'pend', 'note': 'x'}) is None)
     print('ИТОГ:', 'всё OK' if not fails else f'ошибок {fails}')
     sys.exit(1 if fails else 0)
 

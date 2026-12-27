@@ -51,3 +51,16 @@ Future<bool> openContact(Person p, Contact c) async {
       return openUrl(v.contains('://') ? v : 'https://$v');
   }
 }
+
+
+/// Ссылка из приглашения (vault://invite/КОД), с которой открыли приложение.
+Future<String?> inviteLink() async {
+  try {
+    final u = await _ch.invokeMethod<String>('initial');
+    if (u == null) return null;
+    final m = RegExp(r'invite/([A-Za-z0-9-]{8,9})').firstMatch(u);
+    return m?.group(1);
+  } catch (_) {
+    return null;
+  }
+}
