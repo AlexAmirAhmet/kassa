@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Демо</title>
+<style>:root{color-scheme:light dark}body{margin:0;background:light-dark(#f4f5f7,#0d0f13);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button{font:inherit}</style></head><body>
+<h2 class="sr-only">Демо: окно «Тема оформления» — матовое стекло: прозрачность 29 %, размытие внутри окна 13 px, затемнение экрана 30 % (утверждено 27.12)</h2>
+<style>
+#tw{max-width:400px;padding:.5rem 0;font:16px/1.35 system-ui,Roboto,sans-serif}
+#tw .scr{position:relative;border-radius:22px;overflow:hidden;height:600px;padding:16px}
+#tw .dark{--bg:#0D0E10;--tile:21,23,26;--ink:#E8E9EB;--mu:#8E95A1;--ln:#3A3D44;--ac:#7EA9FF;--bw:1px}
+#tw .light{--bg:#EFE6D3;--tile:248,241,227;--ink:#241F18;--mu:#7A6D5A;--ln:#8F8A80;--ac:#2F5FD0;--bw:1.5px}
+#tw .scr{background:var(--bg);color:var(--ink)}
+#tw .row{display:flex;justify-content:space-between;padding:13px 0;border-bottom:1px solid color-mix(in srgb,var(--ln) 45%,transparent)}
+#tw .mu{color:var(--mu);font-size:13px}
+#tw .ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:22px;background:rgba(0,0,0,.30)}
+#tw .dlg{width:100%;border-radius:22px;padding:18px;border:var(--bw) solid var(--ln);background:rgba(var(--tile),.71);backdrop-filter:blur(13px);-webkit-backdrop-filter:blur(13px)}
+#tw .opt{all:unset;box-sizing:border-box;flex:1;text-align:center;padding:13px 6px;border-radius:12px;border:var(--bw) solid var(--ln)!important;cursor:pointer;font-size:15px;color:var(--ink)!important}
+#tw .opt[aria-pressed=true]{border-color:var(--ac)!important;color:var(--ac)!important}
+#tw .bt{all:unset;box-sizing:border-box;flex:1;text-align:center;padding:12px 6px;border-radius:12px;cursor:pointer;font-size:15px;color:var(--ac)!important}
+</style>
+<div id="tw"><div class="scr dark" id="sc">
+<div style="font-size:24px;font-weight:600">Сердар</div><div style="font-size:34px;margin:16px 0 6px">Ещё</div>
+<div class="row"><div><div>Права доступа</div><div class="mu">Кто CEO, менеджер, администратор</div></div>›</div>
+<div class="row"><div><div>Режим проверки</div><div class="mu">Посмотреть приложение глазами другого</div></div>›</div>
+<div class="row"><div><div>Вход в приложение</div><div class="mu">Отпечаток пальца, запасной PIN</div></div>›</div>
+<div class="row"><div><div>Сервер</div><div class="mu">Вход: serdar</div></div>›</div>
+<div class="row"><div><div>Обновления</div><div class="mu">Версия и обновление</div></div>›</div>
+<div class="ov"><div class="dlg" role="dialog" aria-label="Тема оформления"><div style="font-size:21px;font-weight:600">Тема оформления</div><div class="mu" style="margin:4px 0 14px">Выберите — экран сразу покажет, как это выглядит.</div>
+<div style="display:flex;gap:8px"><button class="opt" data-t="dark" aria-pressed="true">☾ Тёмная</button><button class="opt" data-t="light" aria-pressed="false">☀ Светлая</button></div>
+<div style="display:flex;gap:8px;margin-top:14px"><button class="bt">Отмена</button><button class="bt" style="border:var(--bw) solid var(--ac)!important">Утвердить</button></div></div></div>
+</div></div>
+<script>document.querySelectorAll('#tw .opt').forEach(b=>b.onclick=()=>{document.getElementById('sc').className='scr '+b.dataset.t;document.querySelectorAll('#tw .opt').forEach(x=>x.setAttribute('aria-pressed',x===b))});</script>
+</body></html>
