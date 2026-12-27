@@ -54,7 +54,7 @@ ThemeData _theme(Brightness b) {
   );
   // В светлой теме шрифт на ступень жирнее.
   final typo = Typography.material2021(platform: TargetPlatform.android);
-  final text = dark ? typo.white : typo.black.apply(fontWeightDelta: 1, bodyColor: ink, displayColor: ink);
+  final text = dark ? typo.white : _bolder(typo.black.apply(bodyColor: ink, displayColor: ink));
   final border = OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: line));
   return ThemeData(
     useMaterial3: true,
@@ -100,6 +100,28 @@ ThemeData _theme(Brightness b) {
       labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(fontSize: 11, color: s.contains(WidgetState.selected) ? ac : ink.withValues(alpha: 0.6))),
     ),
     bottomSheetTheme: BottomSheetThemeData(backgroundColor: bg, surfaceTintColor: Colors.transparent),
+  );
+}
+
+/// Каждый стиль на ступень жирнее (светлая тема).
+TextTheme _bolder(TextTheme t) {
+  TextStyle? b(TextStyle? s) => s?.copyWith(fontWeight: FontWeight.values[((s.fontWeight ?? FontWeight.w400).index + 1).clamp(0, 8)]);
+  return t.copyWith(
+    displayLarge: b(t.displayLarge),
+    displayMedium: b(t.displayMedium),
+    displaySmall: b(t.displaySmall),
+    headlineLarge: b(t.headlineLarge),
+    headlineMedium: b(t.headlineMedium),
+    headlineSmall: b(t.headlineSmall),
+    titleLarge: b(t.titleLarge),
+    titleMedium: b(t.titleMedium),
+    titleSmall: b(t.titleSmall),
+    bodyLarge: b(t.bodyLarge),
+    bodyMedium: b(t.bodyMedium),
+    bodySmall: b(t.bodySmall),
+    labelLarge: b(t.labelLarge),
+    labelMedium: b(t.labelMedium),
+    labelSmall: b(t.labelSmall),
   );
 }
 

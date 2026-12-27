@@ -22,7 +22,7 @@ Color coral(BuildContext c) => Theme.of(c).brightness == Brightness.dark ? const
 FontWeight thinW(BuildContext c) => Theme.of(c).brightness == Brightness.dark ? FontWeight.w300 : FontWeight.w400;
 
 /// Внутренний экран: без стрелки наверху, внизу во всю ширину полоса «← Назад».
-class VRoute<T> extends VRoute<T> {
+class VRoute<T> extends MaterialPageRoute<T> {
   VRoute({required super.builder, super.settings});
 
   @override
