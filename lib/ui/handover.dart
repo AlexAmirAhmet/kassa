@@ -167,7 +167,7 @@ class RightsScreen extends StatelessWidget {
                 child: ExpansionTile(
                   shape: const Border(),
                   collapsedShape: const Border(),
-                  title: Tx(r.$1, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 15)),
+                  title: Tx(r.$1, style: TextStyle(fontWeight: kMid, fontSize: 15)),
                   childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
                   expandedAlignment: Alignment.centerLeft,
                   children: [Text(txf(r.$2, [store.myName]), style: const TextStyle(fontSize: 14, height: 1.45))],
@@ -192,7 +192,7 @@ class PausedCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(border: Border.all(color: factGreen(context)), borderRadius: BorderRadius.circular(14)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Tx(txf('Вы передали должность: {0}', [store.data.nm(h['to'] as String)]), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+        Tx(txf('Вы передали должность: {0}', [store.data.nm(h['to'] as String)]), style: TextStyle(fontSize: 16, fontWeight: kMid)),
         const SizedBox(height: 4),
         Muted([
           if (t0 != null) txf('с {0}', ['${day(t0)} ${hm(t0)}']),

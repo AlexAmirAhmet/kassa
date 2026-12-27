@@ -38,13 +38,14 @@ String? crashToSend;
 
 ThemeData _theme(Brightness b) {
   final dark = b == Brightness.dark;
-  // Светлая тема — слоновая кость (утверждённое демо 27.12).
+  // Светлая тема — кремовая, края графит 1,5 px (утверждённое демо 27.12). Тёмная — без изменений.
   final ac = dark ? const Color(0xFF7EA9FF) : const Color(0xFF2F5FD0);
-  final bg = dark ? const Color(0xFF0D0E10) : const Color(0xFFF6F1E7);
-  final sf = dark ? const Color(0xFF15171A) : const Color(0xFFFBF7EF);
-  final ink = dark ? const Color(0xFFE8E9EB) : const Color(0xFF2B2620);
-  final line = dark ? const Color(0xFF26292D) : const Color(0xFFE6DDCC);
-  final line2 = dark ? const Color(0xFF3A3D44) : const Color(0xFFD4C7B0);
+  final bg = dark ? const Color(0xFF0D0E10) : const Color(0xFFEFE6D3);
+  final sf = dark ? const Color(0xFF15171A) : const Color(0xFFF8F1E3);
+  final ink = dark ? const Color(0xFFE8E9EB) : const Color(0xFF241F18);
+  final line = dark ? const Color(0xFF26292D) : const Color(0xFF8F8A80);
+  final line2 = dark ? const Color(0xFF3A3D44) : const Color(0xFF8F8A80);
+  final bw = dark ? 1.0 : 1.5;
   final scheme = ColorScheme.fromSeed(seedColor: ac, brightness: b).copyWith(
     primary: ac,
     onPrimary: bg,
@@ -55,29 +56,29 @@ ThemeData _theme(Brightness b) {
     surfaceContainerHigh: sf,
     error: dark ? const Color(0xFFF07D76) : const Color(0xFFC2453C),
     outline: line2,
-    onSurfaceVariant: dark ? null : const Color(0xFF857A6A),
+    onSurfaceVariant: dark ? null : const Color(0xFF7A6D5A),
   );
   // В светлой теме шрифт на ступень жирнее.
   final typo = Typography.material2021(platform: TargetPlatform.android);
   final text = dark ? typo.white : _bolder(typo.black.apply(bodyColor: ink, displayColor: ink));
-  final border = OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: line));
+  final border = OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: line, width: bw));
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
     textTheme: text,
     scaffoldBackgroundColor: bg,
-    dividerColor: line,
+    dividerColor: dark ? line : const Color(0xFFD6C9AF),
     appBarTheme: AppBarTheme(backgroundColor: bg, surfaceTintColor: Colors.transparent, elevation: 0),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: sf,
       border: border,
       enabledBorder: border,
-      focusedBorder: border.copyWith(borderSide: BorderSide(color: ac)),
+      focusedBorder: border.copyWith(borderSide: BorderSide(color: ac, width: bw)),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(side: BorderSide(color: line), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+      style: OutlinedButton.styleFrom(side: BorderSide(color: line, width: bw), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
     ),
     // Правило цвета: кнопки без заливки — тонкая рамка, синим только значок или слово.
     filledButtonTheme: FilledButtonThemeData(
@@ -85,13 +86,13 @@ ThemeData _theme(Brightness b) {
         backgroundColor: Colors.transparent,
         foregroundColor: ink,
         disabledBackgroundColor: Colors.transparent,
-        side: BorderSide(color: line2),
+        side: BorderSide(color: line2, width: bw),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     ),
     chipTheme: ChipThemeData(
       color: WidgetStateProperty.all(Colors.transparent),
-      side: WidgetStateBorderSide.resolveWith((s) => BorderSide(color: s.contains(WidgetState.selected) ? ac : line2)),
+      side: WidgetStateBorderSide.resolveWith((s) => BorderSide(color: s.contains(WidgetState.selected) ? ac : line2, width: bw)),
       labelStyle: TextStyle(color: ink.withValues(alpha: 0.7)),
       secondaryLabelStyle: TextStyle(color: ac),
       showCheckmark: false,
@@ -394,7 +395,9 @@ class _ShellState extends State<Shell> {
             ),
             // У менеджера «+» нет: операции кассы — кнопками на главной, «Взял / Положил» — в пространстве «Сотрудник».
             floatingActionButton: null,
-            bottomNavigationBar: NavigationBar(
+            bottomNavigationBar: DecoratedBox(
+              decoration: BoxDecoration(border: isLight(context) ? Border(top: BorderSide(color: edgeC(context), width: edgeW(context))) : null),
+              child: NavigationBar(
               selectedIndex: tab,
               onDestinationSelected: (i) => setState(() => tab = i),
               destinations: [
@@ -404,6 +407,7 @@ class _ShellState extends State<Shell> {
                     label: tx(t.$1),
                   ),
               ],
+            ),
             ),
           );
         },
@@ -448,7 +452,7 @@ class SpaceSwitch extends StatelessWidget {
             onTap: () => store.setSpace(v),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-              child: Center(child: Tx(label, textAlign: TextAlign.center, softWrap: true, style: TextStyle(fontSize: 15, fontWeight: on ? FontWeight.w500 : FontWeight.w400, height: 1.2, color: on ? c.primary : c.onSurface.withValues(alpha: 0.6)))),
+              child: Center(child: Tx(label, textAlign: TextAlign.center, softWrap: true, style: TextStyle(fontSize: 15, fontWeight: on ? kMid : FontWeight.w400, height: 1.2, color: on ? c.primary : c.onSurface.withValues(alpha: 0.6)))),
             ),
           ),
         ),
@@ -456,11 +460,11 @@ class SpaceSwitch extends StatelessWidget {
     }
 
     return Container(
-      decoration: BoxDecoration(border: Border.all(color: c.outline.withValues(alpha: 0.6)), borderRadius: BorderRadius.circular(24)),
+      decoration: BoxDecoration(border: Border.all(color: isLight(context) ? edgeC(context) : c.outline.withValues(alpha: 0.6), width: edgeW(context)), borderRadius: BorderRadius.circular(24)),
       child: IntrinsicHeight(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           seg('work', work, const BorderRadius.horizontal(left: Radius.circular(23))),
-          VerticalDivider(width: 1, thickness: 1, color: c.outline.withValues(alpha: 0.6)),
+          VerticalDivider(width: 1, thickness: edgeW(context), color: isLight(context) ? edgeC(context) : c.outline.withValues(alpha: 0.6)),
           seg('self', self, const BorderRadius.horizontal(right: Radius.circular(23))),
         ]),
       ),

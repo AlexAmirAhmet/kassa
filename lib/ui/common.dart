@@ -55,7 +55,7 @@ class H2 extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 26, bottom: 8),
-        child: Tx(text, style: TextStyle(color: muted(context), fontSize: 15, fontWeight: FontWeight.w500)),
+        child: Tx(text, style: TextStyle(color: muted(context), fontSize: 15, fontWeight: kMid)),
       );
 }
 
@@ -105,7 +105,7 @@ class TwoLine extends StatelessWidget {
   const TwoLine(this.title, [this.sub, Key? key]) : super(key: key);
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Tx(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, height: 1.35)),
+        Tx(title, style: TextStyle(fontSize: 15, fontWeight: kMid, height: 1.35)),
         if (sub != null && sub!.isNotEmpty) Tx(sub!, style: TextStyle(color: muted(context), fontSize: 13)),
       ]);
 }

@@ -81,7 +81,7 @@ class _ResetScreenState extends State<ResetScreen> {
                 child: ExpansionTile(
                   shape: const Border(),
                   collapsedShape: const Border(),
-                  title: Tx(i.$1, style: const TextStyle(fontWeight: FontWeight.w500)),
+                  title: Tx(i.$1, style: TextStyle(fontWeight: kMid)),
                   childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
                   expandedAlignment: Alignment.centerLeft,
                   children: [Tx(i.$2, style: const TextStyle(fontSize: 14, height: 1.45))],
@@ -113,7 +113,7 @@ class _ResetScreenState extends State<ResetScreen> {
           ),
           if (ck) ...[
             const Divider(),
-            Tx('Вы точно хотите всё сбросить?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: red)),
+            Tx('Вы точно хотите всё сбросить?', style: TextStyle(fontSize: 17, fontWeight: kMid, color: red)),
             const SizedBox(height: 4),
             const Muted('Впишите слово СБРОС'),
             const SizedBox(height: 8),
@@ -333,7 +333,7 @@ class _McpBlockState extends State<McpBlock> {
             child: ExpansionTile(
               shape: const Border(),
               collapsedShape: const Border(),
-              title: Tx(i.$1, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 15)),
+              title: Tx(i.$1, style: TextStyle(fontWeight: kMid, fontSize: 15)),
               childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
               expandedAlignment: Alignment.centerLeft,
               children: [Tx(i.$2, style: const TextStyle(fontSize: 14, height: 1.45))],

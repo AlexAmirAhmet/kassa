@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../models.dart';
 import '../store.dart';
 import 'common.dart';
+import 'frame.dart';
 
 // Отчёты Excel: собираются сами на сервере, финменеджер утверждает, CEO видит архив.
 
@@ -205,12 +206,27 @@ void xlsSheet(BuildContext context, Xls x) {
       }
     }
 
+    String sel = 'В кассу';
     return StatefulBuilder(
       builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Tx(x.label, style: const TextStyle(fontSize: 22)),
         Muted('${day(x.s)} — ${day(x.e)}'),
-        const SizedBox(height: 10),
-        const Muted('Три листа: «Сводка» (было, пришло, ушло, стало), «Операции», «Люди».', size: 13),
+        const SizedBox(height: 12),
+        // Листы в файле (утверждённое демо 27.12): «В кассу» и «Из кассы» — просмотр прямо здесь.
+        const Muted('Листы в файле', size: 13),
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final n in const ['Сводка', 'Операции', 'В кассу', 'Из кассы', 'Люди', 'Займы'])
+            ChoiceChip(
+              label: Row(mainAxisSize: MainAxisSize.min, children: [
+                Tx(n),
+                if (n == 'В кассу' || n == 'Из кассы') Padding(padding: const EdgeInsets.only(left: 4), child: Tx('новый', style: TextStyle(fontSize: 11, color: factGreen(c)))),
+              ]),
+              selected: sel == n,
+              onSelected: (_) => set(() => sel = n),
+            ),
+        ]),
+        XlsPreview(x, sel),
         const SizedBox(height: 16),
         if (x.st == 'wait') ...[
           if (store.isTreasurer)
@@ -277,4 +293,60 @@ void archSheet(BuildContext context, Arch x) {
       ],
     ]);
   });
+}
+
+
+/// Короткий просмотр листа «В кассу» или «Из кассы» по данным в телефоне (как в файле: без обменов).
+class XlsPreview extends StatelessWidget {
+  final Xls x;
+  final String sheetName;
+  const XlsPreview(this.x, this.sheetName, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final inn = sheetName == 'В кассу';
+    if (sheetName != 'В кассу' && sheetName != 'Из кассы') {
+      return Padding(padding: const EdgeInsets.only(top: 10), child: Muted(txf('Лист «{0}» открывается в файле.', [tx(sheetName)]), size: 13));
+    }
+    final d = store.data;
+    final rows = <(Op, Amt)>[];
+    final tot = <String, double>{};
+    for (final o in d.ops.where((o) => o.active && !o.legacy && o.type != T.exch && o.type != T.open && o.t >= x.s && o.t <= x.e).toList()..sort((a, b) => a.t.compareTo(b.t))) {
+      for (final a in o.amt) {
+        if (a.a.abs() < 0.004) continue;
+        final inflow = !(o.retOf != null && o.rev == null) && a.a * (o.rev != null ? -1 : 1) > 0;
+        if (inflow != inn) continue;
+        rows.add((o, a));
+        tot[a.c] = (tot[a.c] ?? 0) + a.a;
+      }
+    }
+    final col = inn ? factGreen(context) : errC(context);
+    return Container(
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainer, border: Border.all(color: edgeC(context), width: edgeW(context)), borderRadius: BorderRadius.circular(14)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Tx(inn ? 'В кассу · приходы' : 'Из кассы · расходы', style: TextStyle(fontSize: 15, fontWeight: kMid)),
+        if (rows.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Muted('За этот период записей нет', size: 13)),
+        for (final (o, a) in rows.take(50))
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(width: 48, child: Muted('${two(dt(o.t).day)}.${two(dt(o.t).month)}', size: 13)),
+              Expanded(child: Tx(d.title(o), style: const TextStyle(fontSize: 14))),
+              const SizedBox(width: 8),
+              Tx(money(a.a, a.c, sign: true), style: TextStyle(fontSize: 14, color: col)),
+            ]),
+          ),
+        if (rows.length > 50) Muted(txf('Ещё {0} — в файле', [rows.length - 50]), size: 13),
+        if (tot.isNotEmpty) ...[
+          Divider(color: edgeC(context)),
+          Row(children: [
+            Expanded(child: Tx('Итого', style: TextStyle(fontWeight: kMid))),
+            Tx(tot.entries.map((e) => money(e.value, e.key, sign: true)).join(' · '), style: TextStyle(color: col, fontWeight: kMid)),
+          ]),
+        ],
+      ]),
+    );
+  }
 }
