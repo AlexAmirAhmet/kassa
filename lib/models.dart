@@ -2,7 +2,10 @@ import 'i18n_core.dart';
 
 // Данные и расчёты кассы. Без Flutter, чтобы легко тестировать.
 
-const curLabels = {'TMT': 'ман', 'USD': r'$', 'RUB': '₽'};
+const curLabels = {'TMT': 'ман', 'USD': r'$', 'RUB': '₽', 'EUR': '€'};
+
+/// Валюты в поле суммы: листаются свайпом в этом порядке.
+const kCurs = ['TMT', 'USD', 'RUB', 'EUR'];
 String cl(String c) => tx(curLabels[c] ?? c);
 
 String fmtNum(double v) {

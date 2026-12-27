@@ -249,14 +249,7 @@ class _LoanCardScreenState extends State<LoanCardScreen> {
               for (final p in d.loanPays(l)) hist(p, false),
               if (rest > 0 && canLoan) ...[
                 const FieldLabel('Вернуть часть'),
-                TextField(
-                  controller: pay,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w300),
-                  decoration: InputDecoration(hintText: tx('сумма'), suffixText: cl(c)),
-                  onChanged: (_) => err.isEmpty ? null : setState(() => err = ''),
-                ),
-                if (l.retAny) Chips(opts: const ['USD', 'TMT'], value: c, label: cl, onSel: (v) => setState(() => pc = v)),
+                MoneyField(pay, c, (v) => setState(() => pc = v), curs: l.retAny ? [lc, for (final x in kCurs) if (x != lc) x] : [lc], onChanged: (_) => err.isEmpty ? null : setState(() => err = '')),
                 if (l.retAny && c != lc) Padding(padding: const EdgeInsets.only(top: 6), child: Muted(txf('Остаток в {0} по курсу дня ≈ {1}', [cl(c), fmtNum(restIn)]), size: 13)),
                 if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Tx(err, style: TextStyle(color: errC(context)))),
                 const SizedBox(height: 8),

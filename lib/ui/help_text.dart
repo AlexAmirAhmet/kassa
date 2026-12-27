@@ -15,8 +15,8 @@ Vault — учёт наличных главного сейфа. Каждое д
     'employee': r'''## Сотрудник
 На главной — «Мой долг», «Подотчёт» и две кнопки: «Диктофон» и «Записать». Пока заявку не подтвердили, она «ждёт подтверждения».
 - «Записать» → «Себе»: «Беру в долг» (сумма и срок возврата), «Возвращаю» долг или «Зарплата».
-- «Записать» → «Не себе» → «Взял» → «На работу»: «Чек сейчас» — сразу расход компании; «Чек потом» — подотчёт, висит на вас до отчёта.
-- «Не себе» → «Взял» → «Для другого»: для CEO и семьи — без долга; для коллеги — долг ляжет на него, когда он нажмёт «Подтверждаю: получил».
+- «Записать» → «Не себе» → «Взял» → «Для работы»: «Чек сейчас» — сразу расход компании; «Чек потом» — подотчёт, висит на вас до отчёта.
+- «Не себе» → «Взял» → «Для другого»: «CEO и семья» — без долга. Для любого другого человека впишите имя и нажмите галочку: деньги висят на вас, пока не отчитаетесь.
 - «Не себе» → «Положил»: «Остаток с работы» (выберите расход — сумма подставится сама), «Выручка» или «Другое».
 - Везде есть «Контекст» и «+ пункт»: что купили и почём. Если сдачу принесли сразу со списком — под суммой покупок нажмите «Вернули сразу», расход закроется одной записью. Серая стрелка у записи открывает связанную операцию (расход ↔ возврат, исправление, обмен).
 - Отчёт по подотчёту: нажмите плитку «Подотчёт» → сколько потратили по чеку и сколько вернули. Без фото чека отчёт не сохранится.
@@ -103,7 +103,7 @@ Vault — baş seýfdäki nagt pulyň hasaby. Pulyň her hereketi şol bada tele
 Baş sahypada — «Meniň bergim», «Hasabat puly» we iki düwme: «Diktofon» we «Ýaz». Haýyş tassyklanýança «tassyklanmagyna garaşýar».
 - «Ýaz» → «Özüme»: «Karz alýaryn» (mukdar we gaýtarmak möhleti), bergini «Gaýtarýaryn» ýa-da «Aýlyk».
 - «Ýaz» → «Özüme däl» → «Aldy» → «Iş üçin»: «Çek häzir» — şol bada kompaniýanyň çykdajysy; «Çek soňra» — hasabat puly, hasabata çenli siziň üstüňizde.
-- «Özüme däl» → «Aldy» → «Başga biri üçin»: CEO we maşgalasy üçin — bergisiz; kärdeş üçin — ol «Tassyklaýaryn: aldym» basanda bergi onuň üstüne geçer.
+- «Özüme däl» → «Aldy» → «Başga biri üçin»: «CEO we maşgalasy» — bergisiz. Islendik başga adam üçin adyny ýazyň we belligi basyň: hasabat berýänçäňiz pul siziň üstüňizde durýar.
 - «Özüme däl» → «Goýdy»: «Işden galyndy» (çykdajyny saýlaň — mukdar özi goýlar), «Girdeji» ýa-da «Başga».
 - Hemme ýerde «Kontekst» we «+ bölüm» bar: näme satyn alyndy we näçä. Galyndyny sanaw bilen bile getiren bolsalar — satyn alnanlaryň jeminiň aşagynda «Şol bada gaýtardy» basyň, çykdajy bir ýazgy bilen ýapylar. Ýazgynyň ýanyndaky çal ok bagly amaly açýar (çykdajy ↔ gaýtarym, düzediş, çalyşmak).
 - Hasabat puly boýunça hasabat: «Hasabat puly» plitkasyna basyň → çek boýunça näçe harçlandy we näçe gaýtaryldy. Çegiň suraty bolmasa hasabat ýazylmaz.
@@ -190,7 +190,7 @@ Vault is the cash ledger of the main safe. Every money movement is recorded righ
 Home shows «My debt», «Advance» and two buttons: «Voice recorder» and «Record». Until a request is confirmed, it is «awaiting confirmation».
 - «Record» → «For myself»: «Borrowing» (amount and repay-by date), «Repaying» a debt, or «Salary».
 - «Record» → «Not for myself» → «Took» → «For work»: «Receipt now» — a company expense right away; «Receipt later» — an advance that stays on you until you report.
-- «Not for myself» → «Took» → «For someone else»: for the CEO and family — no debt; for a colleague — the debt goes to them once they tap «I confirm: received».
+- «Not for myself» → «Took» → «For someone else»: «CEO and family» — no debt. For anyone else type the name and tap the tick: the money stays on you until you report.
 - «Not for myself» → «Put in»: «Remainder from work» (pick the expense — the amount fills in), «Revenue» or «Other».
 - Every form has «Context» and «+ item»: what was bought and for how much. If the change came back together with the list — tap «Returned right away» under the purchases total, and the expense closes in one record. The grey arrow by a record opens the linked operation (expense ↔ return, correction, exchange).
 - Advance report: tap the «Advance» tile → how much was spent by receipt and how much returned. Without a receipt photo the report won't save.
@@ -277,7 +277,7 @@ Vault — bosh seyfdagi naqd pul hisobi. Pulning har bir harakati darhol telefon
 Bosh sahifada — «Mening qarzim», «Hisobdor» va ikki tugma: «Diktofon» va «Yozish». Soʻrov tasdiqlanmaguncha u «tasdiqlashni kutmoqda».
 - «Yozish» → «Oʻzimga»: «Qarzga olaman» (summa va qaytarish muddati), qarzni «Qaytaraman» yoki «Maosh».
 - «Yozish» → «Oʻzimga emas» → «Oldi» → «Ish uchun»: «Chek hozir» — darhol kompaniya xarajati; «Chek keyin» — hisobdor pul, hisobotgacha sizda turadi.
-- «Oʻzimga emas» → «Oldi» → «Boshqa odam uchun»: CEO va oilasi uchun — qarzsiz; hamkasb uchun — u «Tasdiqlayman: oldim» ni bosganda qarz unga oʻtadi.
+- «Oʻzimga emas» → «Oldi» → «Boshqa odam uchun»: «CEO va oilasi» — qarzsiz. Boshqa har qanday odam uchun ismini yozing va belgini bosing: hisobot berguningizcha pul sizda turadi.
 - «Oʻzimga emas» → «Qoʻydi»: «Ishdan qoldiq» (xarajatni tanlang — summa oʻzi qoʻyiladi), «Tushum» yoki «Boshqa».
 - Hamma joyda «Kontekst» va «+ band» bor: nima va qanchaga sotib olindi. Qaytimni roʻyxat bilan birga olib kelishsa — xaridlar summasi ostida «Darhol qaytarildi» ni bosing, xarajat bitta yozuv bilan yopiladi. Yozuv yonidagi kulrang strelka bogʻliq amalni ochadi (xarajat ↔ qaytarish, tuzatish, almashtirish).
 - Hisobdor pul boʻyicha hisobot: «Hisobdor» plitkasini bosing → chek boʻyicha qancha sarflandi va qancha qaytarildi. Chek suratisiz hisobot saqlanmaydi.

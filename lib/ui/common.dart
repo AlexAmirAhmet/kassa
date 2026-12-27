@@ -761,3 +761,108 @@ class LinkIcon extends StatelessWidget {
         child: Padding(padding: const EdgeInsets.all(6), child: Icon(Icons.subdirectory_arrow_right, size: 16, color: muted(context))),
       );
 }
+
+/// Поле суммы (утверждённое демо 27.12): одна рамка, справа за тонкой чертой валюта.
+/// Свайп по валюте вверх — следующая (ман → $ → ₽ → €), вниз — предыдущая; всегда ровно на одну.
+class MoneyField extends StatefulWidget {
+  final TextEditingController ctl;
+  final String cur;
+  final ValueChanged<String> onCur;
+  final List<String> curs;
+  final String Function(String)? label;
+  final ValueChanged<String>? onChanged;
+  const MoneyField(this.ctl, this.cur, this.onCur, {super.key, this.curs = kCurs, this.label, this.onChanged});
+  @override
+  State<MoneyField> createState() => _MoneyFieldState();
+}
+
+class _MoneyFieldState extends State<MoneyField> {
+  final _focus = FocusNode();
+  double _dy = 0;
+  int _dir = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _step(int d) {
+    final l = widget.curs;
+    if (l.length < 2) return;
+    final i = l.indexOf(widget.cur);
+    final n = l[((i < 0 ? 0 : i) + d + l.length) % l.length];
+    setState(() => _dir = d);
+    widget.onCur(n);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final lab = widget.label ?? cl;
+    const big = TextStyle(fontSize: 26, fontWeight: FontWeight.w300);
+    return Container(
+      height: 60,
+      decoration: BoxDecoration(
+        border: Border.all(color: _focus.hasFocus ? c.primary : c.outline.withValues(alpha: 0.6)),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Center(
+              child: TextField(
+                controller: widget.ctl,
+                focusNode: _focus,
+                onChanged: widget.onChanged,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                style: big,
+                decoration: InputDecoration.collapsed(hintText: '0', hintStyle: big.copyWith(color: muted(context))),
+              ),
+            ),
+          ),
+        ),
+        Container(width: 1, margin: const EdgeInsets.symmetric(vertical: 12), color: c.outline.withValues(alpha: 0.6)),
+        Semantics(
+          label: tx('Валюта, свайп вверх или вниз'),
+          value: lab(widget.cur),
+          onIncrease: widget.curs.length > 1 ? () => _step(1) : null,
+          onDecrease: widget.curs.length > 1 ? () => _step(-1) : null,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onVerticalDragStart: (_) => _dy = 0,
+            onVerticalDragUpdate: (d) => _dy += d.delta.dy,
+            onVerticalDragEnd: (_) {
+              if (_dy.abs() >= 12) _step(_dy < 0 ? 1 : -1);
+              _dy = 0;
+            },
+            child: SizedBox(
+              width: 88,
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                ClipRect(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 160),
+                    transitionBuilder: (w, a) => SlideTransition(
+                      position: Tween<Offset>(begin: Offset(0, _dir > 0 ? 0.6 : -0.6), end: Offset.zero).animate(a),
+                      child: FadeTransition(opacity: a, child: w),
+                    ),
+                    child: Text(lab(widget.cur), key: ValueKey(widget.cur), style: big),
+                  ),
+                ),
+                if (widget.curs.length > 1) Padding(padding: const EdgeInsets.only(left: 4), child: Icon(Icons.unfold_more, size: 16, color: muted(context))),
+              ]),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+

@@ -11,7 +11,7 @@ import 'op_form.dart';
 
 // «Записать» у сотрудника: «Себе» (долг, возврат) и «Не себе» (на работу, для другого, положил).
 
-const kCur2 = ['TMT', 'USD'];
+const kCur2 = kCurs;
 
 /// Кнопка выбора со значком: «Себе», «Не себе».
 class ChoiceButton extends StatelessWidget {
@@ -67,13 +67,7 @@ class AmountField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const FieldLabel('Сумма'),
-        TextField(
-          controller: ctl,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w300),
-          decoration: const InputDecoration(hintText: '0'),
-        ),
-        Chips(opts: kCur2, value: cur, label: cl, onSel: onCur),
+        MoneyField(ctl, cur, onCur),
       ]);
 }
 
@@ -225,9 +219,10 @@ class NotSelfForm extends StatefulWidget {
 }
 
 class _NotSelfFormState extends State<NotSelfForm> {
-  final a = TextEditingController(), note = TextEditingController();
+  final a = TextEditingController(), note = TextEditingController(), forName = TextEditingController();
   final items = <(TextEditingController, TextEditingController)>[];
-  String dir = 'take', cur = 'TMT', kind = 'work', chk = 'now', forWho = 'ceo', src = 'left', dirn = directions.first, err = '';
+  final own = <String>[]; // «Для другого»: вписанные и утверждённые галочкой имена
+  String dir = 'take', cur = 'TMT', kind = 'work', chk = 'now', forWho = 'ceo', src = 'left', dirn = directions.first, err = '', nameErr = '';
   String? photo, left; // left — расход, по которому возвращаю остаток
   bool saving = false, retNow = false;
 
@@ -275,13 +270,13 @@ class _NotSelfFormState extends State<NotSelfForm> {
           ..via = me
           ..dir = 'out'
           ..kind = 'Без возврата';
-      } else {
-        final due = DateTime.now().add(const Duration(days: 7));
+      } else if (own.contains(forWho)) {
+        // Человек не из списка: деньги висят на взявшем, пока он не отчитается (как «Не из списка» у менеджера).
         o
-          ..who = forWho
-          ..via = me
-          ..pur = 'Личное'
-          ..due = DateTime(due.year, due.month, due.day, 23, 59).millisecondsSinceEpoch;
+          ..pur = 'Подотчёт'
+          ..note = ['для: $forWho', if (note.text.trim().isNotEmpty) note.text.trim()].join(' · ');
+      } else {
+        return setState(() => err = tx('Выберите, для кого, или впишите имя и нажмите галочку'));
       }
     } else {
       if (src == 'left' && _open.isNotEmpty) {
@@ -371,15 +366,16 @@ class _NotSelfFormState extends State<NotSelfForm> {
   Widget build(BuildContext context) {
     final d = store.data, me = store.me;
     final ceo = d.firstWith('ceo');
-    final mates = d.ranked(d.people.where((p) => p.st == 'on' && p.id != me && p.rights != 'ceo'));
-    final whoOpts = [if (ceo != null && ceo.id != me) 'ceo', for (final p in mates) p.id];
+    // Утверждённое демо 27.12: только «CEO и семья» и любое имя, вписанное и утверждённое галочкой.
+    final whoOpts = [if (ceo != null && ceo.id != me) 'ceo', ...own];
     if (whoOpts.isNotEmpty && !whoOpts.contains(forWho)) forWho = whoOpts.first;
+    if (whoOpts.isEmpty) forWho = '';
     final open = _open;
     final f = <Widget>[];
     if (dir == 'take') {
       f.addAll([
         AmountField(a, cur, (v) => setState(() => cur = v)),
-        Chips(opts: const ['work', 'other', 'exch'], value: kind, label: (k) => k == 'work' ? tx('На работу') : (k == 'other' ? 'Для другого' : 'На обмен'), onSel: (v) => setState(() => kind = v)),
+        Chips(opts: const ['work', 'other', 'exch'], value: kind, label: (k) => k == 'work' ? tx('Для работы') : (k == 'other' ? 'Для другого' : 'На обмен'), onSel: (v) => setState(() => kind = v)),
       ]);
       if (kind == 'exch') {
         f.addAll([
@@ -408,13 +404,53 @@ class _NotSelfFormState extends State<NotSelfForm> {
           ],
         ]);
       } else {
-        String label(String k) => k == 'ceo' ? 'CEO и семья' : d.nm(k);
+        String label(String k) => k == 'ceo' ? 'CEO и семья' : k;
+        void approve() {
+          final n = forName.text.trim();
+          if (n.isEmpty) return setState(() => nameErr = tx('Напишите имя'));
+          setState(() {
+            if (n.toLowerCase() == tx('CEO и семья').toLowerCase() && ceo != null && ceo.id != me) {
+              forWho = 'ceo';
+            } else {
+              if (!own.contains(n)) own.add(n);
+              forWho = n;
+            }
+            forName.clear();
+            nameErr = '';
+            err = '';
+          });
+        }
+
         f.addAll([
-          if (whoOpts.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Некому: в списке пока никого нет')) else Chips(opts: whoOpts, value: forWho, label: label, onSel: (v) => setState(() => forWho = v)),
-          if (whoOpts.isNotEmpty)
+          if (whoOpts.isNotEmpty) Chips(opts: whoOpts, value: forWho, label: label, onSel: (v) => setState(() => forWho = v)),
+          const FieldLabel('Другой человек'),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: forName,
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => approve(),
+                onChanged: (_) => nameErr.isEmpty ? null : setState(() => nameErr = ''),
+                decoration: InputDecoration(hintText: tx('имя')),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 52,
+              height: 52,
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(padding: EdgeInsets.zero, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                onPressed: approve,
+                child: Icon(Icons.check, color: accent(context), semanticLabel: tx('Утвердить имя')),
+              ),
+            ),
+          ]),
+          if (nameErr.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Tx(nameErr, style: TextStyle(fontSize: 13, color: errC(context)))),
+          if (forWho.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Muted(forWho == 'ceo' ? 'Без возврата · на вас долга нет' : txf('Долг ляжет на {0}, когда он нажмёт «получил»', [d.nm(forWho)]), size: 13),
+              child: Muted(forWho == 'ceo' ? 'Без возврата · на вас долга нет' : txf('{0} не из списка: деньги висят на вас, пока не отчитаетесь', [forWho]), size: 13),
             ),
           const FieldLabel('Контекст'),
           TextField(controller: note, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: tx('по желанию'))),
