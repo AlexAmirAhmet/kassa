@@ -46,6 +46,16 @@ main{max-width:760px;margin:0 auto;padding:12px 16px 48px}
 .x{text-decoration:line-through;color:var(--mu)}
 .k{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
 .k button{text-align:left;padding:10px;border-radius:12px}
+.amt{display:flex;align-items:stretch;border:1px solid var(--line2);border-radius:10px;height:60px}
+.amt:focus-within{border-color:var(--ac)}
+.amt input{border:0;border-radius:10px;font-size:26px;font-weight:300;flex:1;min-width:0;padding:0 14px;outline:none;background:transparent}
+.amt .sep{width:1px;background:var(--line2);margin:12px 0}
+.amt .cur{touch-action:none;user-select:none;-webkit-user-select:none;cursor:ns-resize;width:84px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:26px;font-weight:300;outline:none}
+.amt .cur:focus-visible{color:var(--ac)}
+.amt .cur span{display:inline-block;min-width:34px;text-align:center}
+.cup{animation:cu .16s ease-out}.cdn{animation:cd .16s ease-out}
+@keyframes cu{from{transform:translateY(14px);opacity:.2}to{transform:none;opacity:1}}
+@keyframes cd{from{transform:translateY(-14px);opacity:.2}to{transform:none;opacity:1}}
 </style>
 <header>
 <h1>Vault — утверждённые демо</h1>
@@ -64,6 +74,7 @@ const chips=(k,list,val)=>'<div class="chips" role="group">'+list.map(o=>'<butto
 const DEMOS=[
  {id:'out-of-cash',name:'«Из кассы» — зачем берут деньги',st:'утверждено 25.12 · ждёт внедрения',note:'Шаг 1 у всех ролей — две кнопки «В кассу» и «Из кассы» (вместо «Взял/Положил», «Себе/Не себе», «Дал/Забрал»). Здесь шаг 2 внутри «Из кассы». Порядок пунктов утверждён: сотрудник — Расходы компании, На обмен, Для другого, Зарплата, Себе в долг; менеджер — то же, но «Вернуть долг компании» сразу после «На обмен», в формах есть «Записываю за»; CEO — как менеджер, последний пункт «Себе (без возврата)». «В кассу» ещё не разработано.',mount:outOfCash},
  {id:'people-journal',name:'Менеджер: «Люди | Журнал» в одной вкладке',st:'утверждено 25.12 · ждёт внедрения',note:'Внизу 5 вкладок: Главная, Заявки, Журнал, Связь, Ещё. Внутри — переключатель «Люди | Журнал», по умолчанию журнал: поиск и все фильтры, группы по дням, короткая строка «имя · время · сумма», нажатие раскрывает цель, комментарий и статус.',mount:peopleJournal},
+ {id:'for-other',name:'«Для другого» — любое имя · поле суммы с валютой',st:'утверждено 27.12 · ждёт внедрения',note:'«Не себе» → «Взял»: кнопки «Для работы», «Для другого», «На обмен». В «Для другого» только «CEO и семья» и поле «Другой человек» с галочкой: вписал имя, нажал галочку — имя выбрано; за человека не из списка деньги висят на взявшем, пока не отчитается. Поле суммы во всех формах: одна рамка, справа за тонкой чертой валюта, свайп вверх — следующая (ман → $ → ₽ → €), вниз — предыдущая, всегда ровно на одну, без окошка внутри поля.',mount:forOther},
  {id:'cash-loan',name:'Займ в кассу',st:'утверждено 25.12 с правками · ждёт внедрения',note:'Правки Сердара внесены: на главной только кнопка «Займ в кассу», без списка займов и сумм; имена «У кого заняли» и «Кто договорился» — только ручной ввод. Список займов — в окне «Займ в кассу» и строкой в «Заявки» → «Сводка».',mount:cashLoan}
 ];
 
@@ -200,6 +211,54 @@ function cashLoan(root){
   if(g('lPay'))g('lPay').oninput=()=>{g('lPerr').textContent=''};
  }
  init();
+}
+
+/* ---------- Для другого + поле суммы ---------- */
+const SVG_CHECK='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5l10-10"/></svg>';
+const SVG_SEL='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:var(--mu)"><path d="M8 9l4-4l4 4"/><path d="M16 15l-4 4l-4-4"/></svg>';
+function forOther(root){
+ const CUR=[['TMT','ман'],['USD','$'],['RUB','₽'],['EUR','€']];
+ let S={to:'ceo',own:[],typed:'',a:'',ci:0,err:'',nerr:''},rec=[];
+ const isOwn=v=>S.own.includes(v);
+ const hint=()=>S.to==='ceo'?'Без возврата · на вас долга нет':esc(S.to)+' не из списка: деньги висят на вас, пока не отчитаетесь';
+ function draw(){
+  const list=[['ceo','CEO и семья']].concat(S.own.map(n=>[n,n]));
+  root.innerHTML='<div class="ph"><div style="font-size:22px">Не себе</div>'+
+  '<div class="chips"><button aria-pressed="true">Взял</button><button>Положил</button></div>'+
+  '<label class="lb" for="foA" style="display:block">Сумма</label>'+
+  '<div class="amt"><input id="foA" type="text" inputmode="decimal" placeholder="0" autocomplete="off" value="'+esc(S.a)+'"><div class="sep" aria-hidden="true"></div>'+
+  '<div class="cur" id="foC" tabindex="0" role="spinbutton" aria-label="Валюта, свайп вверх или вниз" aria-valuetext="'+CUR[S.ci][1]+'"><span id="foV">'+CUR[S.ci][1]+'</span>'+SVG_SEL+'</div></div>'+
+  '<div class="chips"><button>Для работы</button><button aria-pressed="true">Для другого</button><button>На обмен</button></div>'+
+  '<div class="chips">'+list.map(o=>'<button data-to="'+esc(o[0])+'" aria-pressed="'+(S.to===o[0])+'">'+esc(o[1])+'</button>').join('')+'</div>'+
+  '<label class="lb" for="foN" style="display:block">Другой человек</label>'+
+  '<div style="display:flex;gap:8px;align-items:center"><input id="foN" type="text" placeholder="имя" value="'+esc(S.typed)+'" aria-describedby="foNe"><button id="foOk" aria-label="Утвердить имя" style="min-width:48px;min-height:44px;color:var(--ac)">'+SVG_CHECK+'</button></div>'+
+  '<div id="foNe" class="err" aria-live="polite">'+S.nerr+'</div>'+
+  '<div class="mu" aria-live="polite" aria-atomic="true">'+hint()+'</div>'+
+  '<div class="lb">Контекст</div><input type="text" placeholder="по желанию">'+
+  '<div class="err" id="foE" aria-live="polite">'+S.err+'</div>'+
+  '<button id="foS" style="width:100%;margin-top:10px;min-height:48px;border-color:var(--ac);color:var(--ac)">Записать</button></div>'+
+  (rec.length?'<div style="max-width:440px;margin-top:10px"><div class="mu">Записано (демо)</div>'+rec.map(x=>'<div class="row" style="font-size:14px"><span>'+x[0]+'</span><span>'+x[1]+'</span></div>').join('')+'</div>':'');
+  const g=id=>root.querySelector('#'+id);
+  const c=g('foC'),cv=g('foV');
+  const step=d=>{S.ci=(S.ci+d+CUR.length)%CUR.length;cv.textContent=CUR[S.ci][1];cv.className='';void cv.offsetWidth;cv.className=d>0?'cup':'cdn';c.setAttribute('aria-valuetext',CUR[S.ci][1])};
+  let y0=null;
+  c.addEventListener('pointerdown',e=>{y0=e.clientY;c.setPointerCapture(e.pointerId)});
+  c.addEventListener('pointerup',e=>{if(y0===null)return;const dy=e.clientY-y0;y0=null;if(Math.abs(dy)>=12)step(dy<0?1:-1)});
+  c.addEventListener('pointercancel',()=>{y0=null});
+  let lock=false;c.addEventListener('wheel',e=>{e.preventDefault();if(lock)return;lock=true;step(e.deltaY>0?1:-1);setTimeout(()=>lock=false,400)},{passive:false});
+  c.onkeydown=e=>{if(e.key==='ArrowUp'){e.preventDefault();step(1)}if(e.key==='ArrowDown'){e.preventDefault();step(-1)}};
+  root.querySelectorAll('[data-to]').forEach(b=>b.onclick=()=>{S.to=b.dataset.to;draw()});
+  g('foA').oninput=e=>{e.target.value=e.target.value.replace(/[^0-9.,\s]/g,'');S.a=e.target.value;g('foE').textContent='';S.err=''};
+  g('foN').oninput=e=>{S.typed=e.target.value;g('foNe').textContent='';S.nerr=''};
+  g('foN').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();g('foOk').click()}};
+  g('foOk').onclick=()=>{const n=S.typed.trim();if(!n){S.nerr='Напишите имя';draw();return}
+   if(n.toLowerCase()==='ceo и семья'){S.to='ceo'}else{if(!isOwn(n))S.own.push(n);S.to=n}
+   S.typed='';draw()};
+  g('foS').onclick=()=>{const v=parseFloat(String(S.a).replace(',','.').replace(/\s/g,''));if(!(v>0)){S.err='Введите сумму';draw();return}
+   const amt='−'+fm(v)+' '+CUR[S.ci][1];
+   rec.unshift([S.to==='ceo'?'для CEO и семьи · без возврата':'для: '+esc(S.to)+' · на вас',amt]);S.a='';draw()};
+ }
+ draw();
 }
 
 route();
