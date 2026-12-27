@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../store.dart';
 import 'common.dart';
+import 'frame.dart';
 import 'emp_forms.dart';
 
 // Займ в кассу (утверждённое демо 25.12): компания берёт в долг, возвращает частями.
@@ -24,7 +25,7 @@ String loansOwedTxt(AppData d) {
 /// Займы может записывать и возвращать только финансовый менеджер (в своём пространстве).
 bool get canLoan => store.isTreasurer && !store.selfSpace;
 
-void openLoans(BuildContext context) => Navigator.push(context, MaterialPageRoute(builder: (_) => const LoanScreen()));
+void openLoans(BuildContext context) => Navigator.push(context, VRoute(builder: (_) => const LoanScreen()));
 
 class LoanScreen extends StatelessWidget {
   const LoanScreen({super.key});
@@ -41,7 +42,7 @@ class LoanScreen extends StatelessWidget {
               if (canLoan)
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NewLoanScreen())),
+                  onPressed: () => Navigator.push(context, VRoute(builder: (_) => const NewLoanScreen())),
                   icon: const Icon(Icons.add),
                   label: const Tx('Новый займ'),
                 ),
@@ -49,7 +50,7 @@ class LoanScreen extends StatelessWidget {
               if (open.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Muted('Открытых займов нет')),
               for (final l in open)
                 LineRow(
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LoanCardScreen(l.id))),
+                  onTap: () => Navigator.push(context, VRoute(builder: (_) => LoanCardScreen(l.id))),
                   left: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Tx(l.lender ?? '', style: const TextStyle(fontSize: 16)),
                     _dueLine(context, l, short: true),
@@ -61,7 +62,7 @@ class LoanScreen extends StatelessWidget {
                 ),
               for (final l in closed)
                 LineRow(
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LoanCardScreen(l.id))),
+                  onTap: () => Navigator.push(context, VRoute(builder: (_) => LoanCardScreen(l.id))),
                   left: Muted(txf('{0} · закрыт', [l.lender ?? ''])),
                   right: Muted(money(l.amt.first.a.abs(), l.amt.first.c)),
                 ),
@@ -235,7 +236,7 @@ class _LoanCardScreenState extends State<LoanCardScreen> {
               Muted(info),
               const SizedBox(height: 10),
               Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-                Flexible(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(money(rest, lc), style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w300)))),
+                Flexible(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(money(rest, lc), style: TextStyle(fontSize: 32, fontWeight: kThin)))),
                 const SizedBox(width: 8),
                 Muted(txf('осталось из {0}', [fmtNum(l.amt.first.a.abs())])),
               ]),

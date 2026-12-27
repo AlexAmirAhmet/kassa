@@ -4,7 +4,8 @@ const kHelp = <String, Map<String, String>>{
   'ru': {
     'invite': r'''## Как подключить нового человека
 - Ещё → Права доступа → нажмите на человека → «Пригласить по ссылке» → «Поделиться». Он получит ссылку на приложение и код приглашения.
-- Человек открывает ссылку, скачивает Vault, открывает его и нажимает «У меня приглашение».
+- Человек открывает ссылку, скачивает Vault, открывает его и нажимает «У меня приглашение». Или после установки снова открывает ссылку «код впишется сам» — Vault откроется с уже вписанным кодом.
+- Если код приглашения вставили не в то поле, Vault сам перенесёт его в «Код приглашения».
 - В поле «Код приглашения» он вписывает код из сообщения: 8 знаков с буквами. Не в поле из 6 цифр!
 - В «Придумайте код входа» и «Повторите код» он дважды пишет СВОЙ код из 6 цифр. Это не код телефона, его никому не говорят.
 - Нажимает «Войти по приглашению». Дальше он входит своим логином и этим кодом.
@@ -16,8 +17,10 @@ const kHelp = <String, Map<String, String>>{
 - Язык экрана входа меняется кнопками сверху.''',
     'all': r'''## Для всех
 Vault — учёт наличных главного сейфа. Каждое движение денег записывается сразу, с телефона.
-- Вход по отпечатку пальца или лицу. Спрашивается только после полного закрытия приложения. Запасной PIN: Ещё → Вход в приложение.
-- Язык: Ещё → Язык. Тема: Ещё → Тема (тёмная или светлая).
+- Вход по отпечатку пальца или лицу — по желанию: после первого входа Vault спросит один раз. Включить или выключить и запасной PIN: Ещё → Вход в приложение.
+- Язык: Ещё → Язык. Тема: Ещё → Тема оформления — окно по центру, выбор сразу видно на экране, «Утвердить» или «Отмена». Светлая тема — цвета слоновой кости.
+- «Назад» — полоса внизу экрана на всех внутренних экранах. В формах «← В кассу / ← Из кассы» — слева от «Записать».
+- Демо-режим: кнопка «Демо» вверху. Это копия вашего положения дел: края экрана мягко мерцают сиреневым, можно всё — записывать, подтверждать, утверждать, — но ничего не уходит в учёт. «Демо · выйти» — всё демо стирается, показывается настоящее.
 - Обновления: когда выходит новая версия, Vault сам покажет окно «Доступна версия» → «Обновить». Данные сохраняются.
 - Без интернета операции и фото чеков копятся в телефоне и уходят сами, когда появится связь.
 - Записи не удаляются. Ошибку исправляют через «Исправить ошибку» или «Запросить исправление».
@@ -54,9 +57,8 @@ Vault — учёт наличных главного сейфа. Каждое д
 - Ещё → Курсы валют: курс маната и других валют к доллару. Действует последний: курс дня или курс обмена.
 - Ещё → Начальные долги: кто сколько должен по старому учёту. Остаток сейфа не меняется.
 ## Каждый день
-- Главная: доллары (зелёные) и манаты (синие) — факт, что лежит в сейфе. Оранжевая «≈ сумма в $» — расчётная, по учётному курсу CEO. Курс дня («1 $ = …») вписывайте в любое время — он для обменов и подсказок; жёлтая рамка — курсу больше 4 часов, скачок больше 5 % приложение переспросит.
-- Главная: сумма в сейфе в $, справа курс «1 $ = …». Утром нажмите на курс и впишите курс дня — общая сумма пересчитается. Жёлтая рамка — сегодня курс ещё не вписан.
-- «Касса»: «В кассу» (выручка, с обмена, остаток, возврат долга, от CEO, из другой кассы, займ, другое), «Из кассы» (расходы компании, на обмен, вернуть долг компании, для другого, зарплата, себе в долг), «Обмен», «Зарплата» и ниже «Займ в кассу». В формах «Записываю за»: себя или другого человека — начните писать имя и выберите.
+- Главная: «В сейфе сейчас» — две плитки: доллары (зелёные) и манаты (синие), это факт. Под ними поле из двух частей: слева «всего ≈ … $» (оранжевое, расчётное, по учётному курсу CEO), справа «курс дня 1 $ = … ✎». Нажмите на поле — впишите курс дня. «курс дня · обновите» — курсу больше 4 часов; скачок больше 5 % приложение переспросит.
+- «Касса» — четыре плитки: «В кассу» (выручка, с обмена, остаток, возврат долга, от CEO, из другой кассы, займ, другое), «Из кассы» (расходы компании, на обмен, вернуть долг компании, для другого, зарплата, себе в долг), «Обмен», «Займ в кассу». В формах «Записываю за»: себя или другого человека — начните писать имя и выберите.
 - Заявки: сверху «Сводка» — ждут подтверждения, просрочки, подотчёт без отчёта, остаток расхода, ЗП без оклада, пересчёт, долг компании CEO. Ниже заявки: «Подтвердить» или «На уточнение» с вопросом. «Не оформлено» → «Напомнить оформить».
 - Ещё → Пересчёт сейфа: введите факт и сверьте с расчётом.
 - Журнал (вкладка внизу): сверху переключатель «Люди | Журнал». Журнал — поиск и фильтры, записи по дням, короткая строка «имя · время · сумма»; нажмите — цель, комментарий, статус, ещё раз — полная карточка. «Люди» — кто сколько должен; нажмите — личный долг, подотчёт, лимит и его записи.
@@ -76,7 +78,12 @@ Vault — учёт наличных главного сейфа. Каждое д
 ## Займ в кассу
 - Главная → «Займ в кассу» → «Новый займ»: у кого заняли и кто договорился (вписываете сами), сумма в ман или $, срок («Без срока» или «До даты»), как возвращать (в той же валюте или в другой по курсу дня), контекст, фото расписки. Деньги приходят в сейф.
 - Нажмите на займ: «Вернуть часть» (сколько угодно раз) или «Вернуть всё». Сумма уходит из сейфа, остаток пересчитывается, при нуле займ закрывается сам. Срок прошёл — жёлтым.
-- Сколько компания должна по займам — в «Заявки» → «Сводка» и в окне «Займ в кассу». В Excel займы и возвраты — отдельными строками и листом «Займы».''',
+- Сколько компания должна по займам — в «Заявки» → «Сводка» и в окне «Займ в кассу». В Excel займы и возвраты — отдельными строками и листом «Займы».
+## Передать должность
+- Ещё → «Передать должность»: «Кому» (начните писать имя), «До даты» (последний день замены) или «До отмены», комментарий. «Ознакомиться с правами и обязанностями» — что переходит; каждый пункт раскрывается.
+- Менеджер всегда один: с момента передачи за всё отвечает замещающий, его записи помечены «замещал …». Ваши права на паузе, в «Ещё» — карточка и «Вернуть должность». По последнему дню должность возвращается сама.
+## Уведомления
+- Приходят только вам: новая заявка, сотрудник ответил на вопрос, просьба исправить запись. Нажмите — откроется эта запись.''',
     'ceo': r'''## CEO
 Вся картина сейфа — на вкладке «Обзор». Подтверждать заявки не нужно: это делает финансовый менеджер. Свои личные деньги — в пространстве «Сотрудник».
 ## Обзор
@@ -97,8 +104,8 @@ Vault — учёт наличных главного сейфа. Каждое д
 - Ещё → Права доступа: права (Сотрудник, Финансовый менеджер, CEO, Администратор) выбираете только вы. В карточке человека: имя, должность, права, статус, «Пригласить по ссылке», «Выдать вход». Новых сотрудников добавляет финансовый менеджер.
 - Связь: номера, которые вносите вы, — стартовые для всех. Каждый может поменять их у себя в своей записной книжке, и тогда ваши правки у него уже не меняются.
 - Обращения: вопросы и ошибки от всех. Ответ увидит автор.
-- Сервер: связь, синхронизация, настройка «Новых людей утверждает CEO», сброс тестовых данных (только в тестовый период).
-- Ещё → Режим проверки: приложение глазами другого человека; каждое действие записывается как ваше. Войти — двойной тап по человеку (строка подсветится, внизу «Вы вошли как …»). В режиме проверки под именем серым «режим проверки», выйти — двойной тап по кнопке «↩ ваше имя» вверху.''',
+- Сервер: связь, синхронизация, настройка «Новых людей утверждает CEO». «Копия базы» → «Скачать копию» — файл всей базы в телефон; по воскресеньям Vault напомнит. «Сброс учёта» — только у вас, с инструкцией: галочка, «Вы точно хотите всё сбросить?», слово СБРОС. Перед сбросом сервер сам делает копию.
+- Ещё → Режим проверки: приложение глазами другого человека — только просмотр. Смотреть, открывать формы и нажимать можно, но на последнем шаге (записать, подтвердить, отправить, сохранить) — окно «Это не ваша территория», ничего не уходит; сервер тоже не принимает. Войти — двойной тап по человеку. Выйти — двойной тап по коралловой кнопке «↩ ваше имя» вверху.''',
   },
   'tk': {
     'invite': r'''## Täze adamy nädip birikdirmeli
@@ -115,8 +122,10 @@ Vault — учёт наличных главного сейфа. Каждое д
 - Giriş ekranynyň dili ýokardaky düwmeler bilen üýtgeýär.''',
     'all': r'''## Hemmeler üçin
 Vault — baş seýfdäki nagt pulyň hasaby. Pulyň her hereketi şol bada telefondan ýazylýar.
-- Giriş barmak yzy ýa-da ýüz bilen. Diňe programma doly ýapylandan soň soralýar. Ätiýaçlyk PIN: Ýene → Programma giriş.
-- Dil: Ýene → Dil. Tema: Ýene → Tema (garaňky ýa-da ýagty).
+- Barmak yzy ýa-da ýüz bilen giriş — islegiňize görä: ilkinji girişden soň Vault bir gezek sorar. Açmak ýa-da ýapmak we ätiýaçlyk PIN: Ýene → Programma giriş.
+- Dil: Ýene → Dil. Tema: Ýene → Tema — penjire ekranyň ortasynda, saýlanany derrew görýärsiňiz, «Tassykla» ýa-da «Goýbolsun». Ýagty tema — pil süňki reňkinde.
+- «Yza» — ähli içki ekranlarda aşakda zolak. Görnüşlerde «← Kassa / ← Kassadan» — «Ýaz» düwmesiniň çepinde.
+- Demo tertibi: ýokarda «Demo» düwmesi. Bu siziň ýagdaýyňyzyň nusgasy: ekranyň gyralary ýuwaşja benewşe öwüşginli ýalpyldaýar, hemme zat edip bolýar — ýazmak, tassyklamak — ýöne hasaba hiç zat düşmeýär. «Demo · çyk» — demo pozulýar, hakyky görkezilýär.
 - Täzelenmeler: täze wersiýa çykanda Vault özi «Wersiýa elýeterli» penjiresini görkezer → «Täzele». Maglumatlar saklanýar.
 - Internet bolmasa, amallar we çek suratlary telefonda toplanýar we aragatnaşyk bolanda özi gidýär.
 - Ýazgylar pozulmaýar. Ýalňyşlyk «Ýalňyşlygy düzet» ýa-da «Düzediş sora» arkaly düzedilýär.
@@ -153,9 +162,8 @@ Siz seýfiň hasabyny alyp barýarsyňyz: haýyşlary tassyklaýarsyňyz, hereke
 - Ýene → Walýuta kurslary: manadyň we beýleki walýutalaryň dollara kursy. Iň soňkusy hereket edýär: günüň kursy ýa-da çalyşmanyň kursy.
 - Ýene → Başlangyç bergiler: köne hasap boýunça kimiň näçe bergisi bar. Seýfiň galyndysy üýtgemeýär.
 ## Her gün
-- Baş sahypa: dollar (ýaşyl) we manat (gök) — seýfde ýatan hakyky pul. Mämişi «≈ jem $» — hasaplanan, CEO-nyň hasap kursy boýunça. Günüň kursuny («1 $ = …») islän wagtyňyz ýazyň — ol çalyşmak we maslahat üçin; sary gyra — kursa 4 sagatdan köp, 5 %-den uly bökük bolsa programma gaýtadan sorar.
-- Baş sahypa: seýfdäki jem $ bilen, sagda kurs «1 $ = …». Irden kursa basyň we günüň kursuny ýazyň — umumy jem täzeden hasaplanar. Sary gyra — şu gün kurs entek ýazylmadyk.
-- «Kassa»: «Kassa» (girdeji, çalyşmakdan, galyndy, bergini gaýtarmak, CEO-dan, başga kassadan, karz, başga), «Kassadan» (kompaniýanyň çykdajylary, çalyşmaga, kompaniýanyň bergisini gaýtar, başga biri üçin, aýlyk, özüme karz), «Çalyşmak», «Aýlyk» we aşakda «Kassa karz». Görnüşlerde «Kimiň adyndan ýazýaryn»: özüm ýa-da başga adam — adyny ýazyp başlaň we saýlaň.
+- Baş sahypa: «Häzir seýfde» — iki tagta: dollar (ýaşyl) we manat (gök), bu hakyky pul. Aşagynda iki bölekli meýdança: çepde «jemi ≈ … $» (mämişi, CEO-nyň hasap kursy boýunça), sagda «günüň kursy 1 $ = … ✎». Meýdança basyň — günüň kursuny ýazyň. «günüň kursy · täzeläň» — kursa 4 sagatdan köp.
+- «Kassa» — dört tagta: «Kassa» (girdeji, çalyşmakdan, galyndy, bergini gaýtarmak, CEO-dan, başga kassadan, karz, başga), «Kassadan» (kompaniýanyň çykdajylary, çalyşmaga, kompaniýanyň bergisini gaýtar, başga biri üçin, aýlyk, özüme karz), «Çalyşmak», «Kassa karz». Görnüşlerde «Kimiň adyndan ýazýaryn»: özüm ýa-da başga adam.
 - Haýyşlar: ýokarda «Jemleme» — tassyklanmagyna garaşýanlar, möhleti geçenler, hasabatsyz hasabat puly, çykdajynyň galyndysy, aýlyk mukdary bellenmedik aýlyk, gaýtadan sanamak, kompaniýanyň CEO-a bergisi. Aşakda haýyşlar: «Tassykla» ýa-da sorag bilen «Düşündirmäge». «Doly resmileşdirilmedi» → «Resmileşdirmegi ýatlat».
 - Ýene → Seýfi gaýtadan sanamak: hakykaty girizip, hasap bilen deňeşdiriň.
 - Žurnal (aşakdaky bölüm): ýokarda «Adamlar | Žurnal» geçirijisi. Žurnal — gözleg we süzgüçler, günler boýunça ýazgylar, gysga setir «at · wagt · mukdar»; basyň — maksat, teswir, ýagdaý, ýene basyň — doly kartoçka. «Adamlar» — kim näçe bergili; basyň — şahsy bergi, hasabat puly, çäk we onuň ýazgylary.
@@ -175,7 +183,12 @@ Tassyklanan ýazgy üýtgedilmeýär. Ony açyň → «Ýalňyşlygy düzet»:
 ## Kassa karz
 - Baş sahypa → «Kassa karz» → «Täze karz»: kimden karz alyndy we kim ylalaşdy (özüňiz ýazýarsyňyz), manat ýa-da $ mukdar, möhlet («Möhletsiz» ýa-da «Senä çenli»), nähili gaýtarmaly (şol walýutada ýa-da günüň hümmeti boýunça başgasynda), kontekst, dilhatyň suraty. Pul seýfe gelýär.
 - Karza basyň: «Bölegini gaýtar» (näçe gezek bolsa-da) ýa-da «Hemmesini gaýtar». Mukdar seýfden çykýar, galyndy täzeden hasaplanýar, nola ýetende karz özi ýapylýar. Möhlet geçen bolsa — sary.
-- Kompaniýanyň karzlar boýunça näçe bergidigi — «Arzalar» → «Jemleme» we «Kassa karz» penjiresinde. Excel-de karzlar we gaýtarmalar aýratyn setirler we «Karzlar» sahypasy bilen.''',
+- Kompaniýanyň karzlar boýunça näçe bergidigi — «Arzalar» → «Jemleme» we «Kassa karz» penjiresinde. Excel-de karzlar we gaýtarmalar aýratyn setirler we «Karzlar» sahypasy bilen.
+## Wezipäni tabşyrmak
+- Ýene → «Wezipäni tabşyrmak»: «Kime» (adyny ýazyp başlaň), «Senä çenli» (soňky gün) ýa-da «Ýatyrylýança», teswir. «Hukuklar we borçlar bilen tanyşmak» — näme geçýär; her bölüm açylýar.
+- Menejer hemişe bir: tabşyrylan pursatdan hemme zat üçin ýerine işleýän jogap berýär, onuň ýazgylary «… ýerine işledi» diýip bellenýär. Siziň hukuklaryňyz togtadylýar, «Ýene»-de — kartoçka we «Wezipäni yzyna al». Soňky günden soň wezipe özi gaýdyp gelýär.
+## Duýduryşlar
+- Diňe size gelýär: täze haýyş, işgär soraga jogap berdi, ýazgyny düzetmek haýyşy. Basyň — şol ýazgy açylar.''',
     'ceo': r'''## CEO
 Seýfiň doly şekili «Syn» bellikde. Haýyşlary tassyklamak gerek däl: muny maliýe menejeri edýär. Öz şahsy pullaryňyz — «Işgär» giňişliginde.
 ## Syn
@@ -196,8 +209,8 @@ Seýfiň doly şekili «Syn» bellikde. Haýyşlary tassyklamak gerek däl: muny
 - Ýene → Elýeterlilik hukuklary: hukuklary (Işgär, Maliýe menejeri, CEO, Administrator) diňe siz saýlaýarsyňyz. Adamyň kartasynda: ady, wezipesi, hukuklary, ýagdaýy, «Salgy arkaly çagyr», «Giriş ber». Täze işgärleri maliýe menejeri goşýar.
 - Habarlaşmak: siziň girizýän belgileriňiz hemmeler üçin başlangyç belgiler. Her kim olary öz belgiler kitabynda üýtgedip biler, şondan soň siziň üýtgetmeleriňiz onda üýtgemeýär.
 - Ýüzlenmeler: hemmeleriň soraglary we ýalňyşlyklary. Jogaby awtor görer.
-- Serwer: aragatnaşyk, sinhronlamak, «Täze adamlary CEO tassyklaýar» sazlamasy, synag maglumatlaryny arassalamak (diňe synag döwründe).
-- Ýene → Barlag tertibi: programma başga adamyň gözi bilen; her hereket siziňki hökmünde ýazylýar. Girmek — adama iki gezek basyň (setir yşyklanar, aşakda «… hökmünde girdiňiz»). Barlag tertibinde adyň aşagynda çal reňkde «barlag tertibi», çykmak — ýokardaky «↩ siziň adyňyz» düwmesine iki gezek basyň.''',
+- Serwer: aragatnaşyk, sinhronlamak, «Täze adamlary CEO tassyklaýar» sazlamasy. «Bazanyň nusgasy» → «Nusgany ýükle» — tutuş bazanyň faýly telefona; ýekşenbe günleri Vault ýatladar. «Hasaby arassalamak» — diňe sizde, görkezme bilen: bellik, «Hemme zady arassalamak isleýäniňize ynanýaňyzmy?», СБРОС sözi. Arassalamazdan öň serwer özi nusga alýar.
+- Ýene → Barlag tertibi: programma başga adamyň gözi bilen — diňe görmek üçin. Görmek, görnüşleri açmak we basmak bolýar, ýöne soňky ädimde (ýazmak, tassyklamak, ibermek, saklamak) — «Bu siziň meýdançaňyz däl» penjiresi, hiç zat gitmeýär; serwer hem kabul etmeýär. Girmek — adama iki gezek basyň. Çykmak — ýokardaky merjen reňkli «↩ adyňyz» düwmesine iki gezek basyň.''',
   },
   'en': {
     'invite': r'''## How to connect a new person
@@ -214,8 +227,10 @@ Seýfiň doly şekili «Syn» bellikde. Haýyşlary tassyklamak gerek däl: muny
 - The sign-in screen language is changed with the buttons at the top.''',
     'all': r'''## For everyone
 Vault is the cash ledger of the main safe. Every money movement is recorded right away, from the phone.
-- Sign in with fingerprint or face. It is asked only after the app is fully closed. Backup PIN: More → App sign-in.
-- Language: More → Language. Theme: More → Theme (dark or light).
+- Fingerprint or face sign-in — optional: after the first sign-in Vault asks once. Turn it on or off and set a backup PIN: More → App sign-in.
+- Language: More → Language. Theme: More → Theme — a window in the centre, you see the choice on screen right away, «Approve» or «Cancel». The light theme is ivory.
+- «Back» is a bar at the bottom of every inner screen. In forms «← To the cash desk / ← From the cash desk» is left of «Record».
+- Demo mode: the «Demo» button at the top. It is a copy of your current situation: the screen edges softly glow lilac, you can do anything — record, confirm, approve — but nothing goes into the records. «Demo · exit» erases the demo and shows the real data.
 - Updates: when a new version is out, Vault shows «Version is available» → «Update». Your data stays.
 - Without internet, operations and receipt photos are kept on the phone and sent automatically when there is a connection.
 - Records are never deleted. Mistakes are fixed with «Fix a mistake» or «Request a correction».
@@ -252,9 +267,8 @@ You keep the safe's records: confirm requests, record movements and report to th
 - More → Exchange rates: rates of the manat and other currencies to the dollar. The latest one applies: today's rate or the exchange rate.
 - More → Opening debts: who owes what from the old records. The safe balance does not change.
 ## Every day
-- Home: dollars (green) and manat (blue) are the facts — what is in the safe. The orange «≈ total in $» is an estimate at the CEO's accounting rate. Enter today's rate («1 $ = …») any time — it is for exchanges and hints; a yellow border means the rate is over 4 hours old, a jump over 5 % is double-checked.
-- Home: the safe total in $, on the right the rate «1 $ = …». In the morning tap the rate and enter today's rate — the total is recalculated. A yellow border means today's rate isn't entered yet.
-- «Cash desk»: «To the cash desk» (revenue, from exchange, remainder, debt repayment, from CEO, from another safe, loan, other), «From the cash desk» (company expenses, for exchange, repay company debt, for someone else, salary, loan to myself), «Exchange», «Salary» and below «Loan to the cash desk». In the forms «Recording for»: yourself or another person — start typing the name and pick.
+- Home: «In the safe now» — two tiles: dollars (green) and manats (blue), the facts. Below them a field in two parts: on the left «total ≈ … $» (orange, an estimate at the CEO's accounting rate), on the right «today's rate 1 $ = … ✎». Tap the field to enter today's rate. «today's rate · update it» means the rate is over 4 hours old.
+- «Cash desk» — four tiles: «To the cash desk» (revenue, from exchange, remainder, debt repayment, from CEO, from another safe, loan, other), «From the cash desk» (company expenses, for exchange, repay company debt, for someone else, salary, loan to myself), «Exchange», «Loan to the cash desk». In the forms «Recording for»: yourself or another person.
 - Requests: on top the «Summary» — awaiting confirmation, overdue, advances without a report, expense remainders, salary without a set amount, recount, company's debt to the CEO. Below, requests: «Confirm» or «Ask to clarify» with a question. «Not completed» → «Remind to complete».
 - More → Safe recount: enter the actual amount and compare.
 - Journal (tab at the bottom): a «People | Journal» switch at the top. Journal — search and filters, records by day, a short line «name · time · amount»; tap — purpose, comment, status, tap again — the full card. «People» — who owes how much; tap — personal debt, advance, limit and their records.
@@ -274,7 +288,12 @@ The journal keeps the original marked «corrected», the reversal and the new re
 ## Loan to the cash desk
 - Home → «Loan to the cash desk» → «New loan»: who lent the money and who arranged it (you type them in), amount in TMT or $, term («No term» or «Until a date»), how to repay (in the same currency or in another one at the day rate), context, a photo of the receipt. The money comes into the safe.
 - Tap a loan: «Repay part» (any number of times) or «Repay all». The amount leaves the safe, the balance is recalculated, at zero the loan closes by itself. Overdue — in yellow.
-- How much the company owes on loans — in «Requests» → «Summary» and in the «Loan to the cash desk» window. In Excel loans and repayments are separate lines and a «Loans» sheet.''',
+- How much the company owes on loans — in «Requests» → «Summary» and in the «Loan to the cash desk» window. In Excel loans and repayments are separate lines and a «Loans» sheet.
+## Hand over the position
+- More → «Hand over the position»: «To whom» (start typing a name), «Until a date» (last day of cover) or «Until cancelled», a comment. «Read the rights and duties» shows what passes over; each item opens.
+- There is always one manager: from the handover the deputy is responsible for everything, his entries are marked «covered for …». Your rights are paused; in «More» there is a card and «Take back the position». After the last day the position returns by itself.
+## Notifications
+- They come only to you: a new request, an employee answered a question, a request to fix an entry. Tap — that entry opens.''',
     'ceo': r'''## CEO
 The whole picture is on the «Overview» tab. You do not confirm requests — the Cash Manager does. Your own money goes in the «Employee» space.
 ## Overview
@@ -295,8 +314,8 @@ The whole picture is on the «Overview» tab. You do not confirm requests — th
 - More → Access rights: only you choose rights (Employee, Cash Manager, CEO, Administrator). In a person's card: name, position, rights, status, «Invite by link», «Issue sign-in». New employees are added by the Cash Manager.
 - Contacts: the numbers you enter are the starting set for everyone. Each person can change them in their own address book, and after that your edits no longer change theirs.
 - Requests to admin: questions and errors from everyone. The author sees the reply.
-- Server: connection, sync, the «New people are approved by the CEO» setting, test data reset (test period only).
-- More → Test mode: the app through someone else's eyes; every action is recorded as yours. To enter — double-tap the person (the line lights up, «You are signed in as …» appears below). In test mode «test mode» is shown in grey under the name; to leave — double-tap the «↩ your name» button at the top.''',
+- Server: connection, sync, the «New people are approved by the CEO» setting. «Database copy» → «Download a copy» — a file of the whole database to your phone; Vault reminds you on Sundays. «Reset the records» — only you, with instructions: a tick, «Are you sure you want to reset everything?», the word СБРОС. Before the reset the server makes a copy itself.
+- More → Check mode: the app through someone else's eyes — view only. You can look, open forms and tap, but at the last step (record, confirm, send, save) a window «This is not your territory» appears and nothing is sent; the server does not accept it either. To enter — double-tap the person. To exit — double-tap the coral «↩ your name» button at the top.''',
   },
   'uz': {
     'invite': r'''## Yangi odamni qanday ulash kerak
@@ -313,8 +332,10 @@ The whole picture is on the «Overview» tab. You do not confirm requests — th
 - Kirish ekrani tili tepadagi tugmalar bilan oʻzgaradi.''',
     'all': r'''## Hamma uchun
 Vault — bosh seyfdagi naqd pul hisobi. Pulning har bir harakati darhol telefondan yoziladi.
-- Kirish barmoq izi yoki yuz bilan. Faqat ilova toʻliq yopilgandan keyin soʻraladi. Zaxira PIN: Yana → Ilovaga kirish.
-- Til: Yana → Til. Mavzu: Yana → Mavzu (qorongʻi yoki yorugʻ).
+- Barmoq izi yoki yuz bilan kirish — xohishga koʻra: birinchi kirishdan keyin Vault bir marta soʻraydi. Yoqish yoki oʻchirish va zaxira PIN: Yana → Ilovaga kirish.
+- Til: Yana → Til. Mavzu: Yana → Mavzu — oyna ekran markazida, tanlov darhol koʻrinadi, «Tasdiqlash» yoki «Bekor». Yorugʻ mavzu — fil suyagi rangida.
+- «Orqaga» — barcha ichki ekranlarda pastdagi chiziq. Shakllarda «← Kassaga / ← Kassadan» — «Yozish» ning chap tomonida.
+- Demo rejimi: yuqorida «Demo» tugmasi. Bu sizning holatingiz nusxasi: ekran chetlari yumshoq binafsha rangda miltillaydi, hamma narsa mumkin — yozish, tasdiqlash — lekin hisobga hech narsa tushmaydi. «Demo · chiqish» — demo oʻchadi, haqiqiysi koʻrsatiladi.
 - Yangilanishlar: yangi versiya chiqqanda Vault oʻzi «Versiya mavjud» oynasini koʻrsatadi → «Yangilash». Maʼlumotlar saqlanadi.
 - Internet boʻlmasa, amallar va chek rasmlari telefonda yigʻiladi va aloqa paydo boʻlganda oʻzi ketadi.
 - Yozuvlar oʻchirilmaydi. Xato «Xatoni tuzatish» yoki «Tuzatishni soʻrash» orqali tuzatiladi.
@@ -351,9 +372,8 @@ Siz seyf hisobini yuritasiz: soʻrovlarni tasdiqlaysiz, harakatlarni yozasiz va 
 - Yana → Valyuta kurslari: manat va boshqa valyutalarning dollarga kursi. Oxirgisi amal qiladi: kunlik kurs yoki almashtirish kursi.
 - Yana → Boshlangʻich qarzlar: eski hisob boʻyicha kim qancha qarzdor. Seyf qoldigʻi oʻzgarmaydi.
 ## Har kuni
-- Bosh sahifa: dollar (yashil) va manat (koʻk) — seyfdagi haqiqiy pul. Toʻq sariq «≈ jami $» — hisoblangan, CEO ning hisob kursi boʻyicha. Kunlik kursni («1 $ = …») istalgan vaqtda yozing — u almashtirish va maslahat uchun; sariq hoshiya — kursga 4 soatdan koʻp boʻldi, 5 % dan katta sakrashni ilova qayta soʻraydi.
-- Bosh sahifa: seyfdagi jami $ da, oʻngda kurs «1 $ = …». Ertalab kursni bosing va kunlik kursni yozing — umumiy summa qayta hisoblanadi. Sariq hoshiya — bugun kurs hali yozilmagan.
-- «Kassa»: «Kassaga» (tushum, almashtirishdan, qoldiq, qarzni qaytarish, CEO dan, boshqa kassadan, qarz, boshqa), «Kassadan» (kompaniya xarajatlari, almashtirishga, kompaniya qarzini qaytarish, boshqa odam uchun, maosh, oʻzimga qarz), «Almashtirish», «Maosh» va pastda «Kassaga qarz». Shakllarda «Kimning nomidan yozaman»: oʻzim yoki boshqa odam — ismini yozishni boshlang va tanlang.
+- Bosh sahifa: «Hozir seyfda» — ikki plitka: dollar (yashil) va manat (koʻk), bu haqiqiy pul. Ostida ikki qismli maydon: chapda «jami ≈ … $» (toʻq sariq, CEO hisob kursi boʻyicha), oʻngda «kunlik kurs 1 $ = … ✎». Maydonni bosing — kunlik kursni yozing. «kunlik kurs · yangilang» — kursga 4 soatdan koʻp.
+- «Kassa» — toʻrt plitka: «Kassaga» (tushum, almashtirishdan, qoldiq, qarzni qaytarish, CEO dan, boshqa kassadan, qarz, boshqa), «Kassadan» (kompaniya xarajatlari, almashtirishga, kompaniya qarzini qaytarish, boshqa odam uchun, maosh, oʻzimga qarz), «Almashtirish», «Kassaga qarz». Shakllarda «Kimning nomidan yozaman»: oʻzim yoki boshqa odam.
 - Soʻrovlar: tepada «Xulosa» — tasdiqlashni kutayotganlar, muddati oʻtganlar, hisobotsiz hisobdor pul, xarajat qoldigʻi, oylik belgilanmagan maosh, qayta sanash, kompaniyaning CEO ga qarzi. Pastda soʻrovlar: «Tasdiqlash» yoki savol bilan «Aniqlashtirishga». «Toʻliq rasmiylashtirilmagan» → «Toʻldirishni eslatish».
 - Yana → Seyfni qayta sanash: haqiqiy summani kiritib, hisob bilan solishtiring.
 - Jurnal (pastdagi boʻlim): tepada «Odamlar | Jurnal» almashtirgichi. Jurnal — qidiruv va filtrlar, kunlar boʻyicha yozuvlar, qisqa qator «ism · vaqt · summa»; bosing — maqsad, izoh, holat, yana bosing — toʻliq karta. «Odamlar» — kim qancha qarzdor; bosing — shaxsiy qarz, hisobdor pul, limit va uning yozuvlari.
@@ -373,7 +393,12 @@ Jurnalda «tuzatildi» asl yozuv, storno va yangi yozuv qoladi. Yozuv allaqachon
 ## Kassaga qarz
 - Bosh sahifa → «Kassaga qarz» → «Yangi qarz»: kimdan qarz olindi va kim kelishdi (oʻzingiz yozasiz), manat yoki $ da summa, muddat («Muddatsiz» yoki «Sanagacha»), qanday qaytarish (oʻsha valyutada yoki kun kursi boʻyicha boshqasida), kontekst, tilxat surati. Pul seyfga keladi.
 - Qarzni bosing: «Qismini qaytarish» (necha marta boʻlsa ham) yoki «Hammasini qaytarish». Summa seyfdan chiqadi, qoldiq qayta hisoblanadi, nolga yetganda qarz oʻzi yopiladi. Muddat oʻtgan boʻlsa — sariq.
-- Kompaniya qarzlar boʻyicha qancha qarzdorligi — «Arizalar» → «Xulosa» va «Kassaga qarz» oynasida. Excel da qarzlar va qaytarishlar alohida qatorlar va «Qarzlar» varagʻi bilan.''',
+- Kompaniya qarzlar boʻyicha qancha qarzdorligi — «Arizalar» → «Xulosa» va «Kassaga qarz» oynasida. Excel da qarzlar va qaytarishlar alohida qatorlar va «Qarzlar» varagʻi bilan.
+## Lavozimni topshirish
+- Yana → «Lavozimni topshirish»: «Kimga» (ismni yoza boshlang), «Sanagacha» (oxirgi kun) yoki «Bekor qilinguncha», izoh. «Huquq va majburiyatlar bilan tanishish» — nima oʻtadi; har bir band ochiladi.
+- Menejer doim bitta: topshirilgan paytdan hamma narsa uchun oʻrnini bosuvchi javob beradi, uning yozuvlari «… oʻrnida ishladi» deb belgilanadi. Sizning huquqlaringiz toʻxtatiladi, «Yana» da — karta va «Lavozimni qaytarib olish». Oxirgi kundan keyin lavozim oʻzi qaytadi.
+## Bildirishnomalar
+- Faqat sizga keladi: yangi soʻrov, xodim savolga javob berdi, yozuvni tuzatish soʻrovi. Bosing — oʻsha yozuv ochiladi.''',
     'ceo': r'''## CEO
 Seyfning toʻliq manzarasi «Sharh» yorligʻida. Soʻrovlarni tasdiqlash shart emas: buni moliya menejeri qiladi. Oʻz shaxsiy pulingiz — «Xodim» maydonida.
 ## Sharh
@@ -394,7 +419,7 @@ Seyfning toʻliq manzarasi «Sharh» yorligʻida. Soʻrovlarni tasdiqlash shart 
 - Yana → Kirish huquqlari: huquqlarni (Xodim, Moliya menejeri, CEO, Administrator) faqat siz tanlaysiz. Odam kartasida: ism, lavozim, huquqlar, holat, «Havola orqali taklif qilish», «Kirish berish». Yangi xodimlarni moliya menejeri qoʻshadi.
 - Aloqa: siz kiritgan raqamlar hamma uchun boshlangʻich. Har kim ularni oʻz daftarida oʻzgartirishi mumkin, shundan keyin sizning tahrirlaringiz unda oʻzgarmaydi.
 - Murojaatlar: hammaning savollari va xatolari. Javobni muallif koʻradi.
-- Server: aloqa, sinxronlash, «Yangi odamlarni CEO tasdiqlaydi» sozlamasi, test maʼlumotlarini tozalash (faqat test davrida).
-- Yana → Tekshiruv rejimi: ilova boshqa odam koʻzi bilan; har bir harakat sizniki sifatida yoziladi. Kirish — odamni ikki marta bosing (qator yonadi, pastda «… sifatida kirdingiz»). Tekshiruv rejimida ism ostida kulrang «tekshiruv rejimi», chiqish — tepadagi «↩ ismingiz» tugmasini ikki marta bosing.''',
+- Server: aloqa, sinxronlash, «Yangi odamlarni CEO tasdiqlaydi» sozlamasi. «Baza nusxasi» → «Nusxani yuklab olish» — butun baza fayli telefonga; yakshanba kunlari Vault eslatadi. «Hisobni tozalash» — faqat sizda, koʻrsatma bilan: belgi, «Hammasini tozalashni rostdan xohlaysizmi?», СБРОС soʻzi. Tozalashdan oldin server oʻzi nusxa oladi.
+- Yana → Tekshiruv rejimi: ilova boshqa odam koʻzi bilan — faqat koʻrish uchun. Koʻrish, shakllarni ochish va bosish mumkin, lekin oxirgi qadamda (yozish, tasdiqlash, yuborish, saqlash) «Bu sizning hududingiz emas» oynasi chiqadi, hech narsa yuborilmaydi; server ham qabul qilmaydi. Kirish — odamni ikki marta bosing. Chiqish — yuqoridagi marjon rangli «↩ ismingiz» tugmasini ikki marta bosing.''',
   },
 };

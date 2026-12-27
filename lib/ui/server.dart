@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 
 import '../store.dart';
 import '../sync.dart';
+import '../link.dart';
 import 'common.dart';
+import 'frame.dart';
 
 /// Вход на сервер учёта: логин и код от администратора.
 class LoginScreen extends StatefulWidget {
@@ -23,11 +25,48 @@ class _LoginScreenState extends State<LoginScreen> {
   bool show = false;
   String err = '';
 
+  String note = '';
+
   @override
   void initState() {
     super.initState();
     code.addListener(() => setState(() {}));
+    // Открыли ссылку из приглашения — код уже вписан.
+    inviteLink().then((c) {
+      if (c != null && mounted) _toInvite(c, 'Код приглашения из ссылки уже вписан. Придумайте свой код входа.');
+    });
   }
+
+  /// Код приглашения попал не в то поле — переносим в «Код приглашения».
+  void _toInvite(String raw, [String msg = 'Это код приглашения — перенесли его в поле «Код приглашения».']) {
+    final c = fmtInvite(raw);
+    setState(() {
+      inv = true;
+      err = '';
+      note = msg;
+      if (c.isNotEmpty) inviteC.text = c;
+    });
+  }
+
+  Future<void> _openInvite() async {
+    setState(() {
+      inv = true;
+      err = '';
+    });
+    if (inviteC.text.isNotEmpty) return;
+    try {
+      final t = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
+      final m = RegExp(r'\b[A-Za-z0-9]{4}-[A-Za-z0-9]{4}\b').firstMatch(t);
+      if (m != null && RegExp(r'[A-Za-z]').hasMatch(m.group(0)!) && mounted) {
+        setState(() {
+          inviteC.text = m.group(0)!.toUpperCase();
+          note = 'Код приглашения вставлен из скопированного сообщения. Проверьте его.';
+        });
+      }
+    } catch (_) {}
+  }
+
+  List<TextInputFormatter> _codeFmt() => [InviteCatcher(_toInvite), FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)];
 
   Future<void> _goInvite() async {
     final i = inviteC.text.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
@@ -91,20 +130,21 @@ class _LoginScreenState extends State<LoginScreen> {
           child: ListView(padding: const EdgeInsets.all(24), children: [
             const LangChips(),
             const SizedBox(height: 24),
-            const Tx('Вход на сервер', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w300)),
+            Tx('Вход на сервер', style: TextStyle(fontSize: 30, fontWeight: kThin)),
             const SizedBox(height: 6),
             if (inv) ...[
               const Muted('Код приглашения пришёл вам в сообщении вместе со ссылкой на приложение. Свой код входа придумайте сами — его не знает никто.', size: 15),
+              if (note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Tx(note, style: TextStyle(color: accent(context), fontSize: 14))),
               const FieldLabel('Код приглашения'),
-              TextField(controller: inviteC, autocorrect: false, enableSuggestions: false, textCapitalization: TextCapitalization.characters, decoration: InputDecoration(hintText: tx('Например: ABCD-EFGH'))),
+              TextField(controller: inviteC, autofocus: inviteC.text.isEmpty, keyboardType: TextInputType.visiblePassword, autocorrect: false, enableSuggestions: false, textCapitalization: TextCapitalization.characters, inputFormatters: [InviteFormatter()], decoration: InputDecoration(hintText: tx('Например: ABCD-EFGH'))),
               const FieldLabel('Придумайте код входа'),
-              TextField(controller: code, obscureText: !show, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)], decoration: InputDecoration(hintText: tx('6 цифр'), suffixIcon: IconButton(icon: Icon(show ? Icons.visibility_off_outlined : Icons.visibility_outlined), onPressed: () => setState(() => show = !show)))),
+              TextField(controller: code, obscureText: !show, keyboardType: TextInputType.number, inputFormatters: _codeFmt(), decoration: InputDecoration(hintText: tx('6 цифр'), suffixIcon: IconButton(icon: Icon(show ? Icons.visibility_off_outlined : Icons.visibility_outlined), onPressed: () => setState(() => show = !show)))),
               const FieldLabel('Повторите код'),
-              TextField(controller: code2, obscureText: !show, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)], decoration: InputDecoration(hintText: tx('6 цифр'))),
+              TextField(controller: code2, obscureText: !show, keyboardType: TextInputType.number, inputFormatters: _codeFmt(), decoration: InputDecoration(hintText: tx('6 цифр'))),
               if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Tx(err, style: TextStyle(color: errC(context)))),
               const SizedBox(height: 20),
               FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), onPressed: busy ? null : _goInvite, child: Tx(busy ? 'Вхожу…' : 'Войти по приглашению')),
-              TextButton(onPressed: () => setState(() { inv = false; err = ''; }), child: const Tx('У меня логин и код')),
+              TextButton(onPressed: () => setState(() { inv = false; err = ''; note = ''; }), child: const Tx('У меня логин и код')),
             ] else ...[
             const Muted('Логин и код выдаёт администратор. После входа операции сохраняются на сервере и не потеряются вместе с телефоном.', size: 15),
             const FieldLabel('Логин'),
@@ -114,7 +154,7 @@ class _LoginScreenState extends State<LoginScreen> {
               controller: code,
               obscureText: !show,
               keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+              inputFormatters: _codeFmt(),
               decoration: InputDecoration(
                 hintText: tx('6 цифр'),
                 suffixIcon: IconButton(
@@ -131,7 +171,7 @@ class _LoginScreenState extends State<LoginScreen> {
               onPressed: busy ? null : _go,
               child: Tx(busy ? 'Вхожу…' : 'Войти'),
             ),
-              TextButton(onPressed: () => setState(() { inv = true; err = ''; }), child: const Tx('У меня приглашение')),
+              TextButton(onPressed: _openInvite, child: const Tx('У меня приглашение')),
             ],
             if (widget.onLater != null)
               TextButton(onPressed: busy ? null : widget.onLater, child: const Tx('Позже, работать без сервера')),
@@ -177,7 +217,7 @@ class SyncChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12),
           minimumSize: const Size(0, 36),
         ),
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ServerScreen())),
+        onPressed: () => Navigator.push(context, VRoute(builder: (_) => const ServerScreen())),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Container(width: 7, height: 7, decoration: BoxDecoration(color: col, shape: BoxShape.circle)),
           const SizedBox(width: 7),
@@ -238,7 +278,7 @@ class ServerScreen extends StatelessWidget {
               ] else
                 FilledButton(
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-                  onPressed: () => Navigator.push(c, MaterialPageRoute(builder: (_) => const LoginScreen())),
+                  onPressed: () => Navigator.push(c, VRoute(builder: (_) => const LoginScreen())),
                   child: const Tx('Войти на сервер'),
                 ),
               const SizedBox(height: 16),
@@ -247,4 +287,40 @@ class ServerScreen extends StatelessWidget {
           },
         ),
       );
+}
+
+
+/// «ABCDEFGH» → «ABCD-EFGH».
+String fmtInvite(String raw) {
+  final t = raw.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+  if (t.length < 8) return t;
+  return '${t.substring(0, 4)}-${t.substring(4, 8)}';
+}
+
+/// В поле из 6 цифр попали буквы или 8 знаков — это код приглашения.
+class InviteCatcher extends TextInputFormatter {
+  final void Function(String) onInvite;
+  InviteCatcher(this.onInvite);
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final t = newValue.text;
+    final letters = RegExp(r'[A-Za-z]').hasMatch(t);
+    final digits = t.replaceAll(RegExp(r'[^0-9]'), '').length;
+    if (letters || (digits >= 8 && t.length - oldValue.text.length > 1)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => onInvite(t));
+      return oldValue;
+    }
+    return newValue;
+  }
+}
+
+/// Код приглашения: заглавные буквы и цифры, дефис после 4 знаков.
+class InviteFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    var t = newValue.text.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+    if (t.length > 8) t = t.substring(0, 8);
+    final f = t.length > 4 ? '${t.substring(0, 4)}-${t.substring(4)}' : t;
+    return TextEditingValue(text: f, selection: TextSelection.collapsed(offset: f.length));
+  }
 }

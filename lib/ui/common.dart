@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../store.dart';
+import 'frame.dart';
 import 'op_form.dart';
 import 'roles.dart';
 
@@ -64,7 +65,7 @@ class H1 extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 4, bottom: 12),
-        child: Tx(text, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w300, height: 1.1)),
+        child: Tx(text, style: TextStyle(fontSize: 28, fontWeight: kThin, height: 1.1)),
       );
 }
 
@@ -110,7 +111,7 @@ class TwoLine extends StatelessWidget {
 }
 
 List<Widget> amtTexts(BuildContext c, Op o, {double size = 15}) {
-  final s = TextStyle(fontSize: size, fontWeight: size > 20 ? FontWeight.w300 : FontWeight.w400);
+  final s = TextStyle(fontSize: size, fontWeight: size > 20 ? kThin : FontWeight.w400);
   if (o.amt.isNotEmpty) {
     return o.amt
         .map((x) => Tx(money(x.a, x.c, sign: true), style: s))
@@ -229,6 +230,7 @@ void showOpSheet(BuildContext context, Op o) {
       const SizedBox(height: 10),
       KV('Кто', d.whoName(o)),
       KV('Записал', d.nm(o.by)),
+      if (o.dep != null) KV('Замещал', d.nm(o.dep!)),
       ..._fixInfo(c, context, o),
       for (final l in linksOf(o))
         LineRow(
@@ -806,7 +808,7 @@ class _MoneyFieldState extends State<MoneyField> {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     final lab = widget.label ?? cl;
-    const big = TextStyle(fontSize: 26, fontWeight: FontWeight.w300);
+    final big = TextStyle(fontSize: 26, fontWeight: kThin);
     return Container(
       height: 60,
       decoration: BoxDecoration(

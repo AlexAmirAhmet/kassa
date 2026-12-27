@@ -29,6 +29,81 @@ class Store extends ChangeNotifier {
   Directory get voice => Directory('${dir.path}/voice');
   bool get loggedIn => sync.token != null;
 
+  /// Демо-режим: копия текущего положения дел, всё можно, ничего не уходит в учёт и не сохраняется.
+  bool demo = false;
+  String? _demoData;
+  Set<String> _demoDirty = {}, _demoPhotos = {};
+
+  /// Режим проверки: попытка что-то записать — окно «Это не ваша территория» (ставит интерфейс).
+  static void Function()? onGuard;
+
+  void enterDemo() {
+    if (demo) return;
+    _demoData = jsonEncode(data.toJson());
+    _demoDirty = {...sync.dirty};
+    _demoPhotos = {...sync.photosUp};
+    demo = true;
+    notifyListeners();
+  }
+
+  Future<void> exitDemo() async {
+    if (!demo) return;
+    try {
+      data = AppData.fromJson(jsonDecode(_demoData!) as Map);
+    } catch (_) {
+      await _reloadData();
+    }
+    sync
+      ..dirty = _demoDirty
+      ..photosUp = _demoPhotos;
+    _gen.clear();
+    _demoData = null;
+    demo = false;
+    notifyListeners();
+    await syncNow(); // показать настоящее, включая записи других за это время
+  }
+
+  Future<void> _reloadData() async {
+    data = AppData();
+    if (await _file.exists()) {
+      try {
+        data = AppData.fromJson(jsonDecode(await _file.readAsString()) as Map);
+      } catch (_) {}
+    }
+  }
+
+  /// Передача должности: я передал (права на паузе) / я замещаю.
+  bool get paused => loggedIn && data.handFrom != null && data.handFrom == (sync.person ?? me);
+  bool get deputy => loggedIn && data.handTo != null && data.handTo == me;
+
+  Future<void> handOver(String to, String? until, String note) async {
+    data.hand = {'id': 'main', 'active': true, 'from': me, 'fromN': myName, 'to': to, 'toN': data.nm(to), 't0': now(), 'until': until, 'note': note.trim()};
+    _mark('hand', 'main');
+    await commit();
+  }
+
+  Future<void> handBack() async {
+    final h = data.hand;
+    if (h == null) return;
+    data.hand = {...h, 'active': false, 't1': now()};
+    _mark('hand', 'main');
+    await commit();
+  }
+
+  /// Нужен ли вход по отпечатку (или PIN) при запуске.
+  bool get needLock {
+    final b = data.bio;
+    if (b == 'off' || b == 'ask') return data.pin != null;
+    if (serverConfigured && !loggedIn) return false;
+    return true;
+  }
+
+  Future<void> setBio(String v) async {
+    data.bio = v;
+    await _save();
+    notifyListeners();
+  }
+
   /// Кто я и мои права. Без сервера телефон работает как терминал финансового менеджера.
   String get me => loggedIn ? (sync.as ?? sync.person ?? 'me') : 'me';
   bool get isAdmin => (sync.realRole ?? sync.role) == 'admin';
@@ -83,11 +158,25 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> _save() async {
+    if (demo) return; // демо не сохраняется: при выходе стирается
     await _write(_file, data.toJson());
     await _write(_syncFile, sync.toJson());
   }
 
   Future<void> commit() async {
+    if (demo) {
+      notifyListeners();
+      return;
+    }
+    if (checking && (sync.dirty.isNotEmpty || sync.photosUp.isNotEmpty)) {
+      // Режим проверки — только просмотр: ничего не уходит, показываем как на сервере.
+      sync.dirty.clear();
+      sync.photosUp.clear();
+      _gen.clear();
+      onGuard?.call();
+      await viewAs(sync.as);
+      return;
+    }
     notifyListeners();
     await _save();
     if (loggedIn) {
@@ -567,10 +656,10 @@ class Store extends ChangeNotifier {
     await commit();
   }
 
-  /// Сброс тестовых данных на сервере (администратор, только в тестовый период).
-  Future<String?> serverReset() async {
+  /// Сброс учёта на сервере (только администратор, слово СБРОС). Сервер сам делает копию.
+  Future<String?> serverReset(String word) async {
     try {
-      await apiPost('/api/reset', {}, token: sync.token);
+      await apiPost('/api/reset', {'word': word}, token: sync.token);
       await syncNow();
       return null;
     } on ApiException catch (e) {
@@ -578,6 +667,20 @@ class Store extends ChangeNotifier {
     } catch (_) {
       return 'Нет связи с сервером';
     }
+  }
+
+  /// Копия всей базы с сервера для телефона администратора: (имя файла, байты).
+  Future<(String, List<int>)> backupGet() async {
+    final j = await apiPost('/api/backup/get', {}, token: sync.token);
+    return (j['name'] as String, base64Decode(j['data'] as String));
+  }
+
+  /// Адрес телефона для уведомлений (только своё, не в режиме проверки и не в демо).
+  Future<void> pushReg(String token, String lang) async {
+    if (!loggedIn || checking || demo) return;
+    try {
+      await apiPost('/api/push/reg', {'token': token, 'lang': lang}, token: sync.token);
+    } catch (_) {}
   }
 
   /// Администратор выдаёт вход: сервер возвращает код один раз.
@@ -815,11 +918,15 @@ class Store extends ChangeNotifier {
       data.arch.clear();
       data.pcn = {};
       data.pcnT = 0;
+      data.hand = null;
+      data.bio = null;
       sync.dirty.clear();
       sync.photosUp.clear();
       _gen.clear();
       if (await photos.exists()) await photos.delete(recursive: true);
     }
+    // Отпечаток — по желанию: после входа спросим один раз.
+    if (data.bio == null || data.bio == 'ask') data.bio = 'ask';
     sync
       ..lastLogin = newLogin
       ..as = null
@@ -839,6 +946,7 @@ class Store extends ChangeNotifier {
 
   /// Режим проверки: администратор смотрит глазами другого человека (null — вернуться к себе).
   Future<String?> viewAs(String? person) async {
+    if (demo) await exitDemo();
     await syncNow();
     if (sync.dirty.isNotEmpty) return 'Сначала дождитесь отправки данных на сервер';
     data.ops.clear();
@@ -922,6 +1030,8 @@ class Store extends ChangeNotifier {
         }
       } else if (kind == 'cfg') {
         data.cfg = Map<String, dynamic>.from(body)..remove('id');
+      } else if (kind == 'hand') {
+        data.hand = Map<String, dynamic>.from(body);
       } else if (kind == 'pcn') {
         // Моя записная книжка: старая копия с сервера не затирает свежую правку в телефоне.
         final t = (body['t'] as num?)?.toInt() ?? 0;
@@ -973,6 +1083,9 @@ class Store extends ChangeNotifier {
         break;
       case 'cfg':
         return {'kind': kind, 'id': id, 'body': {...data.cfg, 'id': id}};
+      case 'hand':
+        final h = data.hand;
+        return h == null ? null : {'kind': kind, 'id': id, 'body': h};
       case 'pcn':
         return {'kind': kind, 'id': id, 'body': {'id': id, 't': data.pcnT, 'm': data.pcnJson()}};
       case 'xls':
@@ -1008,7 +1121,7 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> syncNow() async {
-    if (!loaded || !serverConfigured || !loggedIn) return;
+    if (!loaded || !serverConfigured || !loggedIn || demo) return;
     // если прошлая синхронизация почему-то не закончилась за 3 минуты — не ждём её вечно
     if (syncing && DateTime.now().millisecondsSinceEpoch - _syncStart < 180000) return;
     syncing = true;

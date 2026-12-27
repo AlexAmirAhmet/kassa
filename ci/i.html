@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vault — приглашение</title>
+<style>:root{color-scheme:light dark}body{margin:0;font:17px/1.45 system-ui,Roboto,sans-serif;background:light-dark(#F6F1E7,#0D0E10);color:light-dark(#2B2620,#E8E9EB);display:flex;justify-content:center}
+main{max-width:420px;width:100%;padding:28px 20px}h1{font-weight:400;font-size:30px;margin:0 0 6px}.c{font-size:34px;letter-spacing:3px;margin:18px 0;padding:14px;border:1px solid light-dark(#D4C7B0,#3A3D44);border-radius:14px;text-align:center}
+a.b{display:block;text-align:center;padding:15px;border-radius:14px;margin-top:12px;text-decoration:none;font-size:17px}a.p{background:light-dark(#2F5FD0,#7EA9FF);color:light-dark(#fff,#0D0E10)}a.s{border:1px solid light-dark(#D4C7B0,#3A3D44);color:inherit}.m{opacity:.7;font-size:14px;margin-top:16px}</style></head>
+<body><main><h1>Vault</h1><div class="m" style="margin:0">Приглашение · Çakylyk · Invitation</div>
+<div class="c" id="c">—</div>
+<a class="b p" id="o" href="#">Открыть в Vault</a>
+<a class="b s" href="./">Скачать Vault</a>
+<div class="m">Если Vault ещё не установлен: скачайте, установите и снова откройте эту ссылку — код приглашения впишется сам.</div></main>
+<script>var k=(location.hash||'').replace('#','').toUpperCase().replace(/[^A-Z0-9-]/g,'');document.getElementById('c').textContent=k||'—';
+document.getElementById('o').href='intent://invite/'+k+'#Intent;scheme=vault;package=com.amirahmet.kassa;end';</script></body></html>

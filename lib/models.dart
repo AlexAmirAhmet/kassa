@@ -159,6 +159,7 @@ class Op {
   bool retAny; // займ: можно вернуть в другой валюте по курсу дня
   String? loanOf; // возврат займа: к займу с этим номером
   Amt? leq; // возврат займа в другой валюте: сколько это в валюте займа (по курсу дня)
+  String? dep; // запись сделал замещающий менеджера: кого он замещал (ставит сервер)
   List<List<dynamic>> log;
 
   Op({
@@ -263,6 +264,7 @@ class Op {
         if (retAny) 'retAny': true,
         if (loanOf != null) 'loanOf': loanOf,
         if (leq != null) 'leq': leq!.toJson(),
+        if (dep != null) 'dep': dep,
         if (items.isNotEmpty) 'items': items.map((e) => e.toJson()).toList(),
         'log': log,
       };
@@ -312,7 +314,7 @@ class Op {
         leq: m['leq'] is Map ? Amt.fromJson(m['leq'] as Map) : null,
         items: ((m['items'] as List?) ?? []).map((e) => Item.fromJson(e as Map)).toList(),
         log: ((m['log'] as List?) ?? []).map((e) => List<dynamic>.from(e as List)).toList(),
-      );
+      )..dep = m['dep'] as String?;
 }
 
 /// Контакт для вкладки «Связь». tel — номер; wa/tg — «1»/«2» (номер телефона) или ник @; imo — без значения.
@@ -498,7 +500,13 @@ class AppData {
   /// «Связь»: моя личная записная книжка (человек → его контакты у меня). Видна только мне.
   Map<String, List<Contact>> pcn;
   int pcnT;
-  AppData({List<Person>? people, List<Op>? ops, List<Recount>? rc, List<Ticket>? tickets, List<Report>? reports, this.pin, Map<String, dynamic>? cfg, List<Xls>? xls, List<Arch>? arch, Map<String, List<String>>? clips, Map<String, List<Contact>>? pcn, this.pcnT = 0})
+
+  /// Передача должности менеджера (документ hand:main с сервера).
+  Map<String, dynamic>? hand;
+
+  /// Вход по отпечатку на этом телефоне: null — как раньше (включён), on, off, ask — спросить после входа.
+  String? bio;
+  AppData({List<Person>? people, List<Op>? ops, List<Recount>? rc, List<Ticket>? tickets, List<Report>? reports, this.pin, Map<String, dynamic>? cfg, List<Xls>? xls, List<Arch>? arch, Map<String, List<String>>? clips, Map<String, List<Contact>>? pcn, this.pcnT = 0, this.hand, this.bio})
       : people = people ?? defaultPeople(),
         ops = ops ?? [],
         rc = rc ?? [],
@@ -524,7 +532,23 @@ class AppData {
         'clips': clips,
         'pcn': pcnJson(),
         'pcnT': pcnT,
+        if (hand != null) 'hand': hand,
+        if (bio != null) 'bio': bio,
       };
+
+  /// Действует ли передача должности (по последний день включительно).
+  bool get handActive {
+    final h = hand;
+    if (h == null || h['active'] != true) return false;
+    final u = h['until'] as String?;
+    if (u == null || u.isEmpty) return true;
+    final d = DateTime.tryParse(u);
+    if (d == null) return false;
+    return DateTime.now().isBefore(DateTime(d.year, d.month, d.day).add(const Duration(days: 1)));
+  }
+
+  String? get handFrom => handActive ? hand!['from'] as String? : null;
+  String? get handTo => handActive ? hand!['to'] as String? : null;
 
   Map<String, dynamic> pcnJson() => pcn.map((k, v) => MapEntry(k, [for (final c in v) c.toJson()]));
 
@@ -548,6 +572,8 @@ class AppData {
         clips: ((m['clips'] as Map?) ?? {}).map((k, v) => MapEntry(k as String, List<String>.from(v as List))),
         pcn: pcnFrom(m['pcn']),
         pcnT: (m['pcnT'] as num?)?.toInt() ?? 0,
+        hand: m['hand'] is Map ? Map<String, dynamic>.from(m['hand'] as Map) : null,
+        bio: m['bio'] as String?,
       );
 
   Iterable<Op> get act => ops.where((o) => o.active);

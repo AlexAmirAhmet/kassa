@@ -13,6 +13,12 @@ grep -q 'RECORD_AUDIO' "$M" || sed -i '0,/<application/s//<uses-permission andro
 grep -q 'CALL_PHONE' "$M" || sed -i '0,/<application/s//<uses-permission android:name="android.permission.CALL_PHONE"\/>\n    <application/' "$M"
 grep -q 'com.imo.android.imoim' "$M" || sed -i '0,/<application/s//<queries><package android:name="com.imo.android.imoim"\/><package android:name="com.whatsapp"\/><package android:name="org.telegram.messenger"\/><\/queries>\n    <application/' "$M"
 grep -q 'USE_BIOMETRIC' "$M" || sed -i '0,/<application/s//<uses-permission android:name="android.permission.USE_BIOMETRIC"\/>\n    <application/' "$M"
+# Уведомления (Android 13+) и канал «Заявки» по умолчанию.
+grep -q 'POST_NOTIFICATIONS' "$M" || sed -i '0,/<application/s//<uses-permission android:name="android.permission.POST_NOTIFICATIONS"\/>\n    <application/' "$M"
+grep -q 'default_notification_channel_id' "$M" || sed -i 's#</application>#    <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="requests" />\n    </application>#' "$M"
+# Ссылка из приглашения vault://invite/КОД открывает приложение.
+grep -q 'android:scheme="vault"' "$M" || sed -i '0,/<\/activity>/s##    <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="vault" android:host="invite"/></intent-filter>\n        </activity>#' "$M"
+grep -n 'POST_NOTIFICATIONS\|default_notification\|scheme="vault"' "$M"
 # Имя приложения на телефоне.
 sed -i 's/android:label="kassa"/android:label="Vault"/' "$M"
 grep -n 'INTERNET\|Cleartext\|android:label\|BIOMETRIC' "$M"
@@ -26,6 +32,9 @@ else
   G=android/app/build.gradle
   grep -q desugar_jdk_libs "$G" || printf "\nandroid { compileOptions { coreLibraryDesugaringEnabled true } }\ndependencies { coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5' }\n" >> "$G"
 fi
+# Firebase: Android не ниже 6.0 (minSdk 23).
+sed -i 's/minSdk = flutter.minSdkVersion/minSdk = maxOf(23, flutter.minSdkVersion)/; s/minSdkVersion flutter.minSdkVersion/minSdkVersion Math.max(23, flutter.minSdkVersion)/' "$G"
+grep -n 'minSdk' "$G" || true
 tail -3 "$G"
 # Ловушка падений в MainActivity.
 cp ci/MainActivity.kt android/app/src/main/kotlin/com/amirahmet/kassa/MainActivity.kt

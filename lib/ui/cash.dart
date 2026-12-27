@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../store.dart';
 import 'common.dart';
+import 'frame.dart';
 import 'emp_forms.dart';
 import 'loan.dart';
 import 'op_form.dart';
@@ -101,7 +102,7 @@ Future<void> openCashDir(BuildContext context, String dir) async {
     return;
   }
   if (dir == 'in' && ch == 'loan') {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => const NewLoanScreen()));
+    await Navigator.push(context, VRoute(builder: (_) => const NewLoanScreen()));
     return;
   }
   await sheet(context, (c) => CashForm(dir: dir, opt: ch, root: context));
@@ -690,27 +691,29 @@ class _CashFormState extends State<CashForm> {
   Widget build(BuildContext context) {
     final f = dir == 'out' ? _out() : _in();
     final noSave = (dir == 'out' && opt == 'debt' && _debts().isEmpty) || (dir == 'in' && opt == 'exch' && _exchOpen.isEmpty);
+    // «← В кассу / ← Из кассы» внизу слева от «Записать», системным синим (утверждённое демо 27.12).
+    final back = TextButton.icon(
+      style: TextButton.styleFrom(minimumSize: const Size(0, 52), foregroundColor: sysBlue(context)),
+      onPressed: () {
+        final root = widget.root;
+        Navigator.pop(context);
+        if (root.mounted) openCashDir(root, dir);
+      },
+      icon: const Icon(Icons.arrow_back, size: 18),
+      label: Tx(dir == 'in' ? 'В кассу' : 'Из кассы'),
+    );
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          style: TextButton.styleFrom(padding: EdgeInsets.zero),
-          onPressed: () {
-            final root = widget.root;
-            Navigator.pop(context);
-            if (root.mounted) openCashDir(root, dir);
-          },
-          icon: const Icon(Icons.arrow_back, size: 18),
-          label: Tx(dir == 'in' ? 'В кассу' : 'Из кассы'),
-        ),
-      ),
       Tx(_title(), style: const TextStyle(fontSize: 22)),
       ...f,
       if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Tx(err, style: TextStyle(color: errC(context)))),
-      if (!noSave) ...[
-        const SizedBox(height: 16),
-        FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), onPressed: saving ? null : _save, child: Tx(saving ? 'Сохраняю…' : 'Записать')),
-      ],
+      const SizedBox(height: 16),
+      Row(children: [
+        back,
+        if (!noSave) ...[
+          const SizedBox(width: 8),
+          Expanded(child: FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), onPressed: saving ? null : _save, child: Tx(saving ? 'Сохраняю…' : 'Записать'))),
+        ],
+      ]),
     ]);
   }
 }

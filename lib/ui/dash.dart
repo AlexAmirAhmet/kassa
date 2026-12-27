@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../store.dart';
 import 'common.dart';
+import 'frame.dart';
 import 'loan.dart';
 import 'roles.dart';
 import 'tabs.dart';
@@ -190,7 +191,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: size * 0.2),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      FittedBox(child: Tx(center1, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w300, height: 1.1, color: neg && sp == null ? errC(context) : null))),
+                      FittedBox(child: Tx(center1, style: TextStyle(fontSize: 30, fontWeight: kThin, height: 1.1, color: neg && sp == null ? errC(context) : null))),
                       FittedBox(child: Muted(center2, size: 12)),
                     ]),
                   ),

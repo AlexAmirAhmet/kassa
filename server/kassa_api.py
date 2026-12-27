@@ -8,10 +8,15 @@
 Новый вход:       python3 kassa_api.py adduser ЛОГИН "Имя" РОЛЬ ID_ЧЕЛОВЕКА
 Список входов:    python3 kassa_api.py users
 Резервная копия:  python3 kassa_api.py backup
-Сброс тестовых:   python3 kassa_api.py reset
-Режим проверки:   python3 kassa_api.py testmode on|off
+Сброс учёта:      python3 kassa_api.py reset
+Тестовый период:  python3 kassa_api.py testmode on|off
+Проверка push:    python3 kassa_api.py pushtest [ЛОГИН]
 """
 import base64
+import subprocess
+import urllib.error
+import urllib.request
+import urllib.parse
 import hashlib
 import re
 import hmac
@@ -34,7 +39,7 @@ DB = os.path.join(DATA, 'kassa.db')
 CERT = os.path.join(DATA, 'tls', 'cert.pem')
 KEY = os.path.join(DATA, 'tls', 'key.pem')
 PORT = int(os.environ.get('KASSA_PORT', '8443'))
-KINDS = ('op', 'person', 'recount', 'ticket', 'report', 'cfg', 'xls', 'arch', 'pcn')
+KINDS = ('op', 'person', 'recount', 'ticket', 'report', 'cfg', 'xls', 'arch', 'pcn', 'hand')
 ROLES = ('treasurer', 'ceo', 'admin', 'employee')
 MAX_BODY = 28_000_000  # архив старых файлов до ~20 МБ
 MAX_ARCH = 20_000_000
@@ -70,6 +75,8 @@ def init():
         CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS invites(
           token TEXT PRIMARY KEY, login TEXT NOT NULL, person TEXT NOT NULL, exp INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS push(
+          token TEXT PRIMARY KEY, login TEXT NOT NULL, person TEXT NOT NULL, lang TEXT NOT NULL, at INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS audit(
           at INTEGER NOT NULL, login TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
         ''')
@@ -132,16 +139,83 @@ def user_by_token(c, auth, as_=None):
     pd = get_doc(c, 'person', row[3]) or {}
     u = {'login': row[0], 'name': pd.get('n') or row[1], 'role': row[2], 'person': row[3]}
     if as_ and u['role'] == 'admin' and as_ != u['person']:
-        # Режим проверки: администратор действует глазами другого человека (только в тестовый период).
-        if c.execute("SELECT v FROM meta WHERE k='test_mode'").fetchone()[0] != '1':
-            raise ApiError(403, 'Режим проверки выключен')
+        # Режим проверки: администратор смотрит глазами другого человека. Только просмотр — записи отклоняются.
         p = get_doc(c, 'person', as_)
         if not p:
             raise ApiError(400, 'Нет такого человека')
         r = c.execute('SELECT role FROM users WHERE person=?', (as_,)).fetchone()
         role = r[0] if r else (p.get('rights') if p.get('rights') in ROLES else 'employee')
         u = {'login': f"{row[0]}>{as_}", 'name': p.get('n', as_), 'role': role, 'person': as_, 'real': 'admin'}
+    return with_hand(c, u)
+
+
+def hand_state(c):
+    """Действующая передача должности менеджера или None (по последний день включительно)."""
+    h = get_doc(c, 'hand', 'main')
+    if not h or not h.get('active'):
+        return None
+    until = h.get('until')
+    if until:
+        try:
+            end = datetime.strptime(until, '%Y-%m-%d').replace(tzinfo=TZ) + timedelta(days=1)
+        except ValueError:
+            return None
+        if datetime.now(TZ) >= end:
+            return None
+    return h
+
+
+def with_hand(c, u):
+    """Менеджер всегда один: на время замены права у замещающего, у передавшего — пауза."""
+    h = hand_state(c)
+    if not h:
+        return u
+    if u['person'] == h.get('from') and u['role'] == 'treasurer':
+        u = {**u, 'role': 'employee', 'paused': True}
+    elif u['person'] == h.get('to') and u['role'] != 'admin':
+        u = {**u, 'role': 'treasurer', 'dep': h.get('from')}
     return u
+
+
+def managers(c):
+    """Кто сейчас менеджер (с учётом замены)."""
+    h = hand_state(c)
+    ps = {r[0] for r in c.execute("SELECT person FROM users WHERE role='treasurer' AND active=1")}
+    if h:
+        ps.discard(h.get('from'))
+        ps.add(h.get('to'))
+    return ps
+
+
+def clean_hand(c, u, b, old):
+    me = u['person']
+    live = hand_state(c)
+    if b.get('active'):
+        if u['role'] != 'treasurer' or u.get('dep') or u.get('real') or live:
+            return None
+        to = str(b.get('to') or '')
+        p = get_doc(c, 'person', to)
+        urow = c.execute('SELECT role, active FROM users WHERE person=?', (to,)).fetchone()
+        if not p or to == me or p.get('st', 'on') != 'on' or not urow or not urow[1] or urow[0] == 'admin':
+            return None
+        until = b.get('until') or None
+        if until is not None:
+            try:
+                d = datetime.strptime(str(until), '%Y-%m-%d').date()
+            except ValueError:
+                return None
+            if d < datetime.now(TZ).date():
+                return None
+            until = d.isoformat()
+        me_n = (get_doc(c, 'person', me) or {}).get('n') or u.get('name') or me
+        return {'id': 'main', 'active': True, 'from': me, 'fromN': me_n, 'to': to, 'toN': p.get('n', to),
+                't0': now_ms(), 'until': until, 'note': str(b.get('note') or '').strip()[:200]}
+    # Вернуть должность: передавший или администратор.
+    if not old or not old.get('active'):
+        return None
+    if not ((u.get('paused') and old.get('from') == me) or (u['role'] == 'admin' and not u.get('real')) or (not live and old.get('from') == me)):
+        return None
+    return {**old, 'active': False, 't1': now_ms(), 'endBy': me}
 
 
 def api_login(c, body, ip):
@@ -327,6 +401,10 @@ def allow(c, u, kind, did, b):
     """Что этот пользователь может записать. Возвращает тело для записи или None."""
     role, me = u['role'], u['person']
     old = get_doc(c, kind, did)
+    if u.get('real'):
+        return None  # режим проверки: только просмотр
+    if kind == 'hand':
+        return clean_hand(c, u, b, old) if did == 'main' else None
     if kind == 'pcn':
         if did != me or b.get('id') != me:
             return None
@@ -489,6 +567,8 @@ def allow(c, u, kind, did, b):
 
 def visible(u, kind, b):
     role, me = u['role'], u['person']
+    if kind == 'hand':
+        return True  # кто сейчас менеджер — видят все
     if kind == 'pcn':
         return b.get('id') == me  # личная записная книжка видна только хозяину
     if role in ('treasurer', 'ceo', 'admin'):
@@ -514,21 +594,31 @@ def api_sync(c, u, body):
     if not isinstance(docs, list) or len(docs) > 5000:
         raise ApiError(400, 'Неверные данные')
     accepted, rejected = 0, []
+    events = []
     for d in docs:
         kind, did, b = d.get('kind'), d.get('id'), d.get('body')
         if kind not in KINDS or not isinstance(did, str) or not did or not isinstance(b, dict):
             continue
+        old = get_doc(c, kind, did)
         nb = allow(c, u, kind, did, b)
         if nb is None:
             rejected.append({'kind': kind, 'id': did})
             continue
-        if nb != b or get_doc(c, kind, did) != nb:
+        if kind == 'op' and u.get('dep') and nb != old:
+            nb = {**nb, 'dep': u['dep']}  # действие замещающего помечено
+        if nb != b or old != nb:
             put_doc(c, u, kind, did, nb)
+        if kind == 'op' and u['role'] != 'treasurer' and old != nb:
+            ev = push_event(old, nb)
+            if ev:
+                events.append((ev, nb, u))
         if kind == 'xls' and nb.get('st') == 'ok':
             write_xlsx(c, nb)
         accepted += 1
     if accepted or rejected:
         audit(c, u['login'], 'sync', f'{accepted} приняты, {len(rejected)} отклонены')
+    if events:
+        queue_push(c, events)
     rows = c.execute('SELECT kind,id,body,seq FROM docs WHERE seq>? ORDER BY seq LIMIT 20000', (since,)).fetchall()
     out = [{'kind': r[0], 'id': r[1], 'body': json.loads(r[2]), 'seq': r[3]} for r in rows]
     have = {(d['kind'], d['id']) for d in out}
@@ -865,7 +955,7 @@ def _scheduler():
 
 def api_xls_make(c, u, body):
     """Разовый отчёт за любые даты (финменеджер): сразу готов, без утверждения."""
-    if u['role'] != 'treasurer':
+    if u['role'] != 'treasurer' or u.get('real'):
         raise ApiError(403, 'Только финансовый менеджер')
     s, e = int(body.get('s', 0)), int(body.get('e', 0))
     if not s or not e or e < s:
@@ -1054,20 +1144,176 @@ def api_online(c, u):
     return {'on': sorted(r[0] for r in rows if r[1] is not None and n - r[1] < 120000)}
 
 
+# ---------------- уведомления (Firebase, только менеджеру) ----------------
+
+FCM_KEY = os.path.join(DATA, 'fcm-key.json')
+_fcm = {'tok': None, 'exp': 0}
+PUSH_TXT = {
+    'new': {'ru': 'Новая заявка', 'en': 'New request', 'tk': 'Täze ýüztutma', 'uz': 'Yangi so‘rov'},
+    'answer': {'ru': 'Ответ на ваш вопрос', 'en': 'Answer to your question', 'tk': 'Soragyňyza jogap', 'uz': 'Savolingizga javob'},
+    'fix': {'ru': 'Просьба исправить', 'en': 'Correction request', 'tk': 'Düzetmek haýyşy', 'uz': 'Tuzatish so‘rovi'},
+}
+
+
+def push_event(old, nb):
+    """Какое из трёх событий для менеджера случилось с записью (или None)."""
+    old = old or {}
+    if nb.get('fixReq') and not old.get('fixReq'):
+        return 'fix'
+    if nb.get('st') == 'pend' and old.get('st') == 'query':
+        return 'answer'
+    if nb.get('st') == 'pend' and old.get('st') in (None, 'draft'):
+        return 'new'
+    return None
+
+
+def _amt_txt(op):
+    sym = {'USD': '$', 'TMT': 'ман', 'RUB': '₽', 'EUR': '€'}
+    out = []
+    for a in op.get('amt') or []:
+        try:
+            v = float(a.get('a') or 0)
+        except (TypeError, ValueError):
+            continue
+        out.append(f"{v:,.0f}".replace(',', ' ') + ' ' + sym.get(a.get('c'), a.get('c') or ''))
+    return ', '.join(out)
+
+
+def queue_push(c, events):
+    """Собрать сообщения менеджерам и отправить в фоне (запрос не ждёт Google)."""
+    mgr = managers(c)
+    if not mgr or not os.path.exists(FCM_KEY):
+        return
+    rows = c.execute('SELECT token, person, lang FROM push').fetchall()
+    msgs = []
+    for ev, op, u in events:
+        for tok, person, lang in rows:
+            if person not in mgr or person == u['person']:
+                continue
+            title = PUSH_TXT[ev].get(lang) or PUSH_TXT[ev]['ru']
+            body = ' · '.join(x for x in (u.get('name') or '', _amt_txt(op), str(op.get('note') or '')[:60]) if x)
+            msgs.append((tok, title, body, str(op.get('id') or '')))
+    if msgs:
+        threading.Thread(target=_push_send, args=(msgs,), daemon=True).start()
+
+
+def _b64u(b):
+    return base64.urlsafe_b64encode(b).rstrip(b'=').decode()
+
+
+def _fcm_token(key):
+    if _fcm['tok'] and time.time() < _fcm['exp'] - 60:
+        return _fcm['tok']
+    now = int(time.time())
+    head = _b64u(json.dumps({'alg': 'RS256', 'typ': 'JWT'}).encode())
+    claim = _b64u(json.dumps({'iss': key['client_email'], 'scope': 'https://www.googleapis.com/auth/firebase.messaging',
+                              'aud': 'https://oauth2.googleapis.com/token', 'iat': now, 'exp': now + 3600}).encode())
+    pem = os.path.join(DATA, 'fcm-key.pem')
+    if not os.path.exists(pem):
+        fd = os.open(pem, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w') as f:
+            f.write(key['private_key'])
+    sig = subprocess.run(['openssl', 'dgst', '-sha256', '-sign', pem], input=f'{head}.{claim}'.encode(),
+                         capture_output=True, check=True, timeout=20).stdout
+    data = urllib.parse.urlencode({'grant_type': 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+                                   'assertion': f'{head}.{claim}.{_b64u(sig)}'}).encode()
+    with urllib.request.urlopen(urllib.request.Request('https://oauth2.googleapis.com/token', data=data), timeout=20) as r:
+        j = json.loads(r.read())
+    _fcm.update(tok=j['access_token'], exp=time.time() + int(j.get('expires_in', 3600)))
+    return _fcm['tok']
+
+
+def _push_send(msgs):
+    try:
+        with open(FCM_KEY) as f:
+            key = json.load(f)
+        tok = _fcm_token(key)
+    except Exception as e:
+        sys.stderr.write(f'push: нет доступа к Firebase: {e!r}\n')
+        return
+    url = f"https://fcm.googleapis.com/v1/projects/{key['project_id']}/messages:send"
+    dead = []
+    for device, title, body, oid in msgs:
+        msg = {'message': {'token': device, 'notification': {'title': title, 'body': body[:180]},
+                           'data': {'op': oid},
+                           'android': {'priority': 'high', 'notification': {'channel_id': 'requests', 'tag': oid or None}}}}
+        req = urllib.request.Request(url, data=json.dumps(msg).encode(), method='POST',
+                                     headers={'Authorization': f'Bearer {tok}', 'Content-Type': 'application/json'})
+        try:
+            urllib.request.urlopen(req, timeout=20).read()
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 404):
+                dead.append(device)  # телефон удалил приложение или сменил токен
+            sys.stderr.write(f'push: {e.code}\n')
+        except Exception as e:
+            sys.stderr.write(f'push: {e!r}\n')
+    if dead:
+        try:
+            with _lock, db() as c:
+                c.executemany('DELETE FROM push WHERE token=?', [(d,) for d in dead])
+        except Exception:
+            pass
+
+
+def api_push_reg(c, u, body):
+    """Телефон сообщает свой адрес для уведомлений. В режиме проверки не записываем."""
+    if u.get('real'):
+        return {'ok': False}
+    tok = str(body.get('token', '')).strip()
+    if not tok or len(tok) > 400:
+        raise ApiError(400, 'Неверный адрес уведомлений')
+    lang = str(body.get('lang', 'ru'))[:2]
+    login = u['login']
+    if body.get('off'):
+        c.execute('DELETE FROM push WHERE token=?', (tok,))
+        return {'ok': True}
+    c.execute('DELETE FROM push WHERE login=? AND token<>?', (login, tok))  # один телефон на вход
+    c.execute('INSERT INTO push VALUES(?,?,?,?,?) ON CONFLICT(token) DO UPDATE SET login=excluded.login, person=excluded.person, lang=excluded.lang, at=excluded.at',
+              (tok, login, u['person'], lang, now_ms()))
+    return {'ok': True}
+
+
+def api_backup_get(c, u):
+    """Копия всей базы для телефона администратора."""
+    if u['role'] != 'admin' or u.get('real'):
+        raise ApiError(403, 'Только администратор')
+    c.commit()
+    mem = sqlite3.connect(':memory:')
+    c.backup(mem)
+    tmp = os.path.join(DATA, f'.dl-{secrets.token_hex(4)}.db')
+    try:
+        out = sqlite3.connect(tmp)
+        mem.backup(out)
+        out.close()
+        with open(tmp, 'rb') as f:
+            data = f.read()
+    finally:
+        mem.close()
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+    if len(data) > MAX_BODY:
+        raise ApiError(413, 'База слишком большая для телефона')
+    audit(c, u['login'], 'backup_get', str(len(data)))
+    name = datetime.now(TZ).strftime('vault-%Y-%m-%d.db')
+    return {'name': name, 'data': base64.b64encode(data).decode()}
+
+
 def wipe(c):
-    """Сброс тестовых данных: операции, пересчёты, отчёты, обращения, фото. Люди и входы остаются."""
-    c.execute("DELETE FROM docs WHERE kind NOT IN ('person', 'cfg', 'arch', 'pcn')")  # архив до Vault и записные книжки не трогаем
+    """Сброс учёта: операции, пересчёты, отчёты, обращения, фото. Люди, входы, «Связь», архив и замена должности остаются."""
+    c.execute("DELETE FROM docs WHERE kind NOT IN ('person', 'cfg', 'arch', 'pcn', 'hand')")  # архив до Vault и записные книжки не трогаем
     import shutil
     shutil.rmtree(os.path.join(DATA, 'photos'), ignore_errors=True)
     shutil.rmtree(os.path.join(DATA, 'xlsx'), ignore_errors=True)
     c.execute("UPDATE meta SET v=? WHERE k='epoch'", (secrets.token_hex(8),))
 
 
-def api_reset(c, u):
+def api_reset(c, u, body):
     if u['role'] != 'admin' or u.get('real'):
         raise ApiError(403, 'Только администратор')
-    if c.execute("SELECT v FROM meta WHERE k='test_mode'").fetchone()[0] != '1':
-        raise ApiError(403, 'Тестовый период закончен: сброс выключен')
+    if str(body.get('word', '')).strip().upper() != 'СБРОС':
+        raise ApiError(400, 'Впишите слово СБРОС')
     c.commit()
     backup(quiet=True)
     wipe(c)
@@ -1131,6 +1377,8 @@ class H(BaseHTTPRequestHandler):
                 elif self.path == '/api/invite':
                     res = api_invite(c, user_by_token(c, self.headers.get('Authorization')), body)
                 elif self.path in ('/api/arch/put', '/api/arch/get', '/api/arch/del'):
+                    if self.path != '/api/arch/get' and self.headers.get('X-As'):
+                        raise ApiError(403, 'Режим проверки: только просмотр')
                     res = api_arch(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')), self.path, body)
                 elif self.path in ('/api/xls/make', '/api/xls/get'):
                     u = user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As'))
@@ -1138,9 +1386,15 @@ class H(BaseHTTPRequestHandler):
                 elif self.path == '/api/online':
                     res = api_online(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')))
                 elif self.path == '/api/reset':
-                    res = api_reset(c, user_by_token(c, self.headers.get('Authorization')))
+                    res = api_reset(c, user_by_token(c, self.headers.get('Authorization')), body)
+                elif self.path == '/api/push/reg':
+                    res = api_push_reg(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')), body)
+                elif self.path == '/api/backup/get':
+                    res = api_backup_get(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')))
                 elif self.path in ('/api/photo/put', '/api/photo/get', '/api/adduser', '/api/users'):
                     u = user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As'))
+                    if u.get('real') and self.path in ('/api/photo/put', '/api/adduser'):
+                        raise ApiError(403, 'Режим проверки: только просмотр')
                     if self.path == '/api/photo/put':
                         res = api_photo_put(c, u, body)
                     elif self.path == '/api/photo/get':
@@ -1254,6 +1508,18 @@ if __name__ == '__main__':
         backup()
     elif a[0] == 'reset':
         reset()
+    elif a[0] == 'pushtest':
+        init()
+        with db() as c:
+            rows = c.execute('SELECT token, login FROM push').fetchall()
+        print('телефонов с уведомлениями:', len(rows), ', '.join(r[1] for r in rows))
+        if not os.path.exists(FCM_KEY):
+            sys.exit('нет ключа ' + FCM_KEY)
+        with open(FCM_KEY) as f:
+            print('токен Google:', 'OK' if _fcm_token(json.load(f)) else 'НЕТ')
+        if rows and len(a) == 2:
+            _push_send([(t, 'Vault', 'Проверка уведомлений', '') for t, lg in rows if lg == a[1]])
+            print('отправлено', a[1])
     elif a[0] == 'testmode' and len(a) == 2 and a[1] in ('on', 'off'):
         init()
         with db() as c:

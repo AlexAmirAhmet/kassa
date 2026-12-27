@@ -76,6 +76,28 @@ jobs:
           echo "HOST=$HOST" >> "$GITHUB_ENV"
           echo "PORT=$PORT" >> "$GITHUB_ENV"
           scp -P "$PORT" -q "deploy@$HOST:keystore/test.p12" "deploy@$HOST:keystore/pass" /tmp/
+          # Уведомления (Firebase): ключи проекта для приложения — с нашего сервера, не из репозитория.
+          if scp -P "$PORT" -q "deploy@$HOST:keystore/google-services.json" /tmp/gs.json 2>/dev/null; then
+            python3 - <<'PY' >> "$GITHUB_ENV"
+          import json
+          j = json.load(open('/tmp/gs.json'))
+          cl = [c for c in j['client'] if c['client_info']['android_client_info']['package_name'] == 'com.amirahmet.kassa'][0]
+          print('FCM_API_KEY=' + cl['api_key'][0]['current_key'])
+          print('FCM_APP_ID=' + cl['client_info']['mobilesdk_app_id'])
+          print('FCM_SENDER=' + j['project_info']['project_number'])
+          print('FCM_PROJECT=' + j['project_info']['project_id'])
+          # То же, что делает плагин google-services: ресурсы для запуска Firebase на телефоне.
+          from xml.sax.saxutils import escape as e
+          v = {'google_app_id': cl['client_info']['mobilesdk_app_id'], 'gcm_defaultSenderId': j['project_info']['project_number'],
+               'google_api_key': cl['api_key'][0]['current_key'], 'google_crash_reporting_api_key': cl['api_key'][0]['current_key'],
+               'project_id': j['project_info']['project_id'], 'google_storage_bucket': j['project_info'].get('storage_bucket', '')}
+          open('android/app/src/main/res/values/firebase.xml', 'w').write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n' + ''.join(f'    <string name="{k}" translatable="false">{e(x)}</string>\n' for k, x in v.items()) + '</resources>\n')
+          PY
+            rm -f /tmp/gs.json
+            echo "Уведомления: ключи Firebase получены."
+          else
+            echo "google-services.json на сервере нет: сборка без уведомлений."
+          fi
           # Сервер учёта: выкладываем код, забираем отпечаток сертификата.
           ssh -p "$PORT" "deploy@$HOST" 'mkdir -p api'
           scp -P "$PORT" -q server/kassa_api.py "deploy@$HOST:api/kassa_api.py"
@@ -92,6 +114,7 @@ jobs:
           ARGS="--release --target-platform android-arm64 --build-number $BUILD --build-name 0.1.$BUILD --dart-define=BUILD=$BUILD --dart-define=VERSION_NAME=0.1.$BUILD"
           if [ "${{ steps.srv.outputs.ok }}" = "1" ]; then ARGS="$ARGS --dart-define=UPDATE_URL=http://$HOST:8088"; fi
           if [ -n "$CERT_SHA" ]; then ARGS="$ARGS --dart-define=API_URL=https://$HOST:$API_PORT --dart-define=CERT_SHA256=$CERT_SHA"; fi
+          if [ -n "$FCM_APP_ID" ]; then ARGS="$ARGS --dart-define=FCM_API_KEY=$FCM_API_KEY --dart-define=FCM_APP_ID=$FCM_APP_ID --dart-define=FCM_SENDER=$FCM_SENDER --dart-define=FCM_PROJECT=$FCM_PROJECT"; fi
           flutter build apk $ARGS
 
       - name: Подпись, выкладка, релиз
@@ -112,6 +135,7 @@ jobs:
           python3 -c 'import json,os; json.dump({"build":int(os.environ["BUILD"]),"name":"0.1."+os.environ["BUILD"],"apk":os.environ["APK"],"sha256":os.environ["SHA"],"notes":os.environ["NOTES"]},open("version.json","w"),ensure_ascii=False)'
           scp -P "$PORT" -q "$APK" "deploy@$HOST:updates/"
           scp -P "$PORT" -q version.json "deploy@$HOST:updates/"
+          scp -P "$PORT" -q ci/i.html "deploy@$HOST:updates/i.html"
           # Постоянная ссылка на последнюю версию: .../Vault.apk
           ssh -p "$PORT" "deploy@$HOST" "cd updates && cp -f $APK Vault.apk && ls -t kassa-*.apk vault-*.apk 2>/dev/null | tail -n +4 | xargs -r rm -f"
           gh release create "build-$BUILD" "$APK" --prerelease --title "Сборка $BUILD" \
