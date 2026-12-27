@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Демо</title>
+<style>:root{color-scheme:light dark}body{margin:0;background:light-dark(#f4f5f7,#0d0f13);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button{font:inherit}</style></head><body>
+<h2 class="sr-only">Демо: коннектор Vault для Claude — блок во вкладке «Сервер» у администратора и как он выглядит в Claude</h2>
+<style>
+#cn{--ink:light-dark(#15181e,#e8eaee);--mu:light-dark(#5d6470,#8e95a1);--line:light-dark(#dfe2e7,#2a2e36);--line2:light-dark(#c3c8d0,#3a3f49);--card:light-dark(#ffffff,#0e1014);--tile:light-dark(#f7f8fa,#14171c);--ac:light-dark(#2f63d8,#7ea6ff);--g:light-dark(#1f9a5b,#5cc98b);--bar:light-dark(#f1f3f6,#171a20);color-scheme:light dark;color:var(--ink);max-width:400px;padding:.5rem 0;font-size:16px;line-height:1.35}
+#cn .sw{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+#cn .sw button{all:unset;box-sizing:border-box;text-align:center;padding:8px;border-radius:99px;border:1px solid var(--line)!important;font-size:14px;cursor:pointer;color:var(--ink)!important}
+#cn .sw button[aria-pressed=true]{border-color:var(--ac)!important;color:var(--ac)!important}
+#cn .scr{background:var(--card);border:1px solid var(--line);border-radius:22px;min-height:600px;display:flex;flex-direction:column;overflow:hidden}
+#cn .bd{flex:1;padding:16px}
+#cn h3{font-size:26px;font-weight:400;margin:0 0 10px}
+#cn h4{font-size:15px;font-weight:400;color:var(--mu);margin:18px 0 8px}
+#cn .mu{color:var(--mu);font-size:13px}
+#cn .kv{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+#cn .box{background:var(--tile);border:1px solid var(--line);border-radius:18px;padding:14px}
+#cn .st{display:flex;align-items:center;gap:8px;font-size:15px}
+#cn .dot{width:8px;height:8px;border-radius:50%;background:var(--g)}
+#cn .off .dot{background:var(--mu)}
+#cn .bt{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:48px;border-radius:12px;border:1px solid var(--line2)!important;cursor:pointer;margin-top:10px;font-size:15px;color:var(--ink)!important}
+#cn .tg{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+#cn .tgl{all:unset;cursor:pointer;width:46px;height:26px;border-radius:99px;border:1px solid var(--line2)!important;position:relative}
+#cn .tgl i{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--mu);transition:left .15s}
+#cn .tgl[aria-checked=true]{border-color:var(--ac)!important}
+#cn .tgl[aria-checked=true] i{left:23px;background:var(--ac)}
+#cn details{border:1px solid var(--line);border-radius:12px;margin-top:8px}
+#cn summary{cursor:pointer;padding:11px 12px;list-style:none;display:flex;justify-content:space-between;font-weight:500;font-size:15px}
+#cn summary::-webkit-details-marker{display:none}
+#cn details .d{padding:0 12px 12px;font-size:14px}
+#cn .back{display:flex;align-items:center;justify-content:center;gap:8px;height:56px;border-top:1px solid var(--line);background:var(--bar);color:var(--ac)}
+#cn .tool{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+#cn .tool b{font-weight:500;display:block}
+#cn .toast{min-height:18px;color:var(--mu);font-size:13px;text-align:center;margin-top:10px}
+</style>
+<div id="cn">
+<div class="sw"><button data-v="1" aria-pressed="true">В Vault · «Сервер»</button><button data-v="2" aria-pressed="false">В Claude</button></div>
+<div class="scr" id="sc"></div>
+<div class="toast" id="to" aria-live="polite"></div>
+</div>
+<script>
+(function(){
+const sc=document.getElementById('sc'),to=document.getElementById('to');let v=1,on=true;
+const AR='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M5 12l6 6M5 12l6-6"/></svg>';
+const CP='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
+const SEE=[['Обращения','Все обращения к администратору: тема, текст, статус, ответ.'],['Ошибки и падения','Последние падения приложения у людей и журнал сервера. IP-адреса и секреты скрыты.'],['Синхронизация и входы','Кто когда был на связи, у кого не ушли данные, неудачные входы.'],['Сейф и записи','Остаток по валютам, записи журнала, заявки, займы, зарплаты и оклады.'],['Курсы','Курс дня с историей и учётный курс CEO.']];
+function vault(){return '<div class="bd"><h3>Сервер</h3><div class="kv"><span>Связь с сервером</span><span class="mu">есть</span></div><div class="kv"><span>Ночные копии</span><span class="mu">03:15</span></div>'+
+'<h4>Коннектор для Claude</h4><div class="box'+(on?'':' off')+'"><div class="st"><span class="dot"></span>'+(on?'Включён · только чтение':'Выключен')+'</div><div class="mu" style="margin-top:4px">'+(on?'Последний запрос Claude: сегодня 14:12':'Claude ничего не видит, пока выключено')+'</div>'+
+'<button class="bt" id="cp">'+CP+'Скопировать ссылку для Claude</button>'+
+'<div class="tg"><span style="font-size:15px">Коннектор включён</span><button class="tgl" id="tg" role="switch" aria-checked="'+on+'" aria-label="Коннектор включён"><i></i></button></div></div>'+
+'<h4>Что видит Claude</h4>'+SEE.map(s=>'<details><summary><span>'+s[0]+'</span><span class="mu">›</span></summary><div class="d">'+s[1]+'</div></details>').join('')+
+'<div class="mu" style="margin-top:10px">Изменить или удалить через коннектор ничего нельзя.</div></div><div class="back">'+AR+'Назад</div>'}
+function claude(){return '<div class="bd"><h3>Коннекторы</h3><div class="box"><div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-weight:500;font-size:17px">Vault</div><div class="mu">свой коннектор · 611x</div></div><span class="mu" style="color:var(--g)">подключён</span></div>'+
+'<h4 style="margin-top:12px">Инструменты · только чтение</h4>'+
+[['Сводка сейфа','остаток, курс дня, ждут подтверждения'],['Журнал','записи за период, поиск по человеку'],['Обращения','список и текст'],['Ошибки','падения приложения, журнал сервера'],['Входы и синхронизация','кто на связи, что не ушло']].map(t=>'<div class="tool"><span style="color:var(--ac)">◆</span><div><b>'+t[0]+'</b><span class="mu">'+t[1]+'</span></div></div>').join('')+
+'</div><div class="mu" style="margin-top:12px">Добавляется один раз: Plugins → Add → Add custom connector → вставить ссылку из Vault.</div></div>'}
+function draw(){sc.innerHTML=v===1?vault():claude();document.querySelectorAll('#cn .sw button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==v));
+ if(v===1){document.getElementById('cp').onclick=()=>{to.textContent='Ссылка скопирована — вставьте её в Claude'};document.getElementById('tg').onclick=()=>{on=!on;to.textContent=on?'Коннектор включён':'Коннектор выключен';draw()}}}
+document.querySelectorAll('#cn .sw button').forEach(b=>b.onclick=()=>{v=+b.dataset.v;to.textContent='';draw()});
+draw();
+})();
+</script>
+</body></html>
