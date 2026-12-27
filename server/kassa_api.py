@@ -77,6 +77,8 @@ def init():
           token TEXT PRIMARY KEY, login TEXT NOT NULL, person TEXT NOT NULL, exp INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE IF NOT EXISTS push(
           token TEXT PRIMARY KEY, login TEXT NOT NULL, person TEXT NOT NULL, lang TEXT NOT NULL, at INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS crashes(
+          at INTEGER NOT NULL, login TEXT NOT NULL, build TEXT NOT NULL, text TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS audit(
           at INTEGER NOT NULL, login TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
         ''')
@@ -1273,6 +1275,45 @@ def api_push_reg(c, u, body):
     return {'ok': True}
 
 
+def api_crash(c, u, body):
+    """Телефон присылает текст последнего падения приложения (для коннектора Claude)."""
+    if u.get('real'):
+        return {'ok': False}
+    text = str(body.get('text') or '')[:8000]
+    if not text.strip():
+        raise ApiError(400, 'Пустой текст')
+    c.execute('INSERT INTO crashes VALUES(?,?,?,?)', (now_ms(), u['login'], str(body.get('build') or '')[:20], text))
+    c.execute('DELETE FROM crashes WHERE rowid NOT IN (SELECT rowid FROM crashes ORDER BY at DESC LIMIT 500)')
+    return {'ok': True}
+
+
+MCP_STATE = os.path.join(DATA, 'mcp-state')
+
+
+def api_mcp(c, u, body):
+    """Коннектор для Claude: ссылка, включён ли, последний запрос. Только администратор."""
+    if u['role'] != 'admin' or u.get('real'):
+        raise ApiError(403, 'Только администратор')
+    os.makedirs(MCP_STATE, exist_ok=True)
+    off = os.path.join(MCP_STATE, 'off')
+    if 'on' in body:
+        if body.get('on'):
+            if os.path.exists(off):
+                os.remove(off)
+        else:
+            open(off, 'w').close()
+        audit(c, u['login'], 'mcp', 'on' if body.get('on') else 'off')
+    def rd(name):
+        try:
+            with open(os.path.join(DATA, name)) as f:
+                return f.read().strip()
+        except OSError:
+            return ''
+    last = rd('mcp-state/last')
+    url = rd('mcp-url')
+    return {'ready': bool(url), 'on': not os.path.exists(off), 'url': url, 'last': int(last) if last.isdigit() else 0}
+
+
 def api_backup_get(c, u):
     """Копия всей базы для телефона администратора."""
     if u['role'] != 'admin' or u.get('real'):
@@ -1389,6 +1430,10 @@ class H(BaseHTTPRequestHandler):
                     res = api_reset(c, user_by_token(c, self.headers.get('Authorization')), body)
                 elif self.path == '/api/push/reg':
                     res = api_push_reg(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')), body)
+                elif self.path == '/api/crash':
+                    res = api_crash(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')), body)
+                elif self.path == '/api/mcp':
+                    res = api_mcp(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')), body)
                 elif self.path == '/api/backup/get':
                     res = api_backup_get(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')))
                 elif self.path in ('/api/photo/put', '/api/photo/get', '/api/adduser', '/api/users'):

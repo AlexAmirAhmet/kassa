@@ -419,6 +419,15 @@ def main():
         check('копия базы — только администратору', st == 403)
         st, r = call('/api/backup/get', {}, tok['adm'])
         check('копия базы скачивается администратором', st == 200 and base64.b64decode(r['data'])[:15] == b'SQLite format 3')
+        # падения приложения и коннектор
+        st, r = call('/api/crash', {'text': 'Flutter: test', 'build': '35'}, tok['emp'])
+        check('падение приложения принято', st == 200 and r['ok'])
+        st, r = call('/api/mcp', {}, tok['fm'])
+        check('коннектор — только администратору', st == 403)
+        st, r = call('/api/mcp', {'on': False}, tok['adm'])
+        check('коннектор выключается', st == 200 and r['on'] is False and os.path.exists(os.path.join(d, 'mcp-state', 'off')))
+        st, r = call('/api/mcp', {'on': True}, tok['adm'])
+        check('коннектор включается', st == 200 and r['on'] is True)
         # сброс учёта
         st, _ = call('/api/reset', {'word': 'СБРОС'}, tok['fm'])
         check('сброс: не администратору нельзя', st == 403)

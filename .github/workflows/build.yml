@@ -101,6 +101,7 @@ jobs:
           # Сервер учёта: выкладываем код, забираем отпечаток сертификата.
           ssh -p "$PORT" "deploy@$HOST" 'mkdir -p api'
           scp -P "$PORT" -q server/kassa_api.py "deploy@$HOST:api/kassa_api.py"
+          scp -P "$PORT" -q server/vault_mcp.py server/setup-mcp.sh "deploy@$HOST:api/"
           if scp -P "$PORT" -q "deploy@$HOST:kassa-data/tls/cert.pem" "deploy@$HOST:kassa-data/port" /tmp/ 2>/dev/null; then
             echo "CERT_SHA=$(openssl x509 -in /tmp/cert.pem -outform der | sha256sum | cut -d' ' -f1)" >> "$GITHUB_ENV"
             echo "API_PORT=$(tr -dc 0-9 < /tmp/port)" >> "$GITHUB_ENV"

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -232,4 +233,114 @@ class _AdminSafetyBlockState extends State<AdminSafetyBlock> {
           right: Icon(Icons.chevron_right, color: muted(context)),
         ),
       ]);
+}
+
+/// Коннектор для Claude (утверждённое демо 27.12): статус, ссылка, выключатель, что видит Claude.
+class McpBlock extends StatefulWidget {
+  const McpBlock({super.key});
+  @override
+  State<McpBlock> createState() => _McpBlockState();
+}
+
+class _McpBlockState extends State<McpBlock> {
+  Map<String, dynamic>? st;
+  String err = '';
+  bool busy = false;
+
+  static const _see = [
+    ('Обращения', 'Все обращения к администратору: тема, текст, статус, ответ.'),
+    ('Ошибки и падения', 'Последние падения приложения у людей и журнал сервера. IP-адреса и секреты скрыты.'),
+    ('Синхронизация и входы', 'Кто когда был на связи, у кого не ушли данные, неудачные входы.'),
+    ('Сейф и записи', 'Остаток по валютам, записи журнала, заявки, займы, зарплаты и оклады.'),
+    ('Курсы', 'Курс дня с историей и учётный курс CEO.'),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load([bool? on]) async {
+    setState(() => busy = true);
+    try {
+      final r = await store.mcp(on);
+      if (mounted) {
+        setState(() {
+          st = r;
+          err = '';
+        });
+      }
+    } on ApiException catch (e) {
+      if (mounted) setState(() => err = e.message);
+    } catch (_) {
+      if (mounted) setState(() => err = 'Нет связи с сервером');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = st;
+    final ready = s?['ready'] == true, on = s?['on'] == true;
+    final last = (s?['last'] as num?)?.toInt() ?? 0;
+    final g = factGreen(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const H2('Коннектор для Claude'),
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainer, border: Border.all(color: lineC(context)), borderRadius: BorderRadius.circular(18)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: ready && on ? g : muted(context))),
+            const SizedBox(width: 8),
+            Expanded(child: Tx(s == null ? (err.isEmpty ? 'Проверяю…' : err) : (!ready ? 'Ещё не установлен на сервере' : (on ? 'Включён · только чтение' : 'Выключен')), style: const TextStyle(fontSize: 15))),
+          ]),
+          if (ready)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Muted(on ? (last == 0 ? 'Claude ещё не обращался' : txf('Последний запрос Claude: {0}', [when(last)])) : 'Claude ничего не видит, пока выключено', size: 13),
+            ),
+          if (ready) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: s!['url'] as String));
+                if (context.mounted) toast(context, 'Ссылка скопирована — вставьте её в Claude');
+              },
+              icon: const Icon(Icons.copy_outlined, size: 18),
+              label: const Tx('Скопировать ссылку для Claude'),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Tx('Коннектор включён'),
+              value: on,
+              onChanged: busy || store.checking ? null : (v) => _load(v),
+            ),
+          ],
+        ]),
+      ),
+      const SizedBox(height: 4),
+      const Muted('Что видит Claude', size: 13),
+      for (final i in _see)
+        Container(
+          margin: const EdgeInsets.only(top: 8),
+          decoration: BoxDecoration(border: Border.all(color: lineC(context)), borderRadius: BorderRadius.circular(12)),
+          child: Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              shape: const Border(),
+              collapsedShape: const Border(),
+              title: Tx(i.$1, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 15)),
+              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              expandedAlignment: Alignment.centerLeft,
+              children: [Tx(i.$2, style: const TextStyle(fontSize: 14, height: 1.45))],
+            ),
+          ),
+        ),
+      const Padding(padding: EdgeInsets.only(top: 10), child: Muted('Изменить или удалить через коннектор ничего нельзя.', size: 13)),
+    ]);
+  }
 }
