@@ -86,6 +86,12 @@ jobs:
           print('FCM_APP_ID=' + cl['client_info']['mobilesdk_app_id'])
           print('FCM_SENDER=' + j['project_info']['project_number'])
           print('FCM_PROJECT=' + j['project_info']['project_id'])
+          # То же, что делает плагин google-services: ресурсы для запуска Firebase на телефоне.
+          from xml.sax.saxutils import escape as e
+          v = {'google_app_id': cl['client_info']['mobilesdk_app_id'], 'gcm_defaultSenderId': j['project_info']['project_number'],
+               'google_api_key': cl['api_key'][0]['current_key'], 'google_crash_reporting_api_key': cl['api_key'][0]['current_key'],
+               'project_id': j['project_info']['project_id'], 'google_storage_bucket': j['project_info'].get('storage_bucket', '')}
+          open('android/app/src/main/res/values/firebase.xml', 'w').write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n' + ''.join(f'    <string name="{k}" translatable="false">{e(x)}</string>\n' for k, x in v.items()) + '</resources>\n')
           PY
             rm -f /tmp/gs.json
             echo "Уведомления: ключи Firebase получены."

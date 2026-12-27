@@ -18,13 +18,13 @@ bool get pushConfigured => _apiKey.isNotEmpty && _appId.isNotEmpty && _sender.is
 
 String? _token;
 String _sentFor = '';
+bool _asked = false;
 
 Future<void> initPush() async {
   if (!pushConfigured) return;
   try {
     await Firebase.initializeApp(options: const FirebaseOptions(apiKey: _apiKey, appId: _appId, messagingSenderId: _sender, projectId: _project));
     final m = FirebaseMessaging.instance;
-    await m.requestPermission();
     _token = await m.getToken();
     m.onTokenRefresh.listen((t) {
       _token = t;
@@ -64,6 +64,11 @@ void _open(RemoteMessage msg) {
 void _register() {
   final t = _token;
   if (t == null || !store.loggedIn || store.checking || store.demo) return;
+  // Разрешение на уведомления спрашиваем только у менеджера (и замещающего): остальным их не шлём.
+  if (!_asked && store.isTreasurer) {
+    _asked = true;
+    FirebaseMessaging.instance.requestPermission().then<void>((_) {}, onError: (Object _) {});
+  }
   final key = '${store.sync.login}|$appLang|$t';
   if (key == _sentFor) return;
   _sentFor = key;
