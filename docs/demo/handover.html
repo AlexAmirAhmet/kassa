@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Демо</title>
+<style>:root{color-scheme:light dark}body{margin:0;background:light-dark(#f4f5f7,#0d0f13);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button{font:inherit}</style></head><body>
+<h2 class="sr-only">Демо: «Передать должность» с разделом «Ознакомиться с правами и обязанностями», каждый пункт раскрывается</h2>
+<style>
+.pd{--ink:light-dark(#15181e,#e8eaee);--mu:light-dark(#5d6470,#8e95a1);--line:light-dark(#dfe2e7,#262a32);--line2:light-dark(#c3c8d0,#3a3f49);--ac:light-dark(#2f63d8,#7ea6ff);--g:light-dark(#1f9a5b,#5cc98b);--card:light-dark(#ffffff,#0f1115);--bar:light-dark(#f1f3f6,#171a20);color-scheme:light dark;color:var(--ink);max-width:400px;padding:.5rem 0;font-size:16px;line-height:1.4}
+.pd *{box-sizing:border-box}
+.pd .scr{background:var(--card);border:1px solid var(--line);border-radius:18px;min-height:560px;display:flex;flex-direction:column;overflow:hidden}
+.pd .body{flex:1;padding:16px}
+.pd h3{font-size:24px;font-weight:400;margin:0 0 8px}
+.pd .mu{color:var(--mu);font-size:13px}
+.pd .row{display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.pd .lb{font-size:13px;color:var(--mu);margin:14px 0 6px;display:block}
+.pd input.t{font:inherit;color:var(--ink)!important;background:transparent!important;border:1px solid var(--line2)!important;border-radius:10px;padding:9px 11px;width:100%;box-shadow:none!important;height:auto}
+.pd .sug{border:1px solid var(--line2);border-top:0;border-radius:0 0 10px 10px;margin-top:-4px}
+.pd .sug div{padding:9px 11px;cursor:pointer;border-top:1px solid var(--line)}
+.pd .chips{display:flex;flex-wrap:wrap;gap:6px}
+.pd .chip{font:inherit;font-size:14px;padding:5px 12px;border-radius:99px;border:1px solid var(--line2);background:transparent;color:var(--ink)!important;cursor:pointer}
+.pd .chip[aria-pressed=true]{border-color:var(--ac);color:var(--ac)!important}
+.pd .btn{font:inherit;font-size:16px;border-radius:12px;height:50px;width:100%;cursor:pointer;margin-top:14px;border:0;background:var(--ac)!important;color:light-dark(#fff,#0f1115)!important}
+.pd .back{display:flex;align-items:center;justify-content:center;gap:8px;height:56px;border-top:1px solid var(--line);background:var(--bar);color:var(--ac);cursor:pointer;font-size:16px}
+.pd .card{border:1px solid var(--g);border-radius:14px;padding:12px;margin-top:10px}
+.pd .err{color:light-dark(#c62828,#ef6b6b);font-size:13px;min-height:1px;margin-top:6px}
+.pd .sel{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--ac);border-radius:10px;padding:9px 11px}
+.pd .open{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line2);border-radius:12px;padding:12px;cursor:pointer;margin-top:14px}
+.pd details{border:1px solid var(--line);border-radius:12px;margin-top:8px}
+.pd summary{cursor:pointer;padding:11px 12px;list-style:none;display:flex;justify-content:space-between;gap:8px;font-weight:500}
+.pd summary::-webkit-details-marker{display:none}
+.pd summary i{font-style:normal;color:var(--mu);transition:transform .15s}
+.pd details[open] summary i{transform:rotate(90deg)}
+.pd details .d{padding:0 12px 12px;font-size:14px;line-height:1.5;color:var(--ink)}
+</style>
+<div class="pd"><div class="scr" id="sc"></div></div>
+<script>
+(function(){
+const sc=document.getElementById('sc');
+const people=['Азамат','Ачил','Вепа','Мекан','Сердар'];
+const AR='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M5 12l6 6"/><path d="M5 12l6-6"/></svg>';
+const R=[
+['Подтверждать заявки сотрудников','Проверяет каждую заявку: «Подтвердить» или «На уточнение» с вопросом. Напоминает дооформить записи из диктофона. Исправляет подтверждённые записи через «Исправить ошибку», если запись уже в отчёте — исправление ждёт «да» CEO.'],
+['Касса: «В кассу» и «Из кассы»','Записывает всё, что приходит в сейф и уходит из него: выручка, от CEO, из другой кассы, расходы компании, на обмен, для другого, возврат долга компании. Может записывать за себя и за других людей («Записываю за»).'],
+['Обмен валют','Записывает обмен у доллариста: сколько отдали, сколько получили, курс сделки. Подтверждает возвраты с обмена от сотрудников.'],
+['Зарплата и месячные лимиты','Выдаёт зарплату из сейфа. Видит месячные лимиты, балансы и долги сверх лимита.'],
+['Займы в кассу','Записывает новые займы, возвращает их частями или целиком, следит за сроками.'],
+['Курс дня','Вписывает курс доллара к манату в течение дня. Курс видят все, по нему считаются подсказки и обмены.'],
+['Пересчёт сейфа','Пересчитывает наличные и сверяет факт с расчётом. Расхождение сразу видит CEO.'],
+['Отчёты Excel и отчёт CEO','Проверяет и утверждает автоотчёты Excel за неделю, месяц, квартал, год. Отправляет отчёт CEO.'],
+['Люди','Добавляет новых сотрудников и приглашает их по ссылке. Права выбирает только администратор.'],
+['Ответственность','С момента передачи и до возврата за деньги в сейфе и все записи отвечает замещающий. Каждое его действие помечено «замещал Мердана», после возвращения Мердан видит всё, что было сделано.']];
+let st,active=null,view='more',err='';
+const reset=()=>{st={who:'',q:'',to:'date',toD:'',note:''}};reset();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dm=d=>d.slice(8)+'.'+d.slice(5,7)+'.'+d.slice(0,4);
+function more(){
+ if(active)return '<div class="body"><h3>Ещё</h3><div class="card"><div style="font-weight:500">Вы передали должность: '+esc(active.who)+'</div><div class="mu">с '+active.from+' · '+(active.to==='cancel'?'до отмены':'до '+dm(active.toD)+' включительно')+(active.note?' · '+esc(active.note):'')+'</div><div class="mu" style="margin-top:6px">Сейчас менеджер — '+esc(active.who)+': он отвечает за всё. Ваши права на паузе.</div><button class="btn" id="ret" style="margin-top:12px">Вернуть должность</button></div></div>';
+ return '<div class="body"><h3>Ещё</h3>'+['Передать должность','Пользователи','Пересчёт сейфа','Отчёты Excel','Курсы валют','Инструкция'].map((x,i)=>'<div class="row" data-i="'+i+'" role="button" tabindex="0"><div><div style="font-weight:500">'+x+'</div>'+(i===0?'<div class="mu">Кто заменяет вас, когда вас нет</div>':'')+'</div><span class="mu">›</span></div>').join('')+'</div>'}
+function form(){
+ const q=st.q.trim().toLowerCase(),hits=q?people.filter(p=>p.toLowerCase().includes(q)):[];
+ return '<div class="body"><h3>Передать должность</h3><div class="mu">С момента передачи и до возврата менеджер — тот, кому вы передали.</div>'+
+ '<label class="lb" for="q">Кому</label>'+(st.who?'<div class="sel"><span>'+esc(st.who)+'</span><button class="chip" id="chg">Изменить</button></div>':'<input class="t" id="q" placeholder="начните писать имя" autocomplete="off" value="'+esc(st.q)+'">'+(hits.length?'<div class="sug">'+hits.map(p=>'<div data-p="'+p+'" role="button" tabindex="0">'+p+'</div>').join('')+'</div>':(q?'<div class="mu" style="margin-top:6px">Никого не нашлось</div>':'')))+
+ '<div class="lb">До какого числа</div><div class="chips"><button class="chip" data-t="date" aria-pressed="'+(st.to==='date')+'">До даты</button><button class="chip" data-t="cancel" aria-pressed="'+(st.to==='cancel')+'">До отмены</button></div>'+
+ (st.to==='date'?'<label class="lb" for="td" style="margin-top:8px">Последний день замены</label><input class="t" type="date" id="td" value="'+st.toD+'">':'<div class="mu" style="margin-top:6px">Пока вы сами не нажмёте «Вернуть должность»</div>')+
+ '<div class="open" id="rules" role="button" tabindex="0"><span>Ознакомиться с правами и обязанностями</span><span class="mu">›</span></div>'+
+ '<label class="lb" for="nt">Комментарий</label><input class="t" id="nt" placeholder="например: отпуск, болею" value="'+esc(st.note)+'">'+
+ '<div class="err" aria-live="polite">'+err+'</div><button class="btn" id="go">Передать должность</button></div><div class="back" id="bk" role="button" tabindex="0">'+AR+'Назад</div>'}
+function rules(){return '<div class="body"><h3>Права и обязанности</h3><div class="mu">Всё это переходит к замещающему целиком. Нажмите на пункт — подробности.</div>'+R.map(r=>'<details><summary><span>'+r[0]+'</span><i>›</i></summary><div class="d">'+r[1]+'</div></details>').join('')+'</div><div class="back" id="bk2" role="button" tabindex="0">'+AR+'Назад</div>'}
+function draw(){
+ sc.innerHTML=view==='more'?more():view==='rules'?rules():form();
+ const g=id=>document.getElementById(id);
+ if(view==='rules'){g('bk2').onclick=()=>{view='form';draw()};return}
+ if(view==='more'){const r=sc.querySelector('[data-i="0"]');if(r)r.onclick=()=>{view='form';err='';reset();draw()};if(g('ret'))g('ret').onclick=()=>{active=null;draw()};return}
+ if(g('q'))g('q').oninput=e=>{st.q=e.target.value;err='';const pos=e.target.selectionStart;draw();const n=g('q');n.focus();n.setSelectionRange(pos,pos)};
+ if(g('chg'))g('chg').onclick=()=>{st.who='';st.q='';draw();g('q').focus()};
+ sc.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{st.who=b.dataset.p;err='';draw()});
+ sc.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{st.to=b.dataset.t;err='';draw()});
+ if(g('td'))g('td').onchange=e=>{st.toD=e.target.value;err=''};
+ g('nt').oninput=e=>{st.note=e.target.value};
+ g('rules').onclick=()=>{view='rules';draw()};
+ g('bk').onclick=()=>{view='more';draw()};
+ g('go').onclick=()=>{if(!st.who){err='Выберите, кому передать';draw();return}if(st.to==='date'&&!st.toD){err='Выберите последний день замены';draw();return}
+  const now=new Date();active={who:st.who,to:st.to,toD:st.toD,note:st.note.trim(),from:String(now.getDate()).padStart(2,'0')+'.'+String(now.getMonth()+1).padStart(2,'0')+' '+String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')};view='more';draw()};
+}
+draw();
+})();
+</script>
+</body></html>
