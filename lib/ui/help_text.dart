@@ -105,6 +105,7 @@ Vault — учёт наличных главного сейфа. Каждое д
 - Связь: номера, которые вносите вы, — стартовые для всех. Каждый может поменять их у себя в своей записной книжке, и тогда ваши правки у него уже не меняются.
 - Обращения: вопросы и ошибки от всех. Ответ увидит автор.
 - Сервер: связь, синхронизация, настройка «Новых людей утверждает CEO». «Копия базы» → «Скачать копию» — файл всей базы в телефон; по воскресеньям Vault напомнит. «Сброс учёта» — только у вас, с инструкцией: галочка, «Вы точно хотите всё сбросить?», слово СБРОС. Перед сбросом сервер сам делает копию.
+- Сервер → «Коннектор для Claude»: «Скопировать ссылку для Claude» и вставить её в Claude (Plugins → Add → Add custom connector). Claude читает обращения, ошибки, входы, записи и курсы — только чтение. Выключатель — там же.
 - Ещё → Режим проверки: приложение глазами другого человека — только просмотр. Смотреть, открывать формы и нажимать можно, но на последнем шаге (записать, подтвердить, отправить, сохранить) — окно «Это не ваша территория», ничего не уходит; сервер тоже не принимает. Войти — двойной тап по человеку. Выйти — двойной тап по коралловой кнопке «↩ ваше имя» вверху.''',
   },
   'tk': {
@@ -210,6 +211,7 @@ Seýfiň doly şekili «Syn» bellikde. Haýyşlary tassyklamak gerek däl: muny
 - Habarlaşmak: siziň girizýän belgileriňiz hemmeler üçin başlangyç belgiler. Her kim olary öz belgiler kitabynda üýtgedip biler, şondan soň siziň üýtgetmeleriňiz onda üýtgemeýär.
 - Ýüzlenmeler: hemmeleriň soraglary we ýalňyşlyklary. Jogaby awtor görer.
 - Serwer: aragatnaşyk, sinhronlamak, «Täze adamlary CEO tassyklaýar» sazlamasy. «Bazanyň nusgasy» → «Nusgany ýükle» — tutuş bazanyň faýly telefona; ýekşenbe günleri Vault ýatladar. «Hasaby arassalamak» — diňe sizde, görkezme bilen: bellik, «Hemme zady arassalamak isleýäniňize ynanýaňyzmy?», СБРОС sözi. Arassalamazdan öň serwer özi nusga alýar.
+- Serwer → «Claude üçin birikdiriji»: «Claude üçin salgyny göçür» we ony Claude-a goýuň (Plugins → Add → Add custom connector). Claude ýüzlenmeleri, ýalňyşlyklary, girişleri, ýazgylary we kurslary okaýar — diňe okamak. Açary şol ýerde.
 - Ýene → Barlag tertibi: programma başga adamyň gözi bilen — diňe görmek üçin. Görmek, görnüşleri açmak we basmak bolýar, ýöne soňky ädimde (ýazmak, tassyklamak, ibermek, saklamak) — «Bu siziň meýdançaňyz däl» penjiresi, hiç zat gitmeýär; serwer hem kabul etmeýär. Girmek — adama iki gezek basyň. Çykmak — ýokardaky merjen reňkli «↩ adyňyz» düwmesine iki gezek basyň.''',
   },
   'en': {
@@ -315,6 +317,7 @@ The whole picture is on the «Overview» tab. You do not confirm requests — th
 - Contacts: the numbers you enter are the starting set for everyone. Each person can change them in their own address book, and after that your edits no longer change theirs.
 - Requests to admin: questions and errors from everyone. The author sees the reply.
 - Server: connection, sync, the «New people are approved by the CEO» setting. «Database copy» → «Download a copy» — a file of the whole database to your phone; Vault reminds you on Sundays. «Reset the records» — only you, with instructions: a tick, «Are you sure you want to reset everything?», the word СБРОС. Before the reset the server makes a copy itself.
+- Server → «Connector for Claude»: «Copy the link for Claude» and paste it into Claude (Plugins → Add → Add custom connector). Claude reads requests, errors, sign-ins, entries and rates — read only. The switch is there too.
 - More → Check mode: the app through someone else's eyes — view only. You can look, open forms and tap, but at the last step (record, confirm, send, save) a window «This is not your territory» appears and nothing is sent; the server does not accept it either. To enter — double-tap the person. To exit — double-tap the coral «↩ your name» button at the top.''',
   },
   'uz': {
@@ -420,6 +423,7 @@ Seyfning toʻliq manzarasi «Sharh» yorligʻida. Soʻrovlarni tasdiqlash shart 
 - Aloqa: siz kiritgan raqamlar hamma uchun boshlangʻich. Har kim ularni oʻz daftarida oʻzgartirishi mumkin, shundan keyin sizning tahrirlaringiz unda oʻzgarmaydi.
 - Murojaatlar: hammaning savollari va xatolari. Javobni muallif koʻradi.
 - Server: aloqa, sinxronlash, «Yangi odamlarni CEO tasdiqlaydi» sozlamasi. «Baza nusxasi» → «Nusxani yuklab olish» — butun baza fayli telefonga; yakshanba kunlari Vault eslatadi. «Hisobni tozalash» — faqat sizda, koʻrsatma bilan: belgi, «Hammasini tozalashni rostdan xohlaysizmi?», СБРОС soʻzi. Tozalashdan oldin server oʻzi nusxa oladi.
+- Server → «Claude uchun konnektor»: «Claude uchun havolani nusxalash» va uni Claude ga qoʻying (Plugins → Add → Add custom connector). Claude murojaatlar, xatolar, kirishlar, yozuvlar va kurslarni oʻqiydi — faqat oʻqish. Kalit oʻsha yerda.
 - Yana → Tekshiruv rejimi: ilova boshqa odam koʻzi bilan — faqat koʻrish uchun. Koʻrish, shakllarni ochish va bosish mumkin, lekin oxirgi qadamda (yozish, tasdiqlash, yuborish, saqlash) «Bu sizning hududingiz emas» oynasi chiqadi, hech narsa yuborilmaydi; server ham qabul qilmaydi. Kirish — odamni ikki marta bosing. Chiqish — yuqoridagi marjon rangli «↩ ismingiz» tugmasini ikki marta bosing.''',
   },
 };

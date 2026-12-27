@@ -675,6 +675,20 @@ class Store extends ChangeNotifier {
     return (j['name'] as String, base64Decode(j['data'] as String));
   }
 
+  /// Текст падения приложения — на сервер (для коннектора Claude).
+  Future<bool> sendCrash(String text, String build) async {
+    if (!loggedIn || checking) return false;
+    try {
+      await apiPost('/api/crash', {'text': text, 'build': build}, token: sync.token);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Коннектор для Claude: состояние и выключатель (администратор).
+  Future<Map<String, dynamic>> mcp([bool? on]) => apiPost('/api/mcp', {if (on != null) 'on': on}, token: sync.token);
+
   /// Адрес телефона для уведомлений (только своё, не в режиме проверки и не в демо).
   Future<void> pushReg(String token, String lang) async {
     if (!loggedIn || checking || demo) return;

@@ -925,6 +925,7 @@ class AdminServerTab extends StatelessWidget {
         value: store.ceoApprove,
         onChanged: (v) => store.setCeoApprove(v),
       ),
+      const McpBlock(),
       const AdminSafetyBlock(),
     ]);
   }

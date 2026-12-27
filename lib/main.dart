@@ -7,6 +7,7 @@ import 'i18n.dart';
 import 'models.dart';
 import 'store.dart';
 import 'sync.dart';
+import 'update.dart';
 import 'ui/common.dart';
 import 'ui/contacts.dart';
 import 'ui/dash.dart';
@@ -23,6 +24,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Crash.install();
   lastCrash = await Crash.takeLast();
+  crashToSend = lastCrash;
   await loadLang();
   await loadTheme();
   runApp(const KassaApp());
@@ -30,6 +32,9 @@ Future<void> main() async {
 
 /// Текст прошлого падения: показываем один раз при запуске.
 String? lastCrash;
+
+/// И отправляем на сервер, когда есть вход (для коннектора Claude).
+String? crashToSend;
 
 ThemeData _theme(Brightness b) {
   final dark = b == Brightness.dark;
@@ -244,6 +249,11 @@ class _ShellState extends State<Shell> {
     _onUpdate();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _onOpen();
+      final cr = crashToSend;
+      if (cr != null) {
+        crashToSend = null;
+        store.sendCrash(cr, '$kBuild');
+      }
       if (mounted) askBio(context);
     });
   }
