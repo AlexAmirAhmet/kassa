@@ -1378,6 +1378,9 @@ def api_reset(c, u, body):
     return {'ok': True}
 
 
+DEMO_READS = ('/api/photo/get', '/api/xls/get', '/api/arch/get', '/api/users', '/api/online', '/api/backup/get', '/api/me')
+
+
 class H(BaseHTTPRequestHandler):
     server_version = 'kassa'
     sys_version = ''
@@ -1422,6 +1425,8 @@ class H(BaseHTTPRequestHandler):
         try:
             raw = self._read_body()
             body = json.loads(raw) if raw.strip() else {}
+            if self.headers.get('X-Demo') and self.path not in DEMO_READS:
+                raise ApiError(403, 'Демо-режим: на сервер ничего не записывается')
             with _lock, db() as c:
                 if self.path == '/api/login':
                     res = api_login(c, body, self.client_address[0])

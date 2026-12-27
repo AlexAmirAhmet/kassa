@@ -307,7 +307,11 @@ class _McpBlockState extends State<McpBlock> {
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
               onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: s!['url'] as String));
+                // Всегда свежая ссылка с сервера (без перезапуска приложения).
+                await _load();
+                final u = (st?['url'] ?? '') as String;
+                if (u.isEmpty) return;
+                await Clipboard.setData(ClipboardData(text: u));
                 if (context.mounted) toast(context, 'Ссылка скопирована — вставьте её в Claude');
               },
               icon: const Icon(Icons.copy_outlined, size: 18),

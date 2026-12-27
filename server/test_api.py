@@ -428,6 +428,16 @@ def main():
         check('коннектор выключается', st == 200 and r['on'] is False and os.path.exists(os.path.join(d, 'mcp-state', 'off')))
         st, r = call('/api/mcp', {'on': True}, tok['adm'])
         check('коннектор включается', st == 200 and r['on'] is True)
+        # демо-режим: сервер не принимает записи с пометкой X-Demo
+        req = urllib.request.Request(f'https://localhost:{PORT}/api/reset', data=json.dumps({'word': 'СБРОС'}).encode(), method='POST')
+        req.add_header('Authorization', 'Bearer ' + tok['adm'])
+        req.add_header('X-Demo', '1')
+        try:
+            urllib.request.urlopen(req, context=ctx, timeout=10)
+            demo_ok = False
+        except urllib.error.HTTPError as e:
+            demo_ok = e.code == 403
+        check('демо: сброс с пометкой демо отклонён', demo_ok)
         # сброс учёта
         st, _ = call('/api/reset', {'word': 'СБРОС'}, tok['fm'])
         check('сброс: не администратору нельзя', st == 403)

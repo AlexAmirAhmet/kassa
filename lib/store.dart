@@ -43,7 +43,49 @@ class Store extends ChangeNotifier {
     _demoDirty = {...sync.dirty};
     _demoPhotos = {...sync.photosUp};
     demo = true;
+    apiDemo = true;
     notifyListeners();
+  }
+
+  /// Ответы «сервера» внутри демо-комнаты: всё только в телефоне, на сервер ничего не уходит.
+  bool _demoMcpOn = true;
+  Future<Map<String, dynamic>> _demoAnswer(String path, Map<String, dynamic> b) async {
+    final id = 'demo${now()}';
+    switch (path) {
+      case '/api/invite':
+        if (b['revoke'] == true) return {'ok': true};
+        return {'login': (b['login'] ?? 'demo').toString().isEmpty ? 'demo' : b['login'], 'invite': 'DEMO-0000', 'exp': now() + 48 * 3600 * 1000};
+      case '/api/adduser':
+        return {'login': b['login'] ?? 'demo', 'code': '000000'};
+      case '/api/xls/make':
+        final s0 = (b['s'] as num).toInt(), e0 = (b['e'] as num).toInt();
+        data.xls.add(Xls(id: id, kind: 'r', label: 'Демо-выгрузка', s: s0, e: e0, st: 'ok', t: now(), at: now()));
+        notifyListeners();
+        return {'id': id};
+      case '/api/arch/put':
+        data.arch.add(Arch(id: id, label: (b['label'] ?? '').toString(), name: (b['name'] ?? '').toString(), by: me, t: now()));
+        notifyListeners();
+        return {'id': id};
+      case '/api/arch/del':
+        data.arch.removeWhere((e) => e.id == b['id']);
+        notifyListeners();
+        return {'ok': true};
+      case '/api/reset':
+        data.ops.clear();
+        data.rc.clear();
+        data.tickets.clear();
+        data.reports.clear();
+        data.xls.clear();
+        notifyListeners();
+        return {'ok': true};
+      case '/api/mcp':
+        if (b.containsKey('on')) _demoMcpOn = b['on'] == true;
+        return {'ready': true, 'on': _demoMcpOn, 'url': 'демо', 'last': 0};
+      case '/api/crash':
+      case '/api/push/reg':
+        return {'ok': true};
+    }
+    throw ApiException(403, 'В демо это действие не выполняется');
   }
 
   Future<void> exitDemo() async {
@@ -59,6 +101,7 @@ class Store extends ChangeNotifier {
     _gen.clear();
     _demoData = null;
     demo = false;
+    apiDemo = false;
     notifyListeners();
     await syncNow(); // показать настоящее, включая записи других за это время
   }
@@ -145,6 +188,7 @@ class Store extends ChangeNotifier {
     }
     if (data.people.isEmpty) data.people = defaultPeople();
     loaded = true;
+    apiDemoAnswer = _demoAnswer;
     cleanupClips();
     notifyListeners();
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => syncNow());

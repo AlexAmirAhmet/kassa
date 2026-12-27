@@ -26,13 +26,24 @@ HttpClient _client() {
   return c;
 }
 
+/// Демо-режим — отдельная комната: запросы на запись сервер не видит, отвечает сам телефон.
+bool apiDemo = false;
+Future<Map<String, dynamic>> Function(String path, Map<String, dynamic> body)? apiDemoAnswer;
+const _demoReads = {'/api/photo/get', '/api/xls/get', '/api/arch/get', '/api/users', '/api/online', '/api/backup/get'};
+
 Future<Map<String, dynamic>> apiPost(String path, Map<String, dynamic> body, {String? token, String? as}) async {
+  if (apiDemo && !_demoReads.contains(path)) {
+    final f = apiDemoAnswer;
+    if (f == null) throw ApiException(403, 'В демо это действие не выполняется');
+    return f(path, body);
+  }
   final c = _client();
   try {
     final req = await c.postUrl(Uri.parse('$kApiUrl$path')).timeout(const Duration(seconds: 15));
     req.headers.contentType = ContentType.json;
     if (token != null) req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
     if (as != null) req.headers.set('X-As', as);
+    if (apiDemo) req.headers.set('X-Demo', '1'); // сервер записи из демо не принимает
     final bytes = utf8.encode(jsonEncode(body));
     req.contentLength = bytes.length; // без этого тело уходит частями и сервер видит пустой запрос
     req.add(bytes);
