@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Демо</title>
+<style>:root{color-scheme:light dark}body{margin:0;background:light-dark(#f4f5f7,#0d0f13);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button{font:inherit}</style></head><body>
+<h2 class="sr-only">Демо: экран «Отчёты Excel» целиком — ждут утверждения, готовые, выгрузка за любые даты, автоотчёты, свой период, архив; в отчёте листы «В кассу» и «Из кассы»</h2>
+<style>
+#ex{--ink:light-dark(#15181e,#e8eaee);--mu:light-dark(#5d6470,#8e95a1);--line:light-dark(#dfe2e7,#2a2e36);--line2:light-dark(#c3c8d0,#3a3f49);--card:light-dark(#ffffff,#0e1014);--tile:light-dark(#f7f8fa,#14171c);--ac:light-dark(#2f63d8,#7ea6ff);--g:light-dark(#1f9a5b,#5cc98b);--r:light-dark(#d64545,#f07070);--w:light-dark(#b8860b,#e0b040);--bar:light-dark(#f1f3f6,#171a20);color-scheme:light dark;color:var(--ink);max-width:400px;padding:.5rem 0;font-size:16px;line-height:1.35}
+#ex .scr{background:var(--card);border:1px solid var(--line);border-radius:22px;height:740px;display:flex;flex-direction:column;overflow:hidden}
+#ex .bd{flex:1;overflow-y:auto;padding:16px}
+#ex h3{font-size:26px;font-weight:400;margin:0 0 4px}
+#ex h4{font-size:15px;font-weight:500;margin:20px 0 8px}
+#ex .mu{color:var(--mu);font-size:13px}
+#ex .row{all:unset;box-sizing:border-box;cursor:pointer;display:flex;justify-content:space-between;align-items:center;width:100%;padding:11px 0;border-bottom:1px solid var(--line)}
+#ex .two{display:flex;gap:8px}
+#ex .ob{all:unset;box-sizing:border-box;flex:1;text-align:center;padding:11px 6px;border-radius:12px;border:1px solid var(--line2)!important;cursor:pointer;font-size:14px;color:var(--ink)!important}
+#ex .ob.p{color:var(--ac)!important;border-color:var(--ac)!important}
+#ex input[type=date]{all:unset;box-sizing:border-box;flex:1;padding:10px;border-radius:12px;border:1px solid var(--line2)!important;font-size:14px;color:var(--ink)!important;min-width:0}
+#ex .sw{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+#ex .tg{all:unset;cursor:pointer;width:44px;height:24px;border-radius:99px;border:1px solid var(--line2)!important;position:relative;flex:none}
+#ex .tg i{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--mu);transition:left .15s}
+#ex .tg[aria-checked=true]{border-color:var(--ac)!important}
+#ex .tg[aria-checked=true] i{left:23px;background:var(--ac)}
+#ex .chips{display:flex;flex-wrap:wrap;gap:6px}
+#ex .chip{all:unset;cursor:pointer;padding:5px 11px;border-radius:99px;border:1px solid var(--line2)!important;font-size:13px;color:var(--ink)!important}
+#ex .chip[aria-pressed=true]{border-color:var(--ac)!important;color:var(--ac)!important}
+#ex .nw{color:var(--g);font-size:11px;margin-left:3px}
+#ex .box{background:var(--tile);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:10px}
+#ex .ln{display:flex;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+#ex .ln:last-child{border-bottom:0}
+#ex .back{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;height:54px;border-top:1px solid var(--line);background:var(--bar)!important;color:var(--ac)!important;width:100%}
+#ex .toast{min-height:18px;color:var(--mu);font-size:13px;text-align:center;margin-top:8px}
+</style>
+<div id="ex"><div class="scr"><div class="bd" id="bd"></div><button class="back" id="bk"></button></div><div class="toast" id="to" aria-live="polite"></div></div>
+<script>
+(function(){
+const bd=document.getElementById('bd'),bk=document.getElementById('bk'),to=document.getElementById('to');
+const AR='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M5 12l6 6M5 12l6-6"/></svg>';
+bk.innerHTML=AR+'Назад';
+let v='list',sh='В кассу',title='',made=[],auto={w:true,m:true,q:true,y:true,cu:false};
+const IN=[['01.12','Мердан · Выручка','+1 200 ман'],['03.12','Азамат · С обмена','+500 $'],['10.12','Мердан · От CEO','+2 000 $'],['20.12','Мердан · Займ в кассу','+3 000 $']];
+const OUT=[['02.12','Азамат · Расходы компании','−640 ман'],['03.12','Азамат · На обмен','−9 000 ман'],['05.12','Мердан · Зарплата','−750 $'],['18.12','Мекан · Себе в долг','−100 $']];
+const fmt=d=>d.split('-').reverse().join('.');
+function list(){
+ return '<h3>Отчёты Excel</h3><h4>Ждут утверждения</h4><button class="row" data-r="Декабрь 2026"><div><div>Декабрь 2026</div><div class="mu" style="color:var(--w)">месяц · ждёт утверждения</div></div><span class="mu">›</span></button>'+
+ '<h4>Готовые</h4>'+made.map(m=>'<button class="row" data-r="'+m+'"><div><div>'+m+'</div><div class="mu" style="color:var(--g)">выгрузка · готово</div></div><span class="mu">›</span></button>').join('')+
+ ['Неделя 21–27.12','Ноябрь 2026'].map(m=>'<button class="row" data-r="'+m+'"><div><div>'+m+'</div><div class="mu" style="color:var(--g)">утверждён</div></div><span class="mu">›</span></button>').join('')+
+ '<h4>Выгрузить за любые даты</h4><div class="mu" style="margin-bottom:8px">Хоть за один день, хоть за 10 лет.</div><div class="two"><input type="date" id="f" value="2026-12-27" aria-label="С какого числа"><input type="date" id="t" value="2026-12-27" aria-label="По какое число"></div>'+
+ '<div class="two" style="margin-top:8px"><button class="ob p" id="mk" style="flex:1">Собрать Excel</button></div>'+
+ '<h4>Автоотчёты</h4>'+[['w','Каждую неделю','в понедельник за прошлую неделю'],['m','Каждый месяц','1-го числа за прошлый месяц'],['q','Каждый квартал','за прошлый квартал'],['y','Каждый год','1 января за прошлый год'],['cu','Свой период','повтор каждые N дней']].map(a=>'<div class="sw"><div><div style="font-size:15px">'+a[1]+'</div><div class="mu">'+a[2]+'</div></div><button class="tg" role="switch" data-a="'+a[0]+'" aria-checked="'+auto[a[0]]+'" aria-label="'+a[1]+'"><i></i></button></div>').join('')+
+ (auto.cu?'<div class="two" style="margin-top:8px"><span class="ob">каждые 10 дн.</span><span class="ob">с 27.12</span><span class="ob">в 09:00</span></div>':'')+
+ '<div class="mu" style="margin-top:8px">Отчёты собираются на сервере, даже если телефон выключен.</div>'+
+ '<h4>Архив до Vault</h4><div class="mu">Старые файлы учёта: Excel, PDF, фото. В остаток и долги не попадают.</div><div class="two" style="margin-top:8px"><button class="ob" data-t="Выбор файла">Загрузить файл</button></div>'}
+function rep(){const rows=sh==='В кассу'?IN:sh==='Из кассы'?OUT:null;
+ return '<h3>'+title+'</h3><div class="mu">'+(title.startsWith('Декабрь')?'01.12–31.12 · ждёт утверждения':'готово')+'</div><h4>Листы в файле</h4><div class="chips">'+['Сводка','Операции','В кассу','Из кассы','Люди','Займы'].map(s=>'<button class="chip" aria-pressed="'+(s===sh)+'" data-s="'+s+'">'+s+((s==='В кассу'||s==='Из кассы')?'<span class="nw">новый</span>':'')+'</button>').join('')+'</div>'+
+ (rows?'<div class="box"><div style="font-weight:500;font-size:15px">'+sh+' · '+(sh==='В кассу'?'приходы':'расходы')+'</div>'+rows.map(r=>'<div class="ln"><span class="mu" style="min-width:40px">'+r[0]+'</span><span style="flex:1">'+r[1]+'</span><span style="color:'+(sh==='В кассу'?'var(--g)':'var(--r)')+'">'+r[2]+'</span></div>').join('')+'</div>':'<div class="box mu">Лист «'+sh+'» открывается в файле.</div>')+
+ '<div class="two" style="margin-top:12px">'+(title.startsWith('Декабрь')?'<button class="ob p" data-t="Отчёт утверждён — его видит CEO">Утвердить</button>':'')+'<button class="ob" data-t="Файл сохранён">Скачать</button><button class="ob" data-t="Окно «Поделиться»">Поделиться</button></div>'}
+function draw(){bd.innerHTML=v==='list'?list():rep();
+ bd.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{v='rep';title=b.dataset.r;sh='В кассу';to.textContent='';draw()});
+ bd.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{sh=b.dataset.s;draw()});
+ bd.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{auto[b.dataset.a]=!auto[b.dataset.a];draw()});
+ bd.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{to.textContent=b.dataset.t});
+ const mk=document.getElementById('mk');if(mk)mk.onclick=()=>{const f=document.getElementById('f').value,t=document.getElementById('t').value;if(!f||!t||t<f){to.textContent='Проверьте даты';return}const n='Выгрузка '+fmt(f)+'–'+fmt(t);made.unshift(n);v='rep';title=n;sh='В кассу';to.textContent='Собрано: '+n;draw()};
+ bd.scrollTop=0;}
+bk.onclick=()=>{if(v==='rep'){v='list';draw()}else to.textContent='Назад — в «Ещё»'};
+draw();
+})();
+</script>
+</body></html>
