@@ -13,7 +13,10 @@ final msgKey = GlobalKey<ScaffoldMessengerState>();
 Color sysBlue(BuildContext c) => Theme.of(c).colorScheme.primary;
 
 /// Сиреневый демо-режима.
-Color demoLilac(BuildContext c) => Theme.of(c).brightness == Brightness.dark ? const Color(0xFFC9A7FF) : const Color(0xFF8A5CD6);
+Color demoLilac(BuildContext c) => Theme.of(c).brightness == Brightness.dark ? const Color(0xFFA98BE0) : const Color(0xFF5B2BA6);
+
+/// Мерцание краёв демо-режима: тёмно-фиолетовый.
+const kDemoViolet = Color(0xFF5B2BA6);
 
 /// Коралловая кнопка «↩ Сердар» в режиме проверки.
 Color coral(BuildContext c) => Theme.of(c).brightness == Brightness.dark ? const Color(0xFFFF8A75) : const Color(0xFFD0543C);
@@ -126,14 +129,17 @@ class _DemoEdgesState extends State<DemoEdges> with SingleTickerProviderStateMix
                   child: AnimatedBuilder(
                     animation: a,
                     builder: (c, _) {
-                      final t = still ? 0.6 : 0.35 + 0.65 * Curves.easeInOut.transform(a.value);
-                      final col = demoLilac(c);
-                      return DecoratedBox(
-                        decoration: BoxDecoration(
-                          border: Border.all(color: col.withValues(alpha: 0.85 * t), width: 3),
-                          boxShadow: [BoxShadow(color: col.withValues(alpha: 0.45 * t), blurRadius: 22, spreadRadius: -6, blurStyle: BlurStyle.inner)],
-                        ),
-                      );
+                      // Еле заметно и только по краям: полоса до полсантиметра, плавно в прозрачность (демо 27.12).
+                      final t = still ? 0.5 : 0.35 + 0.4 * Curves.easeInOut.transform(a.value);
+                      final g = [kDemoViolet.withValues(alpha: t), kDemoViolet.withValues(alpha: 0)];
+                      const w = 20.0;
+                      Widget band(Alignment from, Alignment to) => DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: from, end: to, colors: g)));
+                      return Stack(children: [
+                        Positioned(left: 0, right: 0, top: 0, height: w, child: band(Alignment.topCenter, Alignment.bottomCenter)),
+                        Positioned(left: 0, right: 0, bottom: 0, height: w, child: band(Alignment.bottomCenter, Alignment.topCenter)),
+                        Positioned(left: 0, top: 0, bottom: 0, width: w, child: band(Alignment.centerLeft, Alignment.centerRight)),
+                        Positioned(right: 0, top: 0, bottom: 0, width: w, child: band(Alignment.centerRight, Alignment.centerLeft)),
+                      ]);
                     },
                   ),
                 ),
@@ -208,7 +214,9 @@ final pendingOpen = ValueNotifier<String?>(null);
 class DemoChip extends StatelessWidget {
   const DemoChip({super.key});
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => AnimatedBuilder(animation: store, builder: (c, _) => _chip(c));
+
+  Widget _chip(BuildContext context) {
     final on = store.demo;
     final col = on ? demoLilac(context) : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.75);
     return Padding(
@@ -224,7 +232,7 @@ class DemoChip extends StatelessWidget {
         ),
         onPressed: () async {
           final m = ScaffoldMessenger.of(context);
-          if (on) {
+          if (store.demo) {
             await store.exitDemo();
             m
               ..hideCurrentSnackBar()
