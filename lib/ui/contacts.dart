@@ -8,7 +8,9 @@ import '../models.dart';
 import '../store.dart';
 import 'common.dart';
 
-// Вкладка «Связь»: CEO, менеджеры, администраторы — онлайн, звонок, мессенджеры.
+// Вкладка «Связь»: CEO, менеджер, администратор — онлайн, звонок, мессенджеры.
+// У каждого своя записная книжка (видна только ему, хранится в его аккаунте на сервере).
+// Стартовый набор — номера, которые внёс администратор; дальше каждый меняет у себя.
 
 const kCnTypes = ['tel', 'wa', 'tg', 'imo', 'oth'];
 const kCnNames = {'tel': 'Телефон', 'wa': 'WhatsApp', 'tg': 'Telegram', 'imo': 'imo', 'oth': 'Другое'};
@@ -16,8 +18,14 @@ const kPinMax = 4;
 
 Color callGreen(BuildContext c) => Theme.of(c).brightness == Brightness.dark ? const Color(0xFF5CC98B) : const Color(0xFF1F9A5B);
 
-/// Свои контакты правит сам человек, номера всех — администратор.
-bool canEditContacts(Person p) => store.role == 'admin' || p.id == store.me;
+/// «+» и правка — у всех: каждый правит свою записную книжку.
+bool canEditContacts(Person p) => true;
+
+/// Копия человека для экрана: с контактами из моей записной книжки.
+Person contactView(Person p) => Person(id: p.id, n: p.n, r: p.r, st: p.st, rights: p.rights, cn: [...store.data.contactsOf(p)]);
+
+/// «● онлайн» — зелёный (исключение из правила цвета, 25.12).
+Color onlineGreen(BuildContext c) => callGreen(c);
 
 class ContactsTab extends StatefulWidget {
   const ContactsTab({super.key});
@@ -52,12 +60,14 @@ class _ContactsTabState extends State<ContactsTab> {
   @override
   Widget build(BuildContext context) {
     const order = {'ceo': 0, 'treasurer': 1, 'admin': 2};
-    final ps = store.data.people.where((p) => p.st == 'on' && order.containsKey(p.rights)).toList()
-      ..sort((a, b) => order[a.rights]!.compareTo(order[b.rights]!));
+    final ps = [
+      for (final p in store.data.people.where((p) => p.st == 'on' && order.containsKey(p.rights)).toList()..sort((a, b) => order[a.rights]!.compareTo(order[b.rights]!))) contactView(p),
+    ];
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
         const H1('Связь'),
+        Muted(store.editsStartSet ? 'Стартовые номера для всех: каждый может поменять у себя' : 'Ваша записная книжка: эти номера видите только вы', size: 13),
         for (final p in ps) _row(context, p),
         if (ps.isEmpty) const Padding(padding: EdgeInsets.only(top: 24), child: Center(child: Muted('Пока никого нет'))),
       ]),
@@ -139,6 +149,19 @@ class _ContactsTabState extends State<ContactsTab> {
                         ]),
                 ),
               if (p.cn.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Контактов пока нет')),
+              if (!store.editsStartSet && store.data.pcn.containsKey(p.id))
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                    onPressed: () async {
+                      await store.resetContacts(p);
+                      set(() {});
+                      if (mounted) setState(() {});
+                    },
+                    child: Tx('Вернуть номера администратора', style: TextStyle(color: muted(context), fontSize: 13)),
+                  ),
+                ),
               if (edit) ...[
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
@@ -156,10 +179,10 @@ class _ContactsTabState extends State<ContactsTab> {
       );
 }
 
-/// «● онлайн · должность» синим целиком или «○ офлайн · должность» серым целиком.
+/// «● онлайн · должность» зелёным целиком или «○ офлайн · должность» серым целиком.
 Widget statusLine(BuildContext c, Person p, bool online) {
   final pos = p.r.trim().isNotEmpty ? p.r.trim() : tx(rightsNames[p.rights] ?? '');
-  return Text('${online ? '● ${tx(tx('онлайн'))}' : '○ ${tx(tx('офлайн'))}'} · $pos', style: TextStyle(fontSize: 13, color: online ? accent(c) : muted(c)));
+  return Text('${online ? '● ${tx(tx('онлайн'))}' : '○ ${tx(tx('офлайн'))}'} · $pos', style: TextStyle(fontSize: 13, color: online ? onlineGreen(c) : muted(c)));
 }
 
 String contactLabel(Person p, Contact c) {

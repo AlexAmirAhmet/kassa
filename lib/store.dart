@@ -259,12 +259,88 @@ class Store extends ChangeNotifier {
     await commit();
   }
 
-  /// «Связь»: контакты человека (вносит администратор или сам человек).
+  /// «Связь»: администратор правит стартовый набор номеров (его видят все, пока не поменяют у себя),
+  /// остальные — свою личную записную книжку (видна только им, хранится на сервере в их аккаунте).
+  bool get editsStartSet => role == 'admin' && !checking;
+
   Future<void> saveContacts(Person p, List<Contact> cn) async {
-    p.cn = cn;
-    p.cnT = now();
-    _mark('person', p.id);
+    p.cn = cn; // p может быть копией для экрана: обновляем и её
+    if (editsStartSet) {
+      final real = data.person(p.id) ?? p;
+      real
+        ..cn = cn
+        ..cnT = now();
+      _mark('person', real.id);
+    } else {
+      data.pcn[p.id] = cn;
+      data.pcnT = now();
+      _mark('pcn', me);
+    }
     await commit();
+  }
+
+  /// Вернуть контакты человека к стартовому набору администратора.
+  Future<void> resetContacts(Person p) async {
+    data.pcn.remove(p.id);
+    data.pcnT = now();
+    _mark('pcn', me);
+    final real = data.person(p.id);
+    if (real != null) p.cn = real.cn;
+    await commit();
+  }
+
+  // ---------- займ в кассу ----------
+  /// Новый займ: деньги пришли в сейф, компания должна тому, кто дал.
+  Future<Op> addLoan({required String lender, required String agreed, required Amt a, int? due, bool retAny = false, String note = '', String? photoTmp}) async {
+    final ts = now();
+    final o = Op(
+      id: newId(),
+      t: ts,
+      by: me,
+      who: me,
+      type: T.loan,
+      amt: [Amt(a.c, a.a.abs())],
+      note: note,
+      st: 'self',
+      due: due,
+      lender: lender,
+      agreed: agreed.isEmpty ? null : agreed,
+      retAny: retAny,
+      log: [
+        [ts, 'Записал: $myName'],
+        [ts, 'Займ в кассу у $lender'],
+      ],
+    );
+    await addOp(o, photoTmp: photoTmp);
+    return o;
+  }
+
+  /// Возврат займа: сумма уходит из сейфа. В другой валюте — по курсу дня, в займе засчитывается leq.
+  Future<Op> payLoan(Op loan, Amt a, {Amt? leq}) async {
+    final ts = now();
+    final o = Op(
+      id: newId(),
+      t: ts,
+      by: me,
+      who: me,
+      type: T.lret,
+      amt: [Amt(a.c, -a.a.abs())],
+      st: 'self',
+      loanOf: loan.id,
+      leq: leq,
+      log: [
+        [ts, 'Записал: $myName'],
+        [ts, 'Вернули по займу у ${loan.lender ?? ''}'],
+      ],
+    );
+    await addOp(o);
+    final left = data.loanLeft(loan);
+    if (left <= 0.004) {
+      loan.log.add([ts, 'Займ возвращён полностью: $myName']);
+      _mark('op', loan.id);
+      await commit();
+    }
+    return o;
   }
 
   /// Кто из CEO, менеджеров и администраторов сейчас на связи.
@@ -589,6 +665,10 @@ class Store extends ChangeNotifier {
       via: orig.via,
       ack: orig.ack,
       legacy: orig.legacy,
+      lender: orig.lender,
+      agreed: orig.agreed,
+      loanOf: orig.loanOf,
+      leq: neg(orig.leq),
       rev: orig.id,
       fixWhy: why,
       want: ceo ? 'ok' : null,
@@ -733,6 +813,8 @@ class Store extends ChangeNotifier {
       data.cfg = {};
       data.xls.clear();
       data.arch.clear();
+      data.pcn = {};
+      data.pcnT = 0;
       sync.dirty.clear();
       sync.photosUp.clear();
       _gen.clear();
@@ -763,6 +845,8 @@ class Store extends ChangeNotifier {
     data.rc.clear();
     data.tickets.clear();
     data.reports.clear();
+    data.pcn = {};
+    data.pcnT = 0;
     sync
       ..as = person
       ..seq = 0
@@ -838,6 +922,13 @@ class Store extends ChangeNotifier {
         }
       } else if (kind == 'cfg') {
         data.cfg = Map<String, dynamic>.from(body)..remove('id');
+      } else if (kind == 'pcn') {
+        // Моя записная книжка: старая копия с сервера не затирает свежую правку в телефоне.
+        final t = (body['t'] as num?)?.toInt() ?? 0;
+        if (body['id'] == me && t >= data.pcnT) {
+          data.pcn = AppData.pcnFrom(body['m']);
+          data.pcnT = t;
+        }
       } else if (kind == 'recount') {
         final r = Recount.fromJson(body);
         final i = data.rc.indexWhere((x) => x.id == r.id);
@@ -882,6 +973,8 @@ class Store extends ChangeNotifier {
         break;
       case 'cfg':
         return {'kind': kind, 'id': id, 'body': {...data.cfg, 'id': id}};
+      case 'pcn':
+        return {'kind': kind, 'id': id, 'body': {'id': id, 't': data.pcnT, 'm': data.pcnJson()}};
       case 'xls':
         for (final x in data.xls) {
           if (x.id == id) return {'kind': kind, 'id': id, 'body': x.toJson()};

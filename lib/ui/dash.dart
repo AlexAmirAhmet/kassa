@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../store.dart';
 import 'common.dart';
+import 'loan.dart';
 import 'roles.dart';
 import 'tabs.dart';
 
@@ -140,6 +141,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
       if (q.isNotEmpty) (warnC(context), 'На уточнении', '${q.length}', () => _opsSheet('На уточнении', q)),
       // «Не оформлено (диктофон)» CEO не показываем: это забота менеджера
       if (wait > 0) (accent(context), 'Новые люди ждут утверждения', '$wait', () => push(context, const ApproveScreen())),
+      if (d.loansOpen().any(d.loanOverdue)) (warnC(context), 'Займ: срок возврата прошёл', loansOwedTxt(d), () => openLoans(context)),
       if (d.fixWaiting().isNotEmpty) (warnC(context), 'Исправление после отчёта', txf('{0} · ждёт вашего «да»', [d.fixWaiting().length]), () => _opsSheet('Исправления после отчёта', d.fixWaiting())),
     ];
 
@@ -305,6 +307,15 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
           if (ov > 0.5) _debtRow(context, 'из них просрочено', ov, dsum, true, () => _peopleSheet('Просроченные возвраты', g.overdue, red: true)),
         ])),
         const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Всё в \$ по текущему курсу. Нажмите на строку — кто именно.', size: 12)),
+      ],
+      // ---- долги компании по займам ----
+      if (d.loans().isNotEmpty) ...[
+        const H2('Долги компании'),
+        LineRow(
+          onTap: () => openLoans(context),
+          left: const Tx('Займы: компания должна'),
+          right: Row(mainAxisSize: MainAxisSize.min, children: [Tx(loansOwedTxt(d)), Icon(Icons.chevron_right, size: 18, color: muted(context))]),
+        ),
       ],
       const SizedBox(height: 8),
       TextButton(onPressed: widget.toReports, child: const Tx('Все отчёты')),

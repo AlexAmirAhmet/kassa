@@ -926,11 +926,12 @@ class ViewAsScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Tx('Режим проверки')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
-          const Muted('Выберите человека: приложение откроется так, как видит его он, со всеми его кнопками. Каждое действие на сервере записывается как ваше.'),
+          const Muted('Двойной тап по человеку: приложение откроется так, как видит его он, со всеми его кнопками. Каждое действие на сервере записывается как ваше.'),
           const SizedBox(height: 8),
           for (final p in store.data.ranked(store.data.people.where((p) => p.st == 'on' && p.id != store.sync.person)))
+            // Только двойной тап: одиночный ничего не делает, без окон и вопросов.
             LineRow(
-              onTap: () async {
+              onDoubleTap: () async {
                 final nav = Navigator.of(context);
                 final m = ScaffoldMessenger.of(context);
                 final err = await store.viewAs(p.id);
@@ -957,13 +958,18 @@ class CheckBanner extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
           child: Row(children: [
             Expanded(child: Tx(txf('Режим проверки: {0}', [store.myName]), style: TextStyle(color: warnC(context), fontWeight: FontWeight.w500))),
-            TextButton(
-              onPressed: () async {
+            // Выход — тоже только двойным тапом.
+            InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onDoubleTap: () async {
                 final m = ScaffoldMessenger.of(context);
                 final err = await store.viewAs(null);
                 if (err != null) m.showSnackBar(SnackBar(content: Tx(err)));
               },
-              child: const Tx('Вернуться'),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Tx('Вернуться', style: TextStyle(color: accent(context), fontWeight: FontWeight.w500)),
+              ),
             ),
           ]),
         ),

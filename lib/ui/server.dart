@@ -165,7 +165,7 @@ class SyncChip extends StatelessWidget {
       col = errC(context);
     } else {
       text = s.sync.dirty.isEmpty ? 'онлайн' : txf('онлайн · ждёт {0}', [s.sync.dirty.length]);
-      col = accent(context);
+      col = factGreen(context); // «● онлайн» — зелёный (исключение из правила цвета, 25.12)
     }
     return Padding(
       padding: const EdgeInsets.only(right: 12),

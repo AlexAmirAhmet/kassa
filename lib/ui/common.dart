@@ -81,10 +81,12 @@ class LineRow extends StatelessWidget {
   final Widget left;
   final Widget? right;
   final VoidCallback? onTap;
-  const LineRow({super.key, required this.left, this.right, this.onTap});
+  final VoidCallback? onDoubleTap;
+  const LineRow({super.key, required this.left, this.right, this.onTap, this.onDoubleTap});
   @override
   Widget build(BuildContext context) => InkWell(
         onTap: onTap,
+        onDoubleTap: onDoubleTap,
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: lineC(context)))),
@@ -261,6 +263,12 @@ void showOpSheet(BuildContext context, Op o) {
       if (o.spent != null) KV('Потратил', txf('{0} по чеку', [money(o.spent!.a, o.spent!.c)])),
       if (o.pa != null) KV('Выдано', txf('{0} лично CEO, {1}', [money(o.pa!.a, o.pa!.c), o.ceoDebt ? tx('в долг') : tx('как вклад')])),
       if (o.dealer != null) KV('Долларист', o.dealer!),
+      if (o.type == T.loan) ...[
+        if (o.agreed != null) KV('Договорился', o.agreed!),
+        KV('Возвращать', o.retAny ? tx('можно в другой валюте по курсу дня') : tx('в той же валюте')),
+        KV('Осталось', money(d.loanLeft(o), o.amt.first.c)),
+      ],
+      if (o.leq != null) KV('Засчитано', money(o.leq!.a.abs(), o.leq!.c)),
       if (photo != null) ...[
         const SizedBox(height: 12),
         ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.file(photo)),
@@ -535,12 +543,12 @@ List<Widget> _fixInfo(BuildContext c, BuildContext root, Op o) {
     }
   }
   final nw = d.op(o.fixedBy);
-  if (nw != null) {
+  // Новая запись открывается строкой со стрелкой «Исправлено записью от …» — без дубля.
+  if (nw != null && (nw.st == 'fixwait' || nw.rev != null)) {
     out.add(Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: Tx(nw.st == 'fixwait' ? 'Исправление ждёт «да» CEO' : (nw.rev != null ? 'Исправлено: операции не было' : 'Исправлено → см. новую запись'), style: TextStyle(color: nw.st == 'fixwait' ? warnC(c) : errC(c))),
+      child: Tx(nw.st == 'fixwait' ? 'Исправление ждёт «да» CEO' : 'Исправлено: операции не было', style: TextStyle(color: nw.st == 'fixwait' ? warnC(c) : errC(c))),
     ));
-    if (nw.rev == null) out.add(link('Открыть новую запись', nw));
   }
   if (o.fixReq != null && o.fixedBy == null) {
     out.add(Padding(padding: const EdgeInsets.only(top: 8), child: Tx('Просят исправить: ${o.fixReq}', style: TextStyle(color: warnC(c)))));
@@ -564,9 +572,14 @@ Future<void> fixChoice(BuildContext root, Op o, [BuildContext? sheetCtx]) async 
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const Tx('Исправить ошибку', style: TextStyle(fontSize: 22)),
         const SizedBox(height: 12),
-        FilledButton(onPressed: () => Navigator.pop(s, 'edit'), child: const Tx('Исправить данные')),
-        const Muted('Сумма, валюта, человек, цель, дата — форма откроется с данными записи.', size: 13),
-        const SizedBox(height: 12),
+        if (o.type != T.loan && o.type != T.lret) ...[
+          FilledButton(onPressed: () => Navigator.pop(s, 'edit'), child: const Tx('Исправить данные')),
+          const Muted('Сумма, валюта, человек, цель, дата — форма откроется с данными записи.', size: 13),
+          const SizedBox(height: 12),
+        ] else ...[
+          const Muted('Займ исправляется так: «Операции не было», затем запишите займ или возврат заново.', size: 13),
+          const SizedBox(height: 12),
+        ],
         OutlinedButton(onPressed: () => Navigator.pop(s, 'none'), child: const Tx('Операции не было')),
         const Muted('Только сторно: запись перестаёт влиять на остаток и долги.', size: 13),
       ]),
@@ -718,6 +731,8 @@ List<(Op, String)> linksOf(Op o) {
   if (x != null) add(x, txf('Взял на обмен {0} · {1}', [day(x.t), _amtShort(x)]));
   final s = f(o.salOf);
   if (s != null) add(s, txf('К зарплате от {0} · {1}', [day(s.t), _amtShort(s)]));
+  final ln = f(o.loanOf);
+  if (ln != null) add(ln, txf('К займу от {0} · {1}', [day(ln.t), _amtShort(ln)]));
   final fo = f(o.fixOf);
   if (fo != null) add(fo, txf('Исправляет запись от {0} · {1}', [day(fo.t), _amtShort(fo)]));
   final fb = f(o.fixedBy);
@@ -727,6 +742,7 @@ List<(Op, String)> linksOf(Op o) {
     if (y.retOf == o.id) add(y, txf('Вернул остаток {0} · {1}', [day(y.t), _amtShort(y)]));
     if (y.salOf == o.id) add(y, txf('Сверх оклада — долг · {0}', [_amtShort(y)]));
     if (y.xOf == o.id) add(y, txf('Вернул с обмена {0} · {1}', [day(y.t), _amtShort(y)]));
+    if (y.loanOf == o.id && y.rev == null) add(y, txf('Вернули по займу {0} · {1}', [day(y.t), _amtShort(y)]));
   }
   return out;
 }

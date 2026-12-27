@@ -265,8 +265,8 @@ class _ShellState extends State<Shell> {
         return [
           ('Главная', Icons.home_outlined, HomeTab(goTab: go), 0),
           ('Заявки', Icons.inbox_outlined, RequestsTab(), openReq),
-          ('Люди', Icons.people_outline, PeopleTab(), 0),
-          ('Журнал', Icons.format_list_bulleted, JournalTab(), 0),
+          // «Люди | Журнал» в одной вкладке (утверждённое демо 25.12): внизу 5 вкладок.
+          ('Журнал', Icons.format_list_bulleted, PeopleJournalTab(), 0),
           link,
           ('Ещё', Icons.more_horiz, MoreTab(), 0),
         ];

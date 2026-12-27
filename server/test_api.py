@@ -92,11 +92,31 @@ def main():
         st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'boss', 'body': {'id': 'boss', 'n': 'boss', 'st': 'on', 'rights': 'ceo', 'cn': cn2[:1]}}]}, tok['adm'])
         bb = [x['body'] for x in r['docs'] if x['kind'] == 'person' and x['id'] == 'boss']
         check('связь: старая копия карточки не затирает второй номер', bb and len(bb[-1].get('cn', [])) == 2)
+        # Связь: личная записная книжка — своя у каждого, другие её не видят.
+        book = {'id': 'emp', 't': 100, 'm': {'boss': [{'t': 'tel', 'v': '+99365000000', 'pin': True}, {'t': 'bad'}]}}
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'pcn', 'id': 'emp', 'body': book}]}, tok['emp'])
+        mine = [x['body'] for x in r['docs'] if x['kind'] == 'pcn']
+        check('связь: своя записная книжка сохраняется', mine and mine[-1]['m']['boss'] == [{'t': 'tel', 'v': '+99365000000', 'pin': True}])
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'pcn', 'id': 'emp', 'body': dict(book, t=200)}]}, tok['fm'])
+        check('связь: чужую записную книжку записать нельзя', {'kind': 'pcn', 'id': 'emp'} in r['rejected'])
+        check('связь: чужую записную книжку не видно даже менеджеру', not [x for x in r['docs'] if x['kind'] == 'pcn' and x['body'].get('id') == 'emp'])
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'pcn', 'id': 'emp', 'body': dict(book, t=50, m={})}]}, tok['emp'])
+        mine = [x['body'] for x in r['docs'] if x['kind'] == 'pcn']
+        check('связь: старая копия книжки не затирает новую', mine and mine[-1]['t'] == 100 and 'boss' in mine[-1]['m'])
+        # Займ в кассу: записывает только финансовый менеджер.
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'L0', 'body': {'id': 'L0', 'type': 'loan', 'who': 'emp', 'st': 'pend', 'lender': 'X', 'amt': [{'c': 'USD', 'a': 100}]}}]}, tok['emp'])
+        check('займ: сотрудник записать не может', {'kind': 'op', 'id': 'L0'} in r['rejected'])
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'L1', 'body': {'id': 'L1', 'type': 'loan', 'who': 'fm', 'st': 'self', 'lender': 'Ахмет', 'amt': [{'c': 'USD', 'a': 2000}]}}]}, tok['fm'])
+        check('займ: финансовый менеджер записывает', {'kind': 'op', 'id': 'L1'} not in r['rejected'] and any(x['id'] == 'L1' for x in r['docs']))
+        call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'L1', 'body': {'id': 'L1', 'st': 'cancelled'}}]}, tok['boss'])
+        st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['fm'])
+        l1 = [x['body'] for x in r['docs'] if x['id'] == 'L1']
+        check('займ: CEO не меняет запись займа', l1 and l1[-1]['st'] == 'self')
         st, r = call('/api/online', {}, tok['emp'])
         check('связь: онлайн видят все', st == 200 and 'boss' in r.get('on', []) and 'emp' not in r.get('on', []))
 
         st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['boss'])
-        check('CEO видит все операции', len([x for x in r['docs'] if x['kind'] == 'op']) == 2)
+        check('CEO видит все операции', len([x for x in r['docs'] if x['kind'] == 'op']) == 3)
 
         st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'report', 'id': 'r1', 'body': {'id': 'r1', 'st': 'Отправлен'}}]}, tok['emp'])
         check('сотрудник: отчёт CEO записать нельзя', {'kind': 'report', 'id': 'r1'} in r['rejected'])
@@ -384,6 +404,9 @@ def main():
             {'id': 'o0', 'type': 'open', 't': t0 - 10, 'st': 'ok', 'who': 'fm', 'amt': [{'c': 'TMT', 'a': 5000}]},
             {'id': 'e1', 'type': 'take', 'pur': 'Расход компании', 't': t0, 'st': 'ok', 'who': 'emp', 'amt': [{'c': 'TMT', 'a': -1800}], 'items': [{'n': 'Печь', 'a': 900}, {'n': 'Меси', 'a': 700}]},
             {'id': 'r1', 'type': 'put', 'src': 'Возврат', 'retOf': 'e1', 't': t0 + 1000, 'st': 'ok', 'who': 'emp', 'amt': [{'c': 'TMT', 'a': 150}]},
+            {'id': 'L1', 'type': 'loan', 't': t0 + 2000, 'st': 'self', 'who': 'fm', 'lender': 'Ахмет', 'agreed': 'CEO', 'amt': [{'c': 'USD', 'a': 2000}]},
+            {'id': 'P1', 'type': 'lret', 'loanOf': 'L1', 't': t0 + 3000, 'st': 'self', 'who': 'fm', 'amt': [{'c': 'USD', 'a': -800}]},
+            {'id': 'P2', 'type': 'lret', 'loanOf': 'L1', 't': t0 + 4000, 'st': 'self', 'who': 'fm', 'amt': [{'c': 'TMT', 'a': -3600}], 'leq': {'c': 'USD', 'a': 200}},
         ]
         for x in docs:
             c.execute("INSERT INTO docs(kind,id,body,seq,by,at) VALUES('op',?,?,?,?,?)", (x['id'], json.dumps(x, ensure_ascii=False), 1, 'test', t0))
@@ -391,8 +414,11 @@ def main():
     ops_rows = [r[2] for r in sh['Операции']]
     check('отчёт: расход — по чеку, вернул остаток, остаток не вернули', any('по чеку' in x for x in ops_rows) and any('вернул остаток' in x for x in ops_rows) and any('остаток не вернули' in x for x in ops_rows))
     check('отчёт: возврат помечен ссылкой на расход', any('возврат остатка к расходу от' in x for x in ops_rows))
-    summ = sh['Сводка'][1]
-    check('отчёт: возврат остатка не считается приходом', summ[2] == 0 and summ[3] == -1650)
+    summ = [r for r in sh['Сводка'] if r[0] == 'ман'][0]
+    check('отчёт: возврат остатка не считается приходом', summ[2] == 0 and summ[3] == -1650 - 3600)
+    check('отчёт: займ и возврат строками в «Операции»', any('Займ в кассу · у Ахмет' in x for x in ops_rows) and any('Возврат займа · Ахмет' in x for x in ops_rows))
+    ln = sh.get('Займы') or []
+    check('отчёт: лист «Займы» — займ, два возврата, осталось 1000 $', len(ln) == 4 and ln[1][1] == 'Ахмет' and ln[3][3] == 'возврат' and ln[3][7] == 1000)
     shutil.rmtree(os.environ['KASSA_DATA'], ignore_errors=True)
     print('ИТОГ:', 'всё OK' if not fails else f'ошибок {fails}')
     sys.exit(1 if fails else 0)

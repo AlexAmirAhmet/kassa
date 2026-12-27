@@ -58,6 +58,8 @@ class T {
   static const xfer = 'xfer'; // приём из другой кассы
   static const ceo = 'ceo'; // движение CEO
   static const sal = 'sal'; // зарплата / аванс
+  static const loan = 'loan'; // займ в кассу: компания взяла в долг у человека или организации
+  static const lret = 'lret'; // возврат займа (часть или всё)
   static const names = {
     take: 'Взял',
     put: 'Положил',
@@ -67,6 +69,8 @@ class T {
     rep: 'Отчёт по чеку',
     ceo: 'CEO',
     sal: 'Зарплата',
+    loan: 'Займ в кассу',
+    lret: 'Возврат займа',
   };
   static const titles = {
     take: 'Взял из сейфа',
@@ -77,6 +81,8 @@ class T {
     xfer: 'Приём из другой кассы',
     ceo: 'Движение CEO',
     sal: 'Зарплата или аванс',
+    loan: 'Займ в кассу',
+    lret: 'Возврат займа',
   };
   static const hints = {
     take: 'личное, подотчёт, расход компании',
@@ -139,6 +145,11 @@ class Op {
   String? salOf; // ЗП сверх оклада: долг к зарплате с этим номером
   String? xOf; // вернул с обмена: к записи «взял на обмен» с этим номером
   double? rk; // курс ман за 1 $ в момент записи (для долгов в $ и истории)
+  String? lender; // займ: у кого заняли (имя или организация, вручную)
+  String? agreed; // займ: кто договорился (вручную)
+  bool retAny; // займ: можно вернуть в другой валюте по курсу дня
+  String? loanOf; // возврат займа: к займу с этим номером
+  Amt? leq; // возврат займа в другой валюте: сколько это в валюте займа (по курсу дня)
   List<List<dynamic>> log;
 
   Op({
@@ -179,6 +190,11 @@ class Op {
     this.salOf,
     this.xOf,
     this.rk,
+    this.lender,
+    this.agreed,
+    this.retAny = false,
+    this.loanOf,
+    this.leq,
     List<Item>? items,
     List<List<dynamic>>? log,
   })  : log = log ?? [],
@@ -193,7 +209,7 @@ class Op {
   String get owner => via != null && via != who && !ack ? via! : who;
 
   /// Ждёт, что получатель подтвердит «получил».
-  bool get waitAck => via != null && via != who && !ack && type != T.ceo && rev == null && fixedBy == null;
+  bool get waitAck => via != null && via != who && !ack && type != T.ceo && rev == null && fixedBy == null && st != 'cancelled';
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -233,6 +249,11 @@ class Op {
         if (salOf != null) 'salOf': salOf,
         if (xOf != null) 'xOf': xOf,
         if (rk != null) 'rk': rk,
+        if (lender != null) 'lender': lender,
+        if (agreed != null) 'agreed': agreed,
+        if (retAny) 'retAny': true,
+        if (loanOf != null) 'loanOf': loanOf,
+        if (leq != null) 'leq': leq!.toJson(),
         if (items.isNotEmpty) 'items': items.map((e) => e.toJson()).toList(),
         'log': log,
       };
@@ -275,6 +296,11 @@ class Op {
         salOf: m['salOf'] as String?,
         xOf: m['xOf'] as String?,
         rk: (m['rk'] as num?)?.toDouble(),
+        lender: m['lender'] as String?,
+        agreed: m['agreed'] as String?,
+        retAny: m['retAny'] == true,
+        loanOf: m['loanOf'] as String?,
+        leq: m['leq'] is Map ? Amt.fromJson(m['leq'] as Map) : null,
         items: ((m['items'] as List?) ?? []).map((e) => Item.fromJson(e as Map)).toList(),
         log: ((m['log'] as List?) ?? []).map((e) => List<dynamic>.from(e as List)).toList(),
       );
@@ -459,7 +485,11 @@ class AppData {
 
   /// Голосовые записи к операциям: только в этом телефоне, на сервер не уходят.
   Map<String, List<String>> clips;
-  AppData({List<Person>? people, List<Op>? ops, List<Recount>? rc, List<Ticket>? tickets, List<Report>? reports, this.pin, Map<String, dynamic>? cfg, List<Xls>? xls, List<Arch>? arch, Map<String, List<String>>? clips})
+
+  /// «Связь»: моя личная записная книжка (человек → его контакты у меня). Видна только мне.
+  Map<String, List<Contact>> pcn;
+  int pcnT;
+  AppData({List<Person>? people, List<Op>? ops, List<Recount>? rc, List<Ticket>? tickets, List<Report>? reports, this.pin, Map<String, dynamic>? cfg, List<Xls>? xls, List<Arch>? arch, Map<String, List<String>>? clips, Map<String, List<Contact>>? pcn, this.pcnT = 0})
       : people = people ?? defaultPeople(),
         ops = ops ?? [],
         rc = rc ?? [],
@@ -468,7 +498,8 @@ class AppData {
         cfg = cfg ?? {},
         xls = xls ?? [],
         arch = arch ?? [],
-        clips = clips ?? {};
+        clips = clips ?? {},
+        pcn = pcn ?? {};
 
   Map<String, dynamic> toJson() => {
         'v': 1,
@@ -482,7 +513,18 @@ class AppData {
         'xls': xls.map((e) => e.toJson()).toList(),
         'arch': arch.map((e) => e.toJson()).toList(),
         'clips': clips,
+        'pcn': pcnJson(),
+        'pcnT': pcnT,
       };
+
+  Map<String, dynamic> pcnJson() => pcn.map((k, v) => MapEntry(k, [for (final c in v) c.toJson()]));
+
+  static Map<String, List<Contact>> pcnFrom(dynamic m) => m is Map
+      ? m.map((k, v) => MapEntry(k as String, [for (final x in (v is List ? v : const [])) if (x is Map) Contact.fromJson(x)]))
+      : <String, List<Contact>>{};
+
+  /// Контакты человека у меня: моя записная книжка, иначе стартовый набор администратора.
+  List<Contact> contactsOf(Person p) => pcn[p.id] ?? p.cn;
 
   static AppData fromJson(Map m) => AppData(
         people: ((m['people'] as List?) ?? []).map((e) => Person.fromJson(e as Map)).toList(),
@@ -495,6 +537,8 @@ class AppData {
         xls: ((m['xls'] as List?) ?? []).map((e) => Xls.fromJson(e as Map)).toList(),
         arch: ((m['arch'] as List?) ?? []).map((e) => Arch.fromJson(e as Map)).toList(),
         clips: ((m['clips'] as Map?) ?? {}).map((k, v) => MapEntry(k as String, List<String>.from(v as List))),
+        pcn: pcnFrom(m['pcn']),
+        pcnT: (m['pcnT'] as num?)?.toInt() ?? 0,
       );
 
   Iterable<Op> get act => ops.where((o) => o.active);
@@ -519,7 +563,12 @@ class AppData {
     });
 
   /// Кого показывать в карточке операции.
-  String whoName(Op o) => o.type == T.xfer ? kOtherSafeName : nm(o.who);
+  String whoName(Op o) {
+    if (o.type == T.xfer) return kOtherSafeName;
+    if (o.type == T.loan) return o.lender ?? '';
+    if (o.type == T.lret) return op(o.loanOf)?.lender ?? '';
+    return nm(o.who);
+  }
 
   /// Первый активный человек с этими правами (например, CEO).
   Person? firstWith(String rights) {
@@ -688,6 +737,37 @@ class AppData {
     final z = a.c == 'TMT' ? a.a.abs() : (b.c == 'TMT' ? b.a.abs() : 0.0);
     if (u <= 0 || z <= 0) return null;
     return z / u;
+  }
+
+  // ---------- займ в кассу ----------
+  /// Все займы (новые сверху).
+  List<Op> loans() => sorted().where((o) => o.type == T.loan && o.active && o.rev == null && !voided(o)).toList();
+
+  /// Возвраты по займу (старые сверху).
+  List<Op> loanPays(Op l) => act.where((o) => o.type == T.lret && o.loanOf == l.id && o.rev == null && !voided(o)).toList()..sort((a, b) => a.t.compareTo(b.t));
+
+  /// Сколько возвращено в валюте займа: возврат в другой валюте записан с суммой в валюте займа (leq).
+  double loanPaid(Op l) => loanPays(l).fold<double>(0, (t, o) => t + (o.leq != null && o.leq!.c == l.amt.first.c ? o.leq!.a.abs() : (o.amt.isEmpty || o.amt.first.c != l.amt.first.c ? 0 : o.amt.first.a.abs())));
+
+  /// Сколько осталось вернуть (0 — займ закрыт).
+  double loanLeft(Op l) {
+    if (l.amt.isEmpty) return 0;
+    final left = l.amt.first.a.abs() - loanPaid(l);
+    return left > 0.004 ? left : 0;
+  }
+
+  bool loanOverdue(Op l, {int? now}) => l.due != null && loanLeft(l) > 0 && l.due! < (now ?? DateTime.now().millisecondsSinceEpoch);
+
+  /// Открытые займы: компания должна.
+  List<Op> loansOpen() => loans().where((l) => loanLeft(l) > 0).toList();
+
+  /// Сколько компания должна по займам, по валютам.
+  Map<String, double> loansOwed() {
+    final w = <String, double>{};
+    for (final l in loansOpen()) {
+      _add(w, l.amt.first.c, loanLeft(l));
+    }
+    return w;
   }
 
   /// Сколько компания должна CEO.
@@ -874,6 +954,10 @@ class AppData {
         return txf('{0} {1} · {2}', [w, tx(o.dir == 'in' ? 'дал' : 'забрал'), tx(o.kind ?? '')]);
       case T.sal:
         return txf('{0} · {1} за {2}', [w, tx(o.kind ?? '').toLowerCase(), tx(o.month ?? '').toLowerCase()]) + (o.pay == 'ceo' ? tx(' · лично от CEO') : '');
+      case T.loan:
+        return txf('Займ в кассу · {0}', [o.lender ?? '']);
+      case T.lret:
+        return txf('Возврат займа · {0}', [op(o.loanOf)?.lender ?? '']);
     }
     return o.type;
   }

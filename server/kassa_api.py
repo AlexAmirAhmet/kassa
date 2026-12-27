@@ -34,7 +34,7 @@ DB = os.path.join(DATA, 'kassa.db')
 CERT = os.path.join(DATA, 'tls', 'cert.pem')
 KEY = os.path.join(DATA, 'tls', 'key.pem')
 PORT = int(os.environ.get('KASSA_PORT', '8443'))
-KINDS = ('op', 'person', 'recount', 'ticket', 'report', 'cfg', 'xls', 'arch')
+KINDS = ('op', 'person', 'recount', 'ticket', 'report', 'cfg', 'xls', 'arch', 'pcn')
 ROLES = ('treasurer', 'ceo', 'admin', 'employee')
 MAX_BODY = 28_000_000  # архив старых файлов до ~20 МБ
 MAX_ARCH = 20_000_000
@@ -316,16 +316,31 @@ def clean_cn(v):
     return out
 
 
+def clean_pcn(b, old):
+    """Личная записная книжка «Связь»: только своя, новее сохранённой."""
+    m = b.get('m') if isinstance(b.get('m'), dict) else {}
+    out = {str(k)[:64]: clean_cn(v) for k, v in list(m.items())[:20]}
+    return {'id': b.get('id'), 't': int(b.get('t') or 0), 'm': out}
+
+
 def allow(c, u, kind, did, b):
     """Что этот пользователь может записать. Возвращает тело для записи или None."""
     role, me = u['role'], u['person']
     old = get_doc(c, kind, did)
+    if kind == 'pcn':
+        if did != me or b.get('id') != me:
+            return None
+        if old and int(b.get('t') or 0) < int(old.get('t') or 0):
+            return old  # старая копия из телефона не затирает свежую
+        return clean_pcn(b, old)
     if kind == 'op' and old and old.get('st') == 'fixwait':
         # Исправление записи из отчёта: решает только CEO.
         if role != 'ceo' or b.get('st') not in ('ok', 'self', 'cancelled'):
             return None
         decide_fix(c, u, old.get('fixOf') or old.get('rev'), b.get('st') != 'cancelled')
         return get_doc(c, 'op', did)
+    if kind == 'op' and role != 'treasurer' and (b.get('type') in ('loan', 'lret') or (old or {}).get('type') in ('loan', 'lret')):
+        return None  # займ в кассу записывает только финансовый менеджер
     if role == 'treasurer' and kind == 'op':
         r = fix_treasurer(c, me, did, b, old)
         if r is not False:
@@ -474,6 +489,8 @@ def allow(c, u, kind, did, b):
 
 def visible(u, kind, b):
     role, me = u['role'], u['person']
+    if kind == 'pcn':
+        return b.get('id') == me  # личная записная книжка видна только хозяину
     if role in ('treasurer', 'ceo', 'admin'):
         return True
     if kind == 'person':
@@ -574,7 +591,8 @@ def api_photo_get(c, u, body):
 # ---------------- отчёты Excel ----------------
 
 TNAMES = {'open': 'Стартовый остаток', 'take': 'взял', 'put': 'положил', 'ret': 'вернул долг', 'rep': 'отчёт по подотчёту',
-          'exch': 'Обмен', 'xfer': 'Передача из другой кассы', 'ceo': 'движение CEO', 'sal': 'зарплата'}
+          'exch': 'Обмен', 'xfer': 'Передача из другой кассы', 'ceo': 'движение CEO', 'sal': 'зарплата',
+          'loan': 'Займ в кассу', 'lret': 'Возврат займа'}
 STN = {'ok': 'подтверждено', 'self': 'самоподтверждение', 'pend': 'ждёт', 'query': 'на уточнении', 'draft': 'не оформлено', 'cancelled': 'отменено', 'fixwait': 'исправление ждёт CEO'}
 CURN = {'TMT': 'ман', 'USD': '$', 'RUB': '₽'}
 
@@ -669,6 +687,13 @@ def report_sheets(c, s, e):
             what += ' · ' + (o.get('src') or '')
         if ty == 'exch':
             what += ' у ' + (o.get('dealer') or '')
+        if ty == 'loan':
+            what += ' · у ' + (o.get('lender') or '') + ((' · договорился ' + o['agreed']) if o.get('agreed') else '')
+        if ty == 'lret':
+            ln = byid.get(o.get('loanOf') or '') or {}
+            what += ' · ' + (ln.get('lender') or '') + ((' · займ от ' + dm(ln.get('t', 0))) if ln else '')
+            if o.get('leq'):
+                what += f" · засчитано {round(abs(o['leq'].get('a', 0)), 2):g} {CURN.get(o['leq'].get('c'), o['leq'].get('c', ''))}"
         if o.get('rev'):
             what = 'СТОРНО · ' + what
         if o.get('fixOf'):
@@ -724,7 +749,30 @@ def report_sheets(c, s, e):
         r = [nm(pid), txt(took.get(pid)), txt(debt.get(pid)), txt(adv.get(pid))]
         if any(r[1:]):
             ppl.append(r)
-    return [('Сводка', summary), ('Операции', rows), ('Люди', ppl)]
+    sheets = [('Сводка', summary), ('Операции', rows), ('Люди', ppl)]
+    loans = loan_rows(ops, live, e)
+    if len(loans) > 1:
+        sheets.append(('Займы', loans))
+    return sheets
+
+
+def loan_rows(ops, live, until):
+    """Лист «Займы»: займы в кассу и возвраты отдельными строками, остаток на конец периода."""
+    ok = lambda o: not o.get('rev') and not (o.get('fixedBy') and o['fixedBy'] in live) and o.get('t', 0) <= until
+    rows = [['Дата', 'У кого заняли', 'Кто договорился', 'Займ / возврат', 'Сумма', 'Валюта', 'Срок', 'Осталось вернуть']]
+    for ln in sorted((o for o in ops if o.get('type') == 'loan' and ok(o)), key=lambda o: o.get('t', 0)):
+        a = (ln.get('amt') or [{'c': '', 'a': 0}])[0]
+        cur = CURN.get(a.get('c'), a.get('c', ''))
+        due = datetime.fromtimestamp(ln['due'] / 1000, TZ).strftime('%d.%m.%Y') if ln.get('due') else 'без срока'
+        rows.append([_fmt_t(ln.get('t', 0)), ln.get('lender', ''), ln.get('agreed', ''), 'займ', abs(a.get('a', 0)), cur, due, ''])
+        paid = 0.0
+        for r in sorted((o for o in ops if o.get('type') == 'lret' and o.get('loanOf') == ln['id'] and ok(o)), key=lambda o: o.get('t', 0)):
+            x = (r.get('amt') or [{'c': '', 'a': 0}])[0]
+            q = r.get('leq') if r.get('leq') and r['leq'].get('c') == a.get('c') else (x if x.get('c') == a.get('c') else {'a': 0})
+            paid += abs(float(q.get('a') or 0))
+            rows.append([_fmt_t(r.get('t', 0)), '', '', 'возврат', abs(x.get('a', 0)), CURN.get(x.get('c'), x.get('c', '')), '', ''])
+        rows[-1][7] = round(max(abs(a.get('a', 0)) - paid, 0), 2)
+    return rows
 
 
 def xls_path(did):
@@ -1004,7 +1052,7 @@ def api_online(c, u):
 
 def wipe(c):
     """Сброс тестовых данных: операции, пересчёты, отчёты, обращения, фото. Люди и входы остаются."""
-    c.execute("DELETE FROM docs WHERE kind NOT IN ('person', 'cfg', 'arch')")  # архив до Vault не трогаем
+    c.execute("DELETE FROM docs WHERE kind NOT IN ('person', 'cfg', 'arch', 'pcn')")  # архив до Vault и записные книжки не трогаем
     import shutil
     shutil.rmtree(os.path.join(DATA, 'photos'), ignore_errors=True)
     shutil.rmtree(os.path.join(DATA, 'xlsx'), ignore_errors=True)

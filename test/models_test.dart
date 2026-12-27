@@ -274,4 +274,41 @@ void main() {
     expect(Person.fromJson(p.toJson()).cnT, 77);
     expect(Person.fromJson({'id': 'b', 'n': 'B'}).cnT, 0);
   });
+
+  test('займ в кассу: остаток, возврат частями и в другой валюте, закрытие', () {
+    final l = Op(id: 'L1', t: 1000, by: 'fm', who: 'fm', type: T.loan, amt: [const Amt('USD', 2000)], st: 'self', lender: 'Ахмет', due: 5000, retAny: true);
+    final p1 = Op(id: 'P1', t: 2000, by: 'fm', who: 'fm', type: T.lret, amt: [const Amt('USD', -800)], st: 'self', loanOf: 'L1');
+    final p2 = Op(id: 'P2', t: 3000, by: 'fm', who: 'fm', type: T.lret, amt: [const Amt('TMT', -3600)], st: 'self', loanOf: 'L1', leq: const Amt('USD', 200));
+    final d = AppData(ops: [op(T.open, [const Amt('USD', 100)]), l, p1, p2]);
+    expect(d.balance()['USD'], 100 + 2000 - 800);
+    expect(d.balance()['TMT'], -3600);
+    expect(d.loanLeft(l), 1000);
+    expect(d.loansOwed(), {'USD': 1000});
+    expect(d.loanOverdue(l, now: 6000), isTrue);
+    expect(d.loanOverdue(l, now: 4000), isFalse);
+    expect(d.whoName(p1), 'Ахмет');
+    expect(d.pstat('fm').d.isEmpty, isTrue); // займ не личный долг менеджера
+    final back = Op.fromJson(p2.toJson());
+    expect(back.leq?.a, 200);
+    expect(Op.fromJson(l.toJson()).lender, 'Ахмет');
+    d.ops.add(Op(id: 'P3', t: 4000, by: 'fm', who: 'fm', type: T.lret, amt: [const Amt('USD', -1000)], st: 'self', loanOf: 'L1'));
+    expect(d.loanLeft(l), 0);
+    expect(d.loansOpen(), isEmpty);
+    expect(d.loanOverdue(l, now: 9000), isFalse);
+  });
+
+  test('Связь: личная записная книжка поверх стартового набора', () {
+    final boss = Person(id: 'boss', n: 'B', cn: [Contact('tel', '+99361')]);
+    final d = AppData(people: [boss]);
+    expect(d.contactsOf(boss).first.v, '+99361');
+    d.pcn['boss'] = [Contact('tel', '+99365'), Contact('wa', '1')];
+    expect(d.contactsOf(boss).length, 2);
+    final back = AppData.fromJson(d.toJson());
+    expect(back.contactsOf(back.people.first).first.v, '+99365');
+  });
+
+  test('отменённая запись не ждёт «получил»', () {
+    final o = Op(id: 'x', t: 1, by: 'a', who: 'b', via: 'a', type: T.take, pur: 'Личное', st: 'cancelled');
+    expect(o.waitAck, isFalse);
+  });
 }
