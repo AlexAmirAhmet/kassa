@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Демо</title>
+<style>:root{color-scheme:light dark}body{margin:0;background:light-dark(#f4f5f7,#0d0f13);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button{font:inherit}</style><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css"></head><body style="background:#0d0f13">
+<h2 class="sr-only">Демо главной страницы CEO в Vault в тёмной теме, с подписями под каждой суммой, в состоянии с минусом по манатам и после исправления.</h2>
+<style>
+#vc{all:initial;display:block;font-family:Roboto,system-ui,sans-serif;color:#ECECEC;max-width:400px;padding:8px}
+#vc *{box-sizing:border-box;font-family:inherit}
+#vc #vcSw{display:flex;gap:8px;margin:0 0 12px}
+#vc .t{flex:1;text-align:center;padding:10px 0;border:1px solid #3A3C42 !important;border-radius:10px;font-size:14px;color:#ECECEC !important;cursor:pointer;background:#0E0F12 !important}
+#vc .t[aria-pressed="true"]{border-color:#8AA8FF !important;color:#8AA8FF !important}
+#vc #vcPh{background:#0E0F12 !important;border-radius:22px;padding:16px 14px 18px;border:1px solid #3A3C42}
+#vc .cap{font-size:12px;color:#9A9AA0;line-height:1.35}
+#vc .row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-top:1px solid #26282D}
+#vc #vcBan{display:flex;gap:10px;align-items:flex-start;background:#3B1A1A !important;border:1px solid #E24B4A !important;border-radius:12px;padding:10px 12px;cursor:pointer;color:#F7C1C1 !important;margin:12px 0 4px}
+</style>
+<div id="vc">
+<div id="vcSw" role="group" aria-label="Состояние">
+<div class="t" id="vcNeg" role="button" tabindex="0" aria-pressed="true">Сейчас: минус</div>
+<div class="t" id="vcOk" role="button" tabindex="0" aria-pressed="false">После исправления</div>
+</div>
+<div id="vcPh">
+<div style="display:flex;justify-content:space-between;align-items:flex-start">
+<div><div style="font-size:22px;font-weight:500">Азиз</div><div class="cap">CEO</div></div>
+<div style="font-size:12px;color:#6CCB8A;border:1px solid #2F6B45;border-radius:14px;padding:4px 10px">● онлайн</div>
+</div>
+<div style="display:flex;border:1px solid #3A3C42;border-radius:22px;overflow:hidden;margin:14px 0 16px;font-size:14px">
+<div style="flex:1;text-align:center;padding:8px 0;color:#8AA8FF;border:1px solid #8AA8FF;border-radius:22px 0 0 22px">CEO</div>
+<div style="flex:1;text-align:center;padding:8px 0;color:#9A9AA0">Сотрудник</div>
+</div>
+<div style="font-size:14px;color:#CFCFD4;margin:0 0 6px">В сейфе сейчас</div>
+<div style="display:flex;align-items:center;gap:12px">
+<svg width="140" height="140" viewBox="0 0 150 150" aria-hidden="true">
+<circle cx="75" cy="75" r="60" fill="none" stroke="#2A2C31" stroke-width="16"/>
+<circle id="vcU" cx="75" cy="75" r="60" fill="none" stroke="#00B894" stroke-width="16" stroke-dasharray="377 377" transform="rotate(-90 75 75)"/>
+<circle id="vcT" cx="75" cy="75" r="60" fill="none" stroke="#5B86F0" stroke-width="16" stroke-dasharray="0 377" transform="rotate(-90 75 75)"/>
+<text x="75" y="74" text-anchor="middle" font-size="27" fill="#ECECEC" font-weight="500">≈ 279 $</text>
+<text x="75" y="94" text-anchor="middle" font-size="11" fill="#9A9AA0">всё вместе</text>
+<text x="75" y="108" text-anchor="middle" font-size="11" fill="#9A9AA0">в долларах</text>
+</svg>
+<div style="flex:1;min-width:0">
+<div class="cap">Доллары</div>
+<div style="display:flex;align-items:center;gap:8px;margin:0 0 10px"><span style="width:10px;height:10px;border-radius:3px;background:#00B894;display:inline-block"></span><span id="vcLu" style="font-size:19px;font-weight:500">300 $</span></div>
+<div class="cap">Манаты</div>
+<div style="display:flex;align-items:center;gap:8px"><span id="vcK" style="width:10px;height:10px;border-radius:3px;border:2px solid #F09595;display:inline-block"></span><span id="vcLt" style="font-size:19px;font-weight:500;color:#F09595">−382 ман</span></div>
+<div id="vcPt" style="font-size:12px;color:#F09595">в минусе, в круге не показаны</div>
+</div>
+</div>
+<div class="cap" style="margin:10px 0 2px">По записям в приложении · пересчитано по курсу 18 (вчера 18:36) ›</div>
+<div class="cap">Последний пересчёт сейфа: 25.12, 19:55 · Мердан</div>
+<div id="vcBan" role="button" tabindex="0" aria-expanded="false">
+<i class="ti ti-alert-triangle" style="font-size:20px;margin-top:1px" aria-hidden="true"></i>
+<span style="flex:1"><span style="display:block;font-size:14px;font-weight:500">Манаты в минусе с 27.12, 18:06</span><span style="display:block;font-size:12px">Записи не совпадают с сейфом. Нажмите, чтобы посмотреть</span></span>
+<i class="ti ti-chevron-down" id="vcCh" style="font-size:18px" aria-hidden="true"></i>
+</div>
+<div id="vcSh" style="border:1px solid #E24B4A;border-radius:12px;padding:10px 12px;background:#17181C;margin:0 0 4px">
+<div class="cap">После этой записи остаток ушёл в минус</div>
+<div style="display:flex;justify-content:space-between;margin:6px 0 2px;font-size:14px;font-weight:500"><span>Азамат · из кассы · Личное</span><span>−850 ман</span></div>
+<div class="cap">27.12, 18:06 · подтвердил Мердан</div>
+<div style="font-size:13px;margin-top:6px">Было 468 ман → стало <span style="color:#F09595">−382 ман</span></div>
+<div style="text-align:center;padding:9px 0;border:1px solid #8AA8FF;color:#8AA8FF;border-radius:10px;font-size:14px;margin-top:10px">Спросить менеджера</div>
+</div>
+<div id="vcCalm" style="display:flex;align-items:center;gap:10px;font-size:14px;color:#CFCFD4;margin:12px 0 4px"><span style="width:9px;height:9px;border-radius:50%;background:#8AA8FF;display:inline-block"></span>Всё спокойно: просрочек и расхождений нет</div>
+<div style="margin-top:10px">
+<div class="row"><div><div style="font-size:15px">Должны сейфу</div><div class="cap">люди взяли в долг или под отчёт</div></div><div style="font-size:19px;font-weight:500">49 $</div></div>
+<div class="row"><div><div style="font-size:15px">Компания должна вам</div><div class="cap">ваши деньги, вложенные в кассу в долг</div></div><div style="font-size:19px;font-weight:500">0 $</div></div>
+<div class="row" style="border-bottom:1px solid #26282D"><div><div style="font-size:15px">Ждут подтверждения</div><div class="cap">записи, которые менеджер ещё не проверил</div></div><div style="font-size:19px;font-weight:500">0</div></div>
+</div>
+<div style="margin-top:16px;border:1px solid #3A3C42;border-radius:14px;padding:10px 12px;background:#17181C">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:14px">Как менялся сейф за 30 дней</span><span style="font-size:14px;font-weight:500">279 $</span></div>
+<div class="cap">всё вместе в долларах, по курсу</div>
+<svg viewBox="0 0 300 80" width="100%" height="80" aria-hidden="true" style="display:block;margin-top:6px">
+<path d="M4 70 L262 70 L276 8 L286 52 L296 56 L296 78 L4 78 Z" fill="#1E2433"/>
+<path d="M4 70 L262 70 L276 8 L286 52 L296 56" fill="none" stroke="#8AA8FF" stroke-width="2"/>
+<circle cx="296" cy="56" r="4" fill="#8AA8FF"/>
+</svg>
+<div style="display:flex;justify-content:space-between" class="cap"><span>28 ноя</span><span>сегодня</span></div>
+</div>
+</div>
+<div id="vcLive" aria-live="polite" aria-atomic="true" class="cap" style="margin-top:8px"></div>
+</div>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};var open=false;
+function sh(v){open=v;$('vcSh').style.display=v?'block':'none';$('vcBan').setAttribute('aria-expanded',v);$('vcCh').className='ti '+(v?'ti-chevron-up':'ti-chevron-down');}
+function set(neg){
+$('vcNeg').setAttribute('aria-pressed',neg);$('vcOk').setAttribute('aria-pressed',!neg);var C=377;
+if(neg){$('vcU').setAttribute('stroke-dasharray',C+' '+C);$('vcT').setAttribute('stroke-dasharray','0 '+C);
+$('vcLu').textContent='300 $';$('vcLt').textContent='−382 ман';$('vcLt').style.color='#F09595';
+$('vcK').style.background='transparent';$('vcK').style.borderColor='#F09595';
+$('vcPt').textContent='в минусе, в круге не показаны';$('vcPt').style.color='#F09595';
+$('vcBan').style.display='flex';$('vcCalm').style.display='none';sh(false);$('vcLive').textContent='Состояние с минусом по манатам';}
+else{var u=250,t=518/18,s=u+t,a=Math.round(C*u/s);
+$('vcU').setAttribute('stroke-dasharray',a+' '+C);$('vcT').setAttribute('stroke-dasharray',(C-a)+' '+C);$('vcT').setAttribute('stroke-dashoffset',-a);
+$('vcLu').textContent='250 $ · '+Math.round(100*u/s)+'%';$('vcLt').textContent='518 ман · '+Math.round(100*t/s)+'%';$('vcLt').style.color='#8AA8FF';
+$('vcK').style.background='#5B86F0';$('vcK').style.borderColor='#5B86F0';
+$('vcPt').textContent='';$('vcBan').style.display='none';$('vcCalm').style.display='flex';sh(false);
+$('vcLive').textContent='Пример: менеджер записал обмен 50 $, минус исчез';}}
+function key(el,f){el.onclick=f;el.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();f();}};}
+key($('vcNeg'),function(){set(true)});key($('vcOk'),function(){set(false)});key($('vcBan'),function(){sh(!open)});
+set(true);
+})();
+</script>
+</body></html>
