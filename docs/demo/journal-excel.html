@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Демо</title>
+<style>:root{color-scheme:light dark}body{margin:0;background:light-dark(#f4f5f7,#0d0f13);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button{font:inherit}</style></head><body style="background:#0d0f13">
+<h2 class="sr-only">Демо Vault: журнал только с записями, которые меняют сейф, скрытая история изменений, и Excel с отдельными колонками «Манаты» и «Доллары», итоги по каждой, всё по центру.</h2>
+<style>
+#jx{all:initial;display:block;font-family:Roboto,system-ui,sans-serif;color:#ECECEC;max-width:640px;padding:8px}
+#jx *{box-sizing:border-box;font-family:inherit}
+#jx .sw{display:flex;gap:8px;margin-bottom:10px}
+#jx .t{flex:1;text-align:center;padding:10px 0;border:1px solid #3A3C42;border-radius:10px;font-size:14px;color:#ECECEC;background:#0E0F12;cursor:pointer}
+#jx .t[aria-pressed="true"]{border-color:#8AA8FF;color:#8AA8FF}
+#jx .ph{background:#0E0F12;border:1px solid #3A3C42;border-radius:22px;padding:14px;max-width:400px}
+#jx .mu{font-size:12px;color:#9A9AA0}
+#jx .r{display:flex;justify-content:space-between;align-items:center;padding:13px 0;border-bottom:1px solid #26282D;font-size:16px}
+#jx .d{font-size:13px;color:#9A9AA0;margin:14px 0 2px}
+#jx .more{display:block;text-align:center;padding:11px 0;border:1px solid #3A3C42;border-radius:12px;font-size:14px;color:#8AA8FF;margin-top:14px;cursor:pointer}
+#jx .xl{background:#FFFFFF;border-radius:10px;padding:10px;overflow-x:auto;color:#1F1F1F}
+#jx table{border-collapse:collapse;font-size:11px;min-width:560px;width:100%;table-layout:fixed}
+#jx td,#jx th{border:1px solid #C9CDD3;padding:5px 4px;text-align:center;vertical-align:middle;white-space:normal;word-break:break-word;color:#1F1F1F}
+#jx th{background:#EEF1F5;font-weight:600}
+#jx tr.tot td{font-weight:600;background:#F6F7F9}
+#jx .tabs{display:flex;gap:4px;margin-top:8px}
+#jx .tabs span{font-size:12px;padding:5px 10px;border:1px solid #C9CDD3;border-radius:0 0 6px 6px;color:#555;cursor:pointer;background:#F3F4F6}
+#jx .tabs span.on{background:#FFFFFF;color:#1F6B3A;font-weight:600;border-top-color:#FFFFFF}
+</style>
+<div id="jx">
+<div class="sw"><div class="t" id="jxJ" role="button" tabindex="0" aria-pressed="true">Журнал</div><div class="t" id="jxX" role="button" tabindex="0" aria-pressed="false">Excel</div></div>
+<div id="jxV"></div>
+</div>
+<script>
+(function(){
+var V=document.getElementById('jxV'),S={tab:'j',open:false,sheet:'ops'};
+function row(n,t,a,fix){return '<div class="r"><span>'+n+' <span class="mu" style="font-size:16px">· '+t+'</span></span><span>'+(fix?'<span class="mu" style="font-size:15px;margin-right:8px">↳</span>':'')+a+'</span></div>'}
+function journal(){
+var h='<div class="ph"><div style="font-size:20px;font-weight:500;margin-bottom:4px">Журнал</div><div class="mu">только то, что меняет сумму в сейфе</div>';
+h+='<div class="d">Сегодня</div>'+row('Мердан','18:35','−600 ман')+row('Азиз','18:33','+600 ман')+row('Мердан','17:31','−1 390 ман')+row('Азиз','17:27','+6 830 ман')+row('Азиз','09:28','−100 $',true);
+h+='<div class="d">Вчера</div>'+row('Азамат','18:06','−850 ман');
+h+='<div class="d">26 дек</div>'+row('Азамат','18:42','−400 ман')+row('Азамат','18:39','−130 ман')+row('Мердан','18:36','−100 $ · +1 800 ман')+row('Вепа','17:08','−100 ман')+row('Азамат','17:07','−400 ман')+'<div class="mu" style="text-align:center;margin-top:6px">…</div>';
+h+='<div class="more" role="button" tabindex="0" id="jxM">'+(S.open?'Скрыть историю изменений':'Скрыто: 1 исправление, 2 отменены · Показать')+'</div>';
+if(S.open){h+='<div style="margin-top:12px;border:1px solid #3A3C42;border-radius:14px;padding:10px 12px;background:#17181C"><div style="font-size:16px">История изменений</div><div class="mu">не меняет сейф · в Excel есть всё</div>';
+h+='<div class="d">Сегодня</div><div class="r" style="font-size:15px"><span>Азиз · 09:28<div class="mu">ошибочная запись, исправлена: «взял Азамат, а не Азиз»</div></span><span style="color:#9A9AA0;text-decoration:line-through">−100 $</span></div><div class="r" style="font-size:15px"><span>Азиз · 09:28<div class="mu">сторно ошибочной записи</div></span><span style="color:#9A9AA0">+100 $</span></div>';
+h+='<div class="d">26 дек</div><div class="r" style="font-size:15px"><span>Вепа · 17:08<div class="mu">отменил Азамат: неправильное заполнение</div></span><span style="color:#9A9AA0;text-decoration:line-through">−100 ман</span></div><div class="r" style="font-size:15px;border-bottom:0"><span>Вепа · 17:07<div class="mu">отменил Азамат: неправильное заполнение</div></span><span style="color:#9A9AA0;text-decoration:line-through">−100 ман</span></div></div>'}
+h+='</div>';V.innerHTML=h;
+var m=document.getElementById('jxM');m.onclick=function(){S.open=!S.open;journal()}}
+var OPS=[
+['26.12 11:34','Азиз (через Азамат)','CEO · без возврата','−6 000','','Тренеру по футболу в долг, возврат в феврале'],
+['26.12 11:37','Азиз','CEO · дал','+5 800','','Дали долг для тренера по футболу'],
+['26.12 13:22','Вепа','Из кассы · Расход компании','−270','','Ors pocta'],
+['26.12 13:30','Азамат','Из кассы · Расход компании','','−300','Вепа перевод, за телевизор'],
+['26.12 13:32','Азиз (через Азамат)','CEO · без возврата','−390','','Паджеро: сумка, глушитель, зеркало, питание'],
+['26.12 16:01','Мердан','Из кассы · Подотчёт','−25','','Довлет, мойщику за работу в СМУ'],
+['26.12 16:03','Мердан','Из кассы · Расход компании','−10','','Кран для печки СМУ'],
+['26.12 16:30','Мердан','Из кассы · Расход компании','−750','','Бегенч: мойка, замок, установка'],
+['26.12 17:07','Азамат','Из кассы · Расход компании','−400','','Задний длинный рычаг для Паджеро'],
+['26.12 17:08','Вепа','Из кассы · Расход компании','−100','','Mersedes benzin'],
+['26.12 18:36','Мердан','Обмен · 1 $ = 18','+1 800','−100','Две шт. пятидесятки'],
+['26.12 18:39','Азамат','Из кассы · Расход компании','−130','','Ремонт ходовой Паджеро'],
+['26.12 18:42','Азамат','Из кассы · Расход компании','−400','','Химчистка Андрею'],
+['27.12 18:06','Азамат','Из кассы · Личное','−850','','На личные расходы'],
+['28.12 09:28','Азиз (через Азамат)','CEO · без возврата · исправлено','','−100','На личные расходы'],
+['28.12 09:28','Азиз','СТОРНО · CEO','','+100','Взял Азамат, а не Азиз'],
+['28.12 09:28','Азиз (через Азамат)','CEO · без возврата · исправление','','−100','На личные расходы'],
+['28.12 17:27','Азиз','CEO · дал','+6 830','',''],
+['28.12 17:31','Мердан','Из кассы · Расход компании','−1 390','','Вернул бухгалтеру (Айлару) долг'],
+['28.12 18:33','Азиз','CEO · дал','+600','',''],
+['28.12 18:35','Мердан','Из кассы · Расход компании','−600','','Для получения визы (Башим и Эркин)']];
+function excel(){
+var h='<div class="xl">';
+if(S.sheet==='sum'){h+='<div style="font-weight:600;text-align:center;margin-bottom:6px">Сводка · 26.12.2026 — 28.12.2026</div><table><colgroup><col style="width:34%"><col style="width:33%"><col style="width:33%"></colgroup><tr><th></th><th>Манаты</th><th>Доллары</th></tr><tr><td>Было</td><td>1 343</td><td>700</td></tr><tr><td>Пришло</td><td>15 030</td><td>100</td></tr><tr><td>Ушло</td><td>−11 315</td><td>−600</td></tr><tr class="tot"><td>Стало</td><td>5 058</td><td>200</td></tr></table>'}
+else{h+='<div style="font-weight:600;text-align:center;margin-bottom:6px">Операции · 26.12.2026 — 28.12.2026</div><table><colgroup><col style="width:13%"><col style="width:15%"><col style="width:21%"><col style="width:11%"><col style="width:11%"><col style="width:29%"></colgroup><tr><th>Дата</th><th>Кто</th><th>Операция</th><th>Манаты</th><th>Доллары</th><th>Комментарий</th></tr>';
+h+=OPS.map(function(r){return '<tr><td>'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td><td>'+r[4]+'</td><td>'+r[5]+'</td></tr>'}).join('');
+h+='<tr class="tot"><td colspan="3">Итого</td><td>3 715</td><td>−500</td><td></td></tr></table>'}
+h+='<div class="tabs">'+[['sum','Сводка'],['ops','Операции'],['x','В кассу'],['x','Из кассы'],['x','Люди']].map(function(t){return '<span class="'+(S.sheet===t[0]?'on':'')+'" data-s="'+t[0]+'">'+t[1]+'</span>'}).join('')+'</div>';
+h+='</div><div class="mu" style="margin-top:8px">Листы «В кассу», «Из кассы», «Люди» устроены так же: колонки «Манаты» и «Доллары», внизу «Итого» по каждой.</div>';
+V.innerHTML=h;
+V.querySelectorAll('[data-s]').forEach(function(el){el.onclick=function(){if(el.dataset.s!=='x'){S.sheet=el.dataset.s;excel()}}})}
+function draw(){document.getElementById('jxJ').setAttribute('aria-pressed',S.tab==='j');document.getElementById('jxX').setAttribute('aria-pressed',S.tab==='x');S.tab==='j'?journal():excel()}
+document.getElementById('jxJ').onclick=function(){S.tab='j';draw()};document.getElementById('jxX').onclick=function(){S.tab='x';draw()};
+draw();
+})();
+</script>
+</body></html>
