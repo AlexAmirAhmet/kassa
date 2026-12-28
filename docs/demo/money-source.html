@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Демо</title>
+<style>:root{color-scheme:light dark}body{margin:0;background:light-dark(#f4f5f7,#0d0f13);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button{font:inherit}</style></head><body style="background:#0d0f13">
+<h2 class="sr-only">Демо Vault: выбор «Откуда деньги» в форме сотрудника, защита от минуса, подтверждение у менеджера и уведомление администратору.</h2>
+<style>
+#ms{all:initial;display:block;font-family:Roboto,system-ui,sans-serif;color:#ECECEC;max-width:400px;padding:8px}
+#ms *{box-sizing:border-box;font-family:inherit}
+#ms .ph{background:#0E0F12 !important;border:1px solid #3A3C42;border-radius:22px;padding:14px;margin-top:10px}
+#ms .mu{font-size:12px;color:#9A9AA0;line-height:1.4}
+#ms .ch{display:inline-block;padding:8px 12px;border:1px solid #3A3C42 !important;border-radius:16px;font-size:13px;color:#CFCFD4 !important;margin:0 6px 6px 0;cursor:pointer;user-select:none;background:#0E0F12 !important}
+#ms .ch.on{border-color:#8AA8FF !important;color:#8AA8FF !important}
+#ms .lbl{font-size:12px;color:#9A9AA0;margin:10px 0 5px}
+#ms input{all:unset;box-sizing:border-box;width:100%;border:1px solid #3A3C42 !important;border-radius:10px;padding:10px 11px;font-size:15px;color:#ECECEC !important;background:#0E0F12 !important}
+#ms .b{display:block;text-align:center;padding:12px 0;border:1px solid #3A3C42 !important;border-radius:12px;font-size:15px;color:#ECECEC !important;background:#0E0F12 !important;cursor:pointer;user-select:none}
+#ms .b.p{border-color:#8AA8FF !important;color:#8AA8FF !important}
+#ms .card{background:#17181C;border:1px solid #3A3C42;border-radius:14px;padding:12px}
+#ms .bad{background:#3B1A1A;border:1px solid #E24B4A;border-radius:12px;padding:10px 12px;color:#F7C1C1;font-size:13px;margin-top:8px}
+#ms .nw{font-size:10px;color:#B9A2E8;border:1px solid #5B2BA6;border-radius:8px;padding:1px 6px;margin-left:6px;vertical-align:1px}
+</style>
+<div id="ms">
+<div id="msR"></div>
+<div class="ph" id="msV"></div>
+<div id="msL" aria-live="polite" aria-atomic="true" class="mu" style="margin-top:8px"></div>
+</div>
+<script>
+(function(){
+var R=document.getElementById('msR'),V=document.getElementById('msV'),L=document.getElementById('msL');
+var S={tab:'emp',amt:'200',cur:'ман',src:'safe',who:'Мердан',note:'',err:'',saved:false,m1:null,m2:false,mw:'',mr:''};
+var SAFE={'ман':468,'$':300};
+function ch(k,v,t,on,cls){return '<span class="ch'+(on?' on':'')+(cls?' '+cls:'')+'" role="button" tabindex="0" data-k="'+k+'" data-v="'+v+'">'+t+'</span>'}
+function tabs(){R.innerHTML='<div style="display:flex;gap:6px">'+[['emp','Сотрудник'],['mgr','Менеджер'],['adm','Администратор']].map(function(t){return '<span class="ch'+(S.tab===t[0]?' on':'')+'" style="flex:1;text-align:center;margin:0" role="button" tabindex="0" data-k="tab" data-v="'+t[0]+'">'+t[1]+'</span>'}).join('')+'</div>'}
+function num(){return parseFloat((S.amt||'').replace(',','.'))||0}
+function emp(){
+var n=num(),have=SAFE[S.cur],over=S.src==='safe'&&n>have;
+var h='<div style="font-size:22px;margin-bottom:8px">Не себе</div>'+ch('x','','Беру',true)+ch('x','','Положил',false);
+h+='<div class="lbl">Сумма</div><div style="display:flex;gap:8px;align-items:center"><div style="flex:1"><input id="msA" inputmode="decimal" aria-label="Сумма" value="'+S.amt+'"></div>'+ch('cur','ман','ман',S.cur==='ман')+ch('cur','$','$',S.cur==='$')+'</div>';
+h+='<div style="margin-top:10px">'+ch('x','','Для работы',true)+ch('x','','Для другого',false)+ch('x','','На обмен',false)+'</div>';
+h+=ch('x','','Чек сейчас',true)+ch('x','','Чек потом',false)+'<div class="mu">Сразу расход компании</div>';
+h+='<div class="lbl">Откуда деньги<span class="nw">новое</span></div>'+ch('src','safe','Из сейфа',S.src==='safe')+ch('src','col','Занял у коллеги, сейф был закрыт',S.src==='col');
+if(S.src==='safe'){h+='<div class="mu">В сейфе сейчас: '+have+' '+S.cur+'</div>';
+if(over){h+='<div class="bad"><div style="font-weight:500">В сейфе только '+have+' '+S.cur+'</div><div>После записи было бы '+(have-n)+' '+S.cur+'. Так не бывает.</div><div style="margin-top:6px">Денег не из сейфа? Выберите «Занял у коллеги».</div>'+(S.cur==='ман'?'<div style="margin-top:4px">Если меняли доллары — попросите менеджера сначала записать обмен.</div>':'')+'</div>'}}
+else{h+='<div class="lbl">У кого заняли</div>'+['Мердан','Азамат','Вепа'].map(function(x){return ch('who',x,x,S.who===x)}).join('')+'<div class="mu" style="margin-top:2px">Сейф не трогаем. Компания должна: '+S.who+' — '+(n||0)+' '+S.cur+'. '+S.who+' получит запрос «Подтвердите: вы дали».</div>';}
+h+='<div class="lbl">Контекст</div><input id="msN" aria-label="Контекст" placeholder="на что ушли деньги" value="'+S.note.replace(/"/g,'&quot;')+'">';
+h+='<div style="margin:8px 0" class="mu">+ пункт</div><div class="b" style="font-size:14px;padding:9px 0">Фото чека</div>';
+if(S.err)h+='<div style="color:#F09595;font-size:13px;margin-top:8px">'+S.err+'</div>';
+if(S.saved)h+='<div style="border:1px solid #2F6B45;border-radius:12px;padding:10px 12px;color:#6CCB8A;font-size:13px;margin-top:10px">Отправлено на подтверждение'+(S.src==='col'?' · '+S.who+' подтвердит, что дал':'')+'</div>';
+h+='<div class="b p" style="margin-top:12px" role="button" tabindex="0" data-a="save">Записать</div>';
+V.innerHTML=h}
+function mgr(){
+var h='<div style="font-size:20px;margin-bottom:10px">Заявки</div>';
+h+='<div class="card"><div style="display:flex;justify-content:space-between;font-size:15px"><span>Вепа · из кассы · Расход компании</span><span>−200 ман</span></div><div class="mu">сегодня 10:12 · Бензин для машины</div>';
+if(S.m1===null)h+='<div style="font-size:14px;margin-top:10px">Вы выдали эти деньги из сейфа?<span class="nw">новое</span></div><div style="display:flex;gap:8px;margin-top:8px"><div class="b p" style="flex:1;font-size:14px" role="button" tabindex="0" data-a="m1y">Да, выдал</div><div class="b" style="flex:1;font-size:14px" role="button" tabindex="0" data-a="m1n">Нет — на уточнение</div></div>';
+else h+='<div style="margin-top:8px;font-size:13px;color:'+(S.m1?'#6CCB8A':'#CFCFD4')+'">'+(S.m1?'Подтверждено · в сейфе осталось 268 ман':'Отправлено на уточнение: «Деньги не из сейфа? Выберите „Занял у коллеги“»')+'</div>';
+h+='</div>';
+h+='<div class="card" style="margin-top:10px"><div style="display:flex;justify-content:space-between;font-size:15px"><span>Азамат · занял у коллеги</span><span>850 ман</span></div><div class="mu">вчера 18:06 · у кого: Мердан · сейф не трогали</div><div style="font-size:13px;margin-top:6px;color:#CFCFD4">Мердан подтвердил: «Да, я дал»</div><div class="mu" style="margin-top:2px">Остаток сейфа не меняется. Компания должна Мердану 850 ман — вернуть из сейфа, когда будут деньги.</div>';
+h+=S.m2?'<div style="margin-top:8px;font-size:13px;color:#6CCB8A">Подтверждено</div>':'<div class="b p" style="margin-top:10px;font-size:14px" role="button" tabindex="0" data-a="m2">Подтвердить</div>';
+h+='</div>';
+h+='<div style="font-size:16px;margin:16px 0 6px">Менеджер сам выдаёт больше остатка</div><div class="card"><div style="font-size:14px">Из кассы · Расход компании · 600 ман</div>';
+if(!S.mw)h+='<div class="b" style="margin-top:10px;font-size:14px" role="button" tabindex="0" data-a="mw">Записать</div></div>';
+else if(S.mw==='done')h+='<div style="margin-top:8px;font-size:13px;color:#F09595">Записано с причиной · администратору ушло уведомление</div></div>';
+else h+='<div class="bad"><div style="font-weight:500">В сейфе 468 ман, после записи будет −132 ман</div><div style="margin-top:4px">Укажите причину — её увидят CEO и администратор.</div><div style="margin-top:8px"><input id="msMR" aria-label="Причина" placeholder="например: обмен запишу через час" value="'+S.mr.replace(/"/g,'&quot;')+'"></div><div id="msME" style="color:#F09595;margin-top:4px"></div><div style="display:flex;gap:8px;margin-top:8px"><div class="b" style="flex:1;font-size:14px;border-color:#E24B4A !important;color:#F7C1C1 !important" role="button" tabindex="0" data-a="mwy">Всё равно записать</div><div class="b" style="flex:1;font-size:14px" role="button" tabindex="0" data-a="mwn">Отмена</div></div></div></div>';
+V.innerHTML=h}
+function adm(){
+var h='<div class="mu" style="margin-bottom:6px">Уведомление на телефоне администратора</div><div class="card" style="display:flex;gap:10px;align-items:flex-start"><div style="width:28px;height:28px;border-radius:8px;border:1px solid #3A3C42;display:flex;align-items:center;justify-content:center;font-size:13px">V</div><div><div style="font-size:14px">Vault · Остаток ушёл в минус</div><div class="mu">Манаты: −382 · после записи 27.12, 18:06</div></div></div>';
+h+='<div class="mu" style="margin:14px 0 6px">Главная CEO и «Компания должна»</div><div class="card"><div style="display:flex;justify-content:space-between;font-size:15px"><span>Компания должна</span><span>850 ман</span></div><div class="mu">Мердан — 850 ман · занял Азамат 27.12, сейф был закрыт</div></div>';
+h+='<div class="mu" style="margin-top:12px;line-height:1.5">Уведомление приходит только администратору. Сумма видна только внутри приложения, не на экране блокировки.</div>';
+V.innerHTML=h}
+function draw(){tabs();({emp:emp,mgr:mgr,adm:adm})[S.tab]()}
+function keep(){var a=document.getElementById('msA'),n=document.getElementById('msN'),r=document.getElementById('msMR');if(a)S.amt=a.value;if(n)S.note=n.value;if(r)S.mr=r.value}
+function act(t){keep();var k=t.dataset.k,v=t.dataset.v,a=t.dataset.a;
+if(k==='tab'){S.tab=v;draw();return}
+if(k==='cur'||k==='src'||k==='who'){S[k]=v;S.err='';S.saved=false;draw();return}
+if(a==='save'){var n=num();S.saved=false;S.err='';
+if(n<=0)S.err='Введите сумму';else if(S.src==='safe'&&n>SAFE[S.cur])S.err='Нельзя записать: в сейфе меньше';else S.saved=true;
+L.textContent=S.saved?'Записано, отправлено на подтверждение':S.err;draw();return}
+if(a==='m1y'){S.m1=true;draw()}else if(a==='m1n'){S.m1=false;draw()}else if(a==='m2'){S.m2=true;draw()}
+else if(a==='mw'){S.mw='ask';draw()}else if(a==='mwn'){S.mw='';draw()}
+else if(a==='mwy'){if(!S.mr.trim()){document.getElementById('msME').textContent='Напишите причину';L.textContent='Напишите причину';return}S.mw='done';L.textContent='Записано с причиной';draw()}}
+V.addEventListener('click',function(e){var t=e.target.closest('[data-k],[data-a]');if(t)act(t)});
+R.addEventListener('click',function(e){var t=e.target.closest('[data-k]');if(t)act(t)});
+[V,R].forEach(function(x){x.addEventListener('keydown',function(e){if(e.key!=='Enter'&&e.key!==' ')return;var t=e.target.closest('[data-k],[data-a]');if(t){e.preventDefault();act(t)}})});
+draw();
+})();
+</script>
+</body></html>
