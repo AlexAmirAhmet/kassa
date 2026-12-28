@@ -14,20 +14,17 @@ const _curs = kCurs; // ман, $, ₽, € — листаются в поле �
 String _cl(String c) => c == 'Другая' ? 'Другая' : cl(c);
 
 /// Выбор типа операции, потом форма.
-Future<void> openOpForm(BuildContext context, {String? type, String? who, Op? draft, Op? fix, String? ceoDir}) async {
-  var t = type ?? fix?.type;
+/// chooseType — исправление, где ошиблись видом записи или человеком: сначала выбрать вид заново.
+Future<void> openOpForm(BuildContext context, {String? type, String? who, Op? draft, Op? fix, String? ceoDir, bool chooseType = false}) async {
+  var t = chooseType ? null : (type ?? fix?.type);
   t ??= await sheet<String>(
     context,
     (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Tx('Новая операция', style: TextStyle(fontSize: 22)),
+      Tx(chooseType ? 'Какая это была запись' : 'Новая операция', style: const TextStyle(fontSize: 22)),
       const SizedBox(height: 12),
-      GridView.count(
-        crossAxisCount: 2,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
-        childAspectRatio: 2.1,
+      TileGrid(
+        gap: 8,
+        minHeight: 64,
         children: [
           for (final e in T.names.entries.where((e) => store.uiRole == 'treasurer' || [T.take, T.put, T.ret, T.rep, T.sal].contains(e.key) || (store.role == 'ceo' && e.key == T.ceo)))
             OutlinedButton(
@@ -39,7 +36,7 @@ Future<void> openOpForm(BuildContext context, {String? type, String? who, Op? dr
               onPressed: () => Navigator.pop(c, e.key),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
                 Tx(e.value, style: TextStyle(fontWeight: kMid)),
-                Tx(T.hints[e.key]!, maxLines: 2, style: TextStyle(fontSize: 12, color: muted(c))),
+                Tx(T.hints[e.key]!, style: TextStyle(fontSize: 12, color: muted(c))),
               ]),
             ),
         ],
@@ -121,6 +118,8 @@ class _OpFormState extends State<OpForm> {
       c = setCur(main.c);
     }
     who = f.who;
+    // Записали как движение CEO «через» человека, а на деле брал он сам: исправляем на него.
+    if (f.type == T.ceo && widget.type != T.ceo && f.via != null) who = f.via!;
     if (f.type == T.take && f.via != null && f.via != f.who) {
       who = f.via!;
       pur = 'Для другого';

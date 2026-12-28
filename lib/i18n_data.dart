@@ -1286,6 +1286,10 @@ const kTr = <String, Map<String, String>>{
     'Вы прочитали: {0}': 'You read them: {0}',
     'Кто прочитал': 'Who has read',
     'не прочитал': 'not read',
+    'Сумма, валюта, дата и вид движения CEO. Человек здесь всегда CEO — если брал другой человек, нажмите кнопку ниже.': 'Amount, currency, date and type of the CEO movement. The person here is always the CEO — if someone else took it, tap the button below.',
+    'Другой вид записи или другой человек': 'Another record type or another person',
+    'Например: записали как движение CEO, а на деле сотрудник взял себе в долг. Выберите вид записи заново — старая получит сторно.': 'For example: recorded as a CEO movement, but in fact an employee took it as a personal debt. Choose the record type again — the old one gets a reversal.',
+    'Какая это была запись': 'What record it actually was',
   },
   'tk': {
     'Прошлый раз «Касса» закрылась с ошибкой': 'Geçen gezek programma ýalňyşlyk bilen ýapyldy',
@@ -2573,6 +2577,10 @@ const kTr = <String, Map<String, String>>{
     'Вы прочитали: {0}': 'Siz okadyňyz: {0}',
     'Кто прочитал': 'Kim okady',
     'не прочитал': 'okamady',
+    'Сумма, валюта, дата и вид движения CEO. Человек здесь всегда CEO — если брал другой человек, нажмите кнопку ниже.': 'Mukdar, walýuta, sene we CEO hereketiniň görnüşi. Bu ýerde adam hemişe CEO — başga biri alan bolsa, aşakdaky düwmä basyň.',
+    'Другой вид записи или другой человек': 'Ýazgynyň başga görnüşi ýa-da başga adam',
+    'Например: записали как движение CEO, а на деле сотрудник взял себе в долг. Выберите вид записи заново — старая получит сторно.': 'Meselem: CEO hereketi hökmünde ýazyldy, emma hakykatda işgär özüne karz aldy. Ýazgynyň görnüşini täzeden saýlaň — köne ýazga storno ediler.',
+    'Какая это была запись': 'Bu nähili ýazgydy',
   },
   'uz': {
     'Прошлый раз «Касса» закрылась с ошибкой': 'Oʻtgan safar ilova xato bilan yopildi',
@@ -3860,5 +3868,9 @@ const kTr = <String, Map<String, String>>{
     'Вы прочитали: {0}': 'Siz o‘qidingiz: {0}',
     'Кто прочитал': 'Kim o‘qidi',
     'не прочитал': 'o‘qimagan',
+    'Сумма, валюта, дата и вид движения CEO. Человек здесь всегда CEO — если брал другой человек, нажмите кнопку ниже.': 'Summa, valyuta, sana va CEO harakati turi. Bu yerda odam har doim CEO — boshqa odam olgan bo‘lsa, pastdagi tugmani bosing.',
+    'Другой вид записи или другой человек': 'Boshqa yozuv turi yoki boshqa odam',
+    'Например: записали как движение CEO, а на деле сотрудник взял себе в долг. Выберите вид записи заново — старая получит сторно.': 'Masalan: CEO harakati deb yozilgan, aslida xodim o‘ziga qarzga olgan. Yozuv turini qaytadan tanlang — eskisiga storno yoziladi.',
+    'Какая это была запись': 'Bu qanday yozuv edi',
   },
 };

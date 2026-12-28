@@ -583,7 +583,10 @@ Future<void> fixChoice(BuildContext root, Op o, [BuildContext? sheetCtx]) async 
         const SizedBox(height: 12),
         if (o.type != T.loan && o.type != T.lret) ...[
           FilledButton(onPressed: () => Navigator.pop(s, 'edit'), child: const Tx('Исправить данные')),
-          const Muted('Сумма, валюта, человек, цель, дата — форма откроется с данными записи.', size: 13),
+          Muted(o.type == T.ceo ? 'Сумма, валюта, дата и вид движения CEO. Человек здесь всегда CEO — если брал другой человек, нажмите кнопку ниже.' : 'Сумма, валюта, человек, цель, дата — форма откроется с данными записи.', size: 13),
+          const SizedBox(height: 12),
+          OutlinedButton(onPressed: () => Navigator.pop(s, 'type'), child: const Tx('Другой вид записи или другой человек')),
+          const Muted('Например: записали как движение CEO, а на деле сотрудник взял себе в долг. Выберите вид записи заново — старая получит сторно.', size: 13),
           const SizedBox(height: 12),
         ] else ...[
           const Muted('Займ исправляется так: «Операции не было», затем запишите займ или возврат заново.', size: 13),
@@ -595,9 +598,9 @@ Future<void> fixChoice(BuildContext root, Op o, [BuildContext? sheetCtx]) async 
     ),
   );
   if (ch == null || !c.mounted) return;
-  if (ch == 'edit') {
+  if (ch == 'edit' || ch == 'type') {
     close();
-    await openOpForm(root, fix: o);
+    await openOpForm(root, fix: o, chooseType: ch == 'type');
     return;
   }
   final why = await askReason(c, 'Операции не было?', 'Будет записано сторно. Исходная запись останется в журнале с пометкой «исправлено».', ok: tx('Записать сторно'), hint: tx('Причина, например: записали дважды'));
@@ -895,4 +898,26 @@ List<Widget> lentAskCards(BuildContext context) {
         ]),
       ),
   ];
+}
+
+/// Сетка плиток по 2 в ряд: высота ряда — по самому высокому содержимому, ничего не обрезается
+/// на маленьком экране и при крупном шрифте телефона (вместо GridView с фиксированными пропорциями).
+class TileGrid extends StatelessWidget {
+  final List<Widget> children;
+  final double gap, minHeight;
+  const TileGrid({super.key, required this.children, this.gap = 10, this.minHeight = 0});
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        for (var i = 0; i < children.length; i += 2)
+          Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 0 : gap),
+            child: IntrinsicHeight(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Expanded(child: ConstrainedBox(constraints: BoxConstraints(minHeight: minHeight), child: children[i])),
+                SizedBox(width: gap),
+                Expanded(child: i + 1 < children.length ? ConstrainedBox(constraints: BoxConstraints(minHeight: minHeight), child: children[i + 1]) : const SizedBox()),
+              ]),
+            ),
+          ),
+      ]);
 }
