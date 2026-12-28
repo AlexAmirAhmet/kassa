@@ -13,6 +13,7 @@ import 'cash.dart';
 import 'common.dart';
 import 'reset.dart';
 import 'frame.dart';
+import 'rules.dart';
 import 'emp_forms.dart';
 import 'handover.dart';
 import 'help.dart';
@@ -54,6 +55,7 @@ class ReqCard extends StatelessWidget {
         ...amtTexts(context, o, size: 24),
         if (o.note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Tx(o.note)),
         if (o.due != null) Muted(txf('Вернуть до {0}', [day(o.due!)])),
+        ...lentLines(context, o),
         if (o.spent != null) Muted(txf('Потратил {0} по чеку', [money(o.spent!.a, o.spent!.c)])),
         if (over) Padding(padding: const EdgeInsets.only(top: 6), child: Tx(txf('Сверх лимита {0}: держит ≈ {1}', [money(lim ?? 0, 'USD'), money(d.heldUsd(o.who).roundToDouble(), 'USD')]), style: TextStyle(color: warnC(context)))),
         if (o.photo != null) TextButton.icon(onPressed: () => showOpSheet(context, o), icon: const Icon(Icons.receipt_long_outlined, size: 18), label: const Tx('Фото чека')),
@@ -79,6 +81,7 @@ class ReqCard extends StatelessWidget {
             child: Muted(o.remind ? 'Напоминание отправлено. Сумма уже учтена в остатке.' : 'Голосовой черновик: сумма уже учтена в остатке. Не хватает цели, чеков и контекста — утвердить можно после дооформления.', size: 13),
           ),
         const SizedBox(height: 10),
+        if (askSafe(o)) Padding(padding: const EdgeInsets.only(bottom: 8), child: Tx('Вы выдали эти деньги из сейфа?', style: TextStyle(fontWeight: kMid))),
         Wrap(spacing: 8, runSpacing: 8, children: [
           if (o.st == 'fixwait') ...[
             if (store.role == 'ceo') FilledButton(onPressed: () => showOpSheet(context, o), child: const Tx('Посмотреть и решить')),
@@ -89,6 +92,9 @@ class ReqCard extends StatelessWidget {
             if (store.isTreasurer && !store.selfSpace) OutlinedButton(onPressed: o.remind ? null : () => store.remindOp(o), child: Tx(o.remind ? 'Напомнили' : 'Напомнить оформить')),
           ] else if (o.st == 'draft') ...[
             FilledButton(onPressed: () => openOpForm(context, type: o.type, who: o.who, draft: o), child: const Tx('Дооформить')),
+          ] else if (store.isTreasurer && !store.selfSpace && askSafe(o)) ...[
+            FilledButton(onPressed: () => store.confirmOp(o), child: const Tx('Да, выдал')),
+            OutlinedButton(onPressed: () => store.queryOp(o, tx('Деньги не из сейфа? Выберите «Занял у коллеги»')), child: const Tx('Нет — на уточнение')),
           ] else if (store.isTreasurer && !store.selfSpace) ...[
             FilledButton(onPressed: () => store.confirmOp(o), child: Tx(o.type == T.xfer ? 'Получил' : 'Подтвердить')),
             if (o.st == 'pend') OutlinedButton(onPressed: () => queryDialog(context, o), child: const Tx('На уточнение')),
@@ -98,6 +104,22 @@ class ReqCard extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// Спросить менеджера «Вы выдали эти деньги из сейфа?»: чужая заявка «взял» из сейфа, ждёт подтверждения.
+bool askSafe(Op o) => o.type == T.take && !o.lent && o.st == 'pend' && o.who != store.me && o.amt.any((x) => x.a < 0);
+
+/// Строки к записи: занял у коллеги, больше остатка.
+List<Widget> lentLines(BuildContext context, Op o) {
+  final d = store.data;
+  return [
+    if (o.lent)
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Tx(txf('Занял у {0} · сейф был закрыт, остаток не меняется · {1}', [d.nm(o.lentBy!), o.lentAck ? tx('коллега подтвердил: дал') : tx('ждёт подтверждения коллеги')]), style: const TextStyle(fontSize: 13)),
+      ),
+    if (o.minusWhy != null) Padding(padding: const EdgeInsets.only(top: 6), child: Tx(txf('Больше остатка: {0}', [o.minusWhy]), style: TextStyle(fontSize: 13, color: errC(context)))),
+  ];
 }
 
 Future<void> queryDialog(BuildContext c, Op o) async {
@@ -240,6 +262,11 @@ class RoleMoreTab extends StatelessWidget {
         LineRow(onTap: () => push(context, const ServerScreen()), left: TwoLine('Сервер', 'Вход: ${store.sync.login ?? ''}'), right: Icon(Icons.chevron_right, color: muted(context))),
         LineRow(onTap: () => push(context, const UpdateScreen()), left: const TwoLine('Обновления', 'Версия и обновление'), right: Icon(Icons.chevron_right, color: muted(context))),
         LineRow(
+          onTap: () => Navigator.push(context, VRoute(builder: (_) => const RulesScreen())),
+          left: const TwoLine('Правила кассы', 'Что и как записывать'),
+          right: Icon(Icons.chevron_right, color: muted(context)),
+        ),
+        LineRow(
           onTap: () => Navigator.push(context, VRoute(builder: (_) => const HelpScreen())),
           left: const TwoLine('Инструкция', 'Как работать в Vault'),
           right: Icon(Icons.chevron_right, color: muted(context)),
@@ -279,6 +306,7 @@ class EmpHomeTab extends StatelessWidget {
       if (s.over) Padding(padding: const EdgeInsets.only(top: 6), child: Tx('Просрочен возврат личного долга', style: TextStyle(color: warnC(context), fontSize: 13))),
       if (hasV) const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Нажмите «Подотчёт», чтобы отчитаться чеком', size: 12)),
       if (s.x.values.any((x) => x.abs() > 0.004)) Padding(padding: const EdgeInsets.only(top: 6), child: Muted(txf('На обмене: {0} · вернуть: «Записать» → «В кассу» → «С обмена»', [debtTxt(s.x)]), size: 12)),
+      ...lentAskCards(context),
       for (final o in toAck)
         Container(
           margin: const EdgeInsets.only(top: 12),

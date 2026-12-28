@@ -271,6 +271,9 @@ void showOpSheet(BuildContext context, Op o) {
         KV('Осталось', money(d.loanLeft(o), o.amt.first.c)),
       ],
       if (o.leq != null) KV('Засчитано', money(o.leq!.a.abs(), o.leq!.c)),
+      if (o.lent) KV('Откуда деньги', txf('занял у {0}, сейф был закрыт', [d.nm(o.lentBy!)])),
+      if (o.lent) KV('Коллега', o.lentAck ? tx('подтвердил: дал') : tx('ещё не подтвердил')),
+      if (o.minusWhy != null) KV('Больше остатка', o.minusWhy!),
       if (photo != null) ...[
         const SizedBox(height: 12),
         ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.file(photo)),
@@ -293,8 +296,12 @@ void showOpSheet(BuildContext context, Op o) {
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: Wrap(spacing: 8, children: [
-            FilledButton(onPressed: () async { await store.confirmOp(o); if (c.mounted) Navigator.pop(c); }, child: Tx(o.type == T.xfer ? 'Получил' : 'Подтвердить')),
-            if (o.st == 'pend') OutlinedButton(onPressed: () async { await queryDialog(c, o); if (c.mounted) Navigator.pop(c); }, child: const Tx('На уточнение')),
+            if (askSafe(o)) Padding(padding: const EdgeInsets.only(bottom: 8), child: Tx('Вы выдали эти деньги из сейфа?', style: TextStyle(fontWeight: kMid))),
+            FilledButton(onPressed: () async { await store.confirmOp(o); if (c.mounted) Navigator.pop(c); }, child: Tx(askSafe(o) ? 'Да, выдал' : (o.type == T.xfer ? 'Получил' : 'Подтвердить'))),
+            if (askSafe(o))
+              OutlinedButton(onPressed: () async { await store.queryOp(o, tx('Деньги не из сейфа? Выберите «Занял у коллеги»')); if (c.mounted) Navigator.pop(c); }, child: const Tx('Нет — на уточнение'))
+            else if (o.st == 'pend')
+              OutlinedButton(onPressed: () async { await queryDialog(c, o); if (c.mounted) Navigator.pop(c); }, child: const Tx('На уточнение')),
           ]),
         ),
       if ((!store.isTreasurer || store.selfSpace) && o.who == store.me && o.st == 'query')
@@ -868,3 +875,24 @@ class _MoneyFieldState extends State<MoneyField> {
   }
 }
 
+/// Карточки «X занял у вас N — Подтвердите: вы дали» (сейф был закрыт).
+List<Widget> lentAskCards(BuildContext context) {
+  final d = store.data, me = store.me;
+  final list = d.sorted().where((o) => o.lentBy == me && o.who != me && o.waitLent).toList();
+  return [
+    for (final o in list)
+      Container(
+        margin: const EdgeInsets.only(top: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(border: Border.all(color: accent(context)), borderRadius: BorderRadius.circular(16)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Tx(txf('{0} занял у вас', [d.nm(o.who)]), style: TextStyle(fontWeight: kMid)),
+          ...amtTexts(context, o, size: 24),
+          Muted('${when(o.t)}${o.note.isNotEmpty ? ' · ${o.note}' : ''}'),
+          const Padding(padding: EdgeInsets.only(top: 4), child: Muted('Сейф был закрыт. Компания должна вам эту сумму и вернёт из сейфа.', size: 13)),
+          const SizedBox(height: 10),
+          FilledButton(onPressed: () => store.lentAckOp(o), child: const Tx('Да, я дал')),
+        ]),
+      ),
+  ];
+}

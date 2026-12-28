@@ -64,8 +64,8 @@ void _open(RemoteMessage msg) {
 void _register() {
   final t = _token;
   if (t == null || !store.loggedIn || store.checking || store.demo) return;
-  // Разрешение на уведомления спрашиваем только у менеджера (и замещающего): остальным их не шлём.
-  if (!_asked && store.isTreasurer) {
+  // Разрешение на уведомления спрашиваем у менеджера (и замещающего) и у администратора (остаток ушёл в минус): остальным их не шлём.
+  if (!_asked && (store.isTreasurer || store.isAdmin)) {
     _asked = true;
     FirebaseMessaging.instance.requestPermission().then<void>((_) {}, onError: (Object _) {});
   }

@@ -30,6 +30,9 @@ Color curColor(BuildContext c, String cur) {
   }
 }
 
+/// Название валюты для подписи: «Доллары», «Манаты».
+String curWord(String c) => tx(const {'USD': 'Доллары', 'TMT': 'Манаты', 'RUB': 'Рубли', 'EUR': 'Евро'}[c] ?? c);
+
 String usd(double v) => '${v < -0.5 ? '−' : ''}${fmtNum(v.abs().roundToDouble())} \$';
 
 int _sod(int t) {
@@ -68,7 +71,7 @@ class CeoHomeTab extends StatefulWidget {
 }
 
 class _CeoHomeTabState extends State<CeoHomeTab> {
-  String? sel;
+  String? sel, minusOpen;
   int? lineI, weekI;
 
   void _peopleSheet(String title, List<(Person, double, Map<String, double>)> l, {bool red = false}) {
@@ -148,14 +151,20 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
 
     final sp = sel == null ? null : parts.where((p) => p.$1 == sel).firstOrNull;
     final neg = tot < -0.5;
+    // Валюты в минусе (сборка 38): не пропадают, проценты при минусе не показываем.
+    final minus = [for (final e in b.entries) if (e.value < -0.004) e.key];
+    final noPct = minus.isNotEmpty;
+    final mins = [for (final c in minus) (c, d.minusSince(c))];
+    final last = [...d.rc.map((x) => (x.t, '')), ...d.act.where((o) => o.type == T.open).map((o) => (o.t, d.nm(o.who)))]..sort((a, b) => a.$1.compareTo(b.$1));
     final center1 = sp == null ? '≈ ${neg ? '−' : ''}${fmtNum(tot.roundToDouble())}' : fmtNum((b[sp.$1] ?? 0).roundToDouble());
     final center2 = sp == null
-        ? '\$ в сейфе'
+        ? tx('всё вместе в долларах')
         : sp.$1 == 'USD'
             ? '\$ · ${(sp.$2 / psum * 100).round()}%'
             : '${cl(sp.$1)} ≈ ${usd(sp.$2)} · ${(sp.$2 / psum * 100).round()}%';
 
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
+      const Padding(padding: EdgeInsets.only(bottom: 4), child: Muted('В сейфе сейчас', size: 14)),
       // ---- круг: состав сейфа по валютам в $ ----
       Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
         Expanded(
@@ -213,12 +222,13 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
                     Container(width: 12, height: 12, margin: const EdgeInsets.only(top: 5, right: 8), decoration: BoxDecoration(color: curColor(context, c), borderRadius: BorderRadius.circular(4))),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Muted(curWord(c), size: 12),
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
                           child: Tx('${fmtNum((b[c] ?? 0).roundToDouble())} ${cl(c)}', style: TextStyle(fontSize: 17, fontWeight: kMid, color: sel == c ? accent(context) : null)),
                         ),
-                        Muted('${c == 'USD' ? '' : '≈ ${usd(u)} · '}${(u / (psum == 0 ? 1 : psum) * 100).round()}%', size: 12),
+                        if (!noPct) Muted('${c == 'USD' ? '' : '≈ ${usd(u)} · '}${(u / (psum == 0 ? 1 : psum) * 100).round()}%', size: 12),
                       ]),
                     ),
                   ]),
@@ -237,43 +247,54 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
                   ),
                 ]),
               ),
-            if (parts.isEmpty && noRate.every((c) => (b[c] ?? 0) <= 0.004)) const Muted('В сейфе пусто'),
+            for (final c in minus)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Container(width: 12, height: 12, margin: const EdgeInsets.only(top: 21, right: 8), decoration: BoxDecoration(border: Border.all(color: errC(context), width: 2), borderRadius: BorderRadius.circular(4))),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Muted(curWord(c), size: 12),
+                      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Tx(money(b[c] ?? 0, c), style: TextStyle(fontSize: 17, fontWeight: kMid, color: errC(context)))),
+                      Tx('в минусе, в круге не показаны', style: TextStyle(fontSize: 12, color: errC(context))),
+                    ]),
+                  ),
+                ]),
+              ),
+            if (parts.isEmpty && minus.isEmpty && noRate.every((c) => (b[c] ?? 0) <= 0.004)) const Muted('В сейфе пусто'),
           ]),
         ),
       ]),
-      if (neg) Padding(padding: const EdgeInsets.only(top: 6), child: Tx('В сейфе меньше нуля — проверьте, введён ли начальный остаток.', style: TextStyle(color: errC(context), fontSize: 13))),
-      Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: Muted(acct != null ? txf('Расчётная сумма · учётный курс {0} · с {1}', [numTxt(acct.v), day(acct.t)]) : 'Расчётная сумма · по курсу дня (учётный курс не задан: Ещё → Учётный курс)', size: 12),
+      if (neg && mins.every((m) => m.$2 == null)) Padding(padding: const EdgeInsets.only(top: 6), child: Tx('В сейфе меньше нуля — проверьте, введён ли начальный остаток.', style: TextStyle(color: errC(context), fontSize: 13))),
+      InkWell(
+        onTap: dayRate == null ? null : () => sheet(context, (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Tx('Курс дня', style: TextStyle(fontSize: 22)), const SizedBox(height: 8), ...rateHistoryRows(c, todayOnly: false)])),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 2),
+          child: Muted(
+            acct != null
+                ? txf('По записям в приложении · учётный курс {0} с {1}', [numTxt(acct.v), day(acct.t)])
+                : dayRate != null
+                    ? txf('По записям в приложении · пересчитано по курсу {0} ({1}) ›', [numTxt(dayRate.v), dayRate.t > 0 ? when(dayRate.t) : ''])
+                    : 'По записям в приложении · курс дня не задан',
+            size: 12,
+          ),
+        ),
       ),
       if (acctToday)
         Padding(
           padding: const EdgeInsets.only(top: 2),
           child: Muted(txf('Учётный курс сегодня изменён: {0} → {1} · расчётная сумма {2}', [numTxt(acctPv ?? 0), numTxt(acct?.v ?? 0), '${acctEffect >= 0 ? '+' : '−'}${usd(acctEffect.abs())}']), size: 12),
         ),
-      if (dayRate != null)
-        InkWell(
-          onTap: () => sheet(context, (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [const Tx('Курс дня', style: TextStyle(fontSize: 22)), const SizedBox(height: 8), ...rateHistoryRows(c, todayOnly: false)])),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Muted(
-              today.length >= 2
-                  ? txf('Курс дня сегодня: {0} → {1} · изменений: {2} ›', [numTxt(today.first.$2), numTxt(today.last.$2), today.length])
-                  : txf('Курс дня: {0} · {1} ›', [numTxt(dayRate.v), dayRate.t > 0 ? when(dayRate.t) : '']),
-              size: 12,
-            ),
-          ),
-        ),
+      if (dayRate != null && today.length >= 2) Muted(txf('Курс дня сегодня: {0} → {1} · изменений: {2}', [numTxt(today.first.$2), numTxt(today.last.$2), today.length]), size: 12),
+      Muted(last.isEmpty ? 'Пересчёта сейфа ещё не было' : (last.last.$2.isEmpty ? txf('Последний пересчёт сейфа: {0}', [when(last.last.$1)]) : txf('Последний пересчёт сейфа: {0} · {1}', [when(last.last.$1), last.last.$2])), size: 12),
+      for (final (c, m) in mins)
+        if (m != null) _minusBanner(context, c, m),
       if (noRate.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Muted(txf('Нет курса для: {0} — не входят в общую сумму', [noRate.map(cl).join(', ')]), size: 12)),
       const SizedBox(height: 12),
-      // ---- три цифры ----
-      Row(children: [
-        _kpi(context, 'Должны сейфу', usd(dsum), () => _peopleSheet('Должны сейфу', [...g.personal, ...g.advance])),
-        const SizedBox(width: 8),
-        _kpi(context, 'Компания должна вам', usd(oweU), () => _opsSheet('Компания должна вам', d.sorted().where((o) => (o.type == T.ceo && (o.kind == 'Долг' || o.kind == 'Возврат долга')) || (o.type == T.sal && o.pay == 'ceo' && o.ceoDebt)).toList())),
-        const SizedBox(width: 8),
-        _kpi(context, 'Ждут подтверждения', '${pend.length}', () => _opsSheet('Ждут подтверждения', pend), hot: pend.isNotEmpty, sub: mineP > 0 ? 'ваших: $mineP' : null),
-      ]),
+      // ---- три цифры: строки с подписями (утверждённое демо 27.12) ----
+      _sumRow(context, 'Должны сейфу', 'люди взяли в долг или под отчёт', usd(dsum), () => _peopleSheet('Должны сейфу', [...g.personal, ...g.advance])),
+      _sumRow(context, 'Компания должна вам', 'ваши деньги, вложенные в кассу в долг', usd(oweU), () => _opsSheet('Компания должна вам', d.sorted().where((o) => (o.type == T.ceo && (o.kind == 'Долг' || o.kind == 'Возврат долга')) || (o.type == T.sal && o.pay == 'ceo' && o.ceoDebt)).toList())),
+      _sumRow(context, 'Ждут подтверждения', mineP > 0 ? txf('записи, которые менеджер ещё не проверил · ваших: {0}', [mineP]) : tx('записи, которые менеджер ещё не проверил'), '${pend.length}', () => _opsSheet('Ждут подтверждения', pend), last: true),
       // ---- требует внимания ----
       if (att.isNotEmpty) ...[
         const H2('Требует внимания'),
@@ -286,7 +307,7 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
             ]),
             right: Muted(v),
           ),
-      ] else
+      ] else if (minus.isEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 18),
           child: Row(children: [
@@ -323,27 +344,76 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
     ]);
   }
 
-  Widget _kpi(BuildContext c, String t, String v, VoidCallback onTap, {bool hot = false, String? sub}) => Expanded(
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 86),
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: Theme.of(c).colorScheme.surfaceContainer,
-              border: Border.all(color: hot ? warnC(c) : lineC(c)),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Muted(t, size: 11),
-              const SizedBox(height: 2),
-              FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Tx(v, style: TextStyle(fontSize: 19, color: hot ? warnC(c) : null))),
-              if (sub != null) Muted(sub, size: 11),
+  /// Строка с суммой и подписью, что она значит.
+  Widget _sumRow(BuildContext c, String t, String sub, String v, VoidCallback onTap, {bool last = false}) => InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: Theme.of(c).dividerColor), bottom: last ? BorderSide(color: Theme.of(c).dividerColor) : BorderSide.none)),
+          child: Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx(t, style: const TextStyle(fontSize: 15)), Muted(sub, size: 12)])),
+            const SizedBox(width: 10),
+            Tx(v, style: TextStyle(fontSize: 19, fontWeight: kMid)),
+          ]),
+        ),
+      );
+
+  /// Красная плашка: валюта в минусе с такого-то времени; по нажатию — запись, после которой ушло в минус.
+  Widget _minusBanner(BuildContext c, String cur, ({Op op, double before, double after}) m) {
+    final d = store.data, red = errC(c), open = minusOpen == cur, o = m.op;
+    final who = o.log.reversed.map((l) => '${l[1]}').firstWhere((t) => t.startsWith('Подтвердил: ') || t == 'Самоподтверждение', orElse: () => '');
+    final mgr = d.firstWith('treasurer');
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      decoration: BoxDecoration(color: red.withValues(alpha: 0.12), border: Border.all(color: red), borderRadius: BorderRadius.circular(12)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        InkWell(
+          onTap: () => setState(() => minusOpen = open ? null : cur),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(Icons.warning_amber_rounded, color: red, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Tx(txf('{0} в минусе с {1}', [curWord(cur), when(o.t)]), style: TextStyle(color: red, fontWeight: kMid)),
+                  Tx(open ? 'Записи не совпадают с сейфом' : 'Записи не совпадают с сейфом. Нажмите, чтобы посмотреть', style: TextStyle(color: red, fontSize: 12)),
+                ]),
+              ),
+              Icon(open ? Icons.expand_less : Icons.expand_more, color: red),
             ]),
           ),
         ),
-      );
+        if (open)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Muted('После этой записи остаток ушёл в минус', size: 12),
+              const SizedBox(height: 4),
+              InkWell(
+                onTap: () => showOpSheet(c, o),
+                child: Row(children: [
+                  Expanded(child: Tx('${d.whoName(o)} · ${d.title(o)}', style: TextStyle(fontWeight: kMid))),
+                  Tx(debtTxt({for (final x in o.amt) if (x.c == cur) x.c: x.a}), style: TextStyle(fontWeight: kMid)),
+                ]),
+              ),
+              Muted([when(o.t), if (who.isNotEmpty) who.replaceFirst('Подтвердил: ', tx('подтвердил ')), if (o.minusWhy != null) txf('причина: {0}', [o.minusWhy])].join(' · '), size: 12),
+              const SizedBox(height: 6),
+              Text.rich(TextSpan(children: [
+                TextSpan(text: '${tx('Было')} ${money(m.before, cur)} → ${tx('стало')} '),
+                TextSpan(text: money(m.after, cur), style: TextStyle(color: red)),
+              ])),
+              const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Плашка исчезнет сама, когда менеджер запишет пропущенный приход или пересчитает сейф.', size: 12)),
+              if (mgr != null && mgr.id != store.me)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)), onPressed: () => showPersonSheet(c, mgr), child: const Tx('Спросить менеджера')),
+                ),
+            ]),
+          ),
+      ]),
+    );
+  }
 
   Widget _panel(BuildContext c, Widget child) => Container(
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
@@ -379,16 +449,14 @@ class _CeoHomeTabState extends State<CeoHomeTab> {
       final e = i == 0 ? now() : t0 - (i - 1) * _day - 1;
       pts.add((e, d.toUsd(d.balance(until: e), r)));
     }
-    final first = pts.first.$2, last = pts.last.$2;
-    final ch = first.abs() < 0.5 ? 0 : ((last - first) / first.abs() * 100).round();
+    final last = pts.last.$2;
     final li = lineI;
     return _panel(
       c,
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Expanded(child: Muted(li == null ? 'Остаток за 30 дней' : (li == pts.length - 1 ? 'Сейчас' : day(pts[li].$1)))),
+          Expanded(child: li == null ? const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Tx('Как менялся сейф за 30 дней', style: TextStyle(fontSize: 14)), Muted('всё вместе в долларах, по курсу', size: 12)]) : Muted(li == pts.length - 1 ? 'Сейчас' : day(pts[li].$1))),
           Tx(usd(li == null ? last : pts[li].$2), style: TextStyle(fontSize: 15, fontWeight: kMid)),
-          if (li == null) Muted(' · ${ch >= 0 ? '+' : '−'}${ch.abs()}%', size: 13),
         ]),
         const SizedBox(height: 6),
         LayoutBuilder(builder: (cc, box) {

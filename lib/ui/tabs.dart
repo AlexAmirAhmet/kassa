@@ -10,7 +10,6 @@ import 'frame.dart';
 import 'loan.dart';
 import 'more.dart';
 import 'op_form.dart';
-import 'roles.dart';
 
 /// Найденное обновление (проверка при запуске).
 final updateAvail = ValueNotifier<UpdateInfo?>(null);
@@ -25,6 +24,7 @@ class HomeTab extends StatelessWidget {
     final d = store.data;
     final b = d.balance();
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 100), children: [
+      ...lentAskCards(context),
       ValueListenableBuilder<UpdateInfo?>(
         valueListenable: updateAvail,
         builder: (c, u, _) => u == null

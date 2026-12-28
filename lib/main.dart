@@ -14,6 +14,7 @@ import 'ui/dash.dart';
 import 'ui/frame.dart';
 import 'push.dart';
 import 'ui/lock.dart';
+import 'ui/rules.dart';
 import 'ui/more.dart';
 import 'ui/op_form.dart';
 import 'ui/roles.dart';
@@ -257,12 +258,19 @@ class _ShellState extends State<Shell> {
       }
       if (mounted) askBio(context);
     });
+    store.addListener(_rules);
   }
+
+  /// «Правила кассы»: кто не прочитал — показать после входа (данные человека могут прийти позже, поэтому слушаем store).
+  void _rules() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) askRules(context);
+      });
 
   @override
   void dispose() {
     updateAvail.removeListener(_onUpdate);
     pendingOpen.removeListener(_onOpen);
+    store.removeListener(_rules);
     super.dispose();
   }
 

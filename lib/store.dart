@@ -280,6 +280,28 @@ class Store extends ChangeNotifier {
     await commit();
   }
 
+  /// Остаток сейфа сейчас. Менеджер, CEO и администратор видят все записи; сотруднику остаток присылает сервер,
+  /// к нему добавляются свои записи, которые ещё не ушли на сервер.
+  Map<String, double> safeNow() {
+    if (role != 'employee' || data.sbal == null) return data.balance();
+    final b = Map<String, double>.from(data.sbal!);
+    for (final o in data.act) {
+      if (o.lent || o.legacy || !sync.dirty.contains('op:${o.id}')) continue;
+      for (final x in o.amt) {
+        b[x.c] = (b[x.c] ?? 0) + x.a;
+      }
+    }
+    return b;
+  }
+
+  /// Коллега подтверждает «Да, я дал» (сейф был закрыт, заняли у него).
+  Future<void> lentAckOp(Op o) async {
+    o.lentAck = true;
+    o.log.add([now(), '$myName: да, я дал']);
+    _mark('op', o.id);
+    await commit();
+  }
+
   Future<void> queryOp(Op o, String text) async {
     o.st = 'query';
     o.q = text;
@@ -396,6 +418,15 @@ class Store extends ChangeNotifier {
   /// остальные — свою личную записную книжку (видна только им, хранится на сервере в их аккаунте).
   bool get editsStartSet => role == 'admin' && !checking;
 
+  /// «Правила кассы»: прочитал.
+  Future<void> ackRules() async {
+    final p = data.person(me);
+    if (p == null || demo) return;
+    p.rulesAck = now();
+    _mark('person', p.id);
+    await commit();
+  }
+
   Future<void> saveContacts(Person p, List<Contact> cn) async {
     p.cn = cn; // p может быть копией для экрана: обновляем и её
     if (editsStartSet) {
@@ -449,7 +480,7 @@ class Store extends ChangeNotifier {
   }
 
   /// Возврат займа: сумма уходит из сейфа. В другой валюте — по курсу дня, в займе засчитывается leq.
-  Future<Op> payLoan(Op loan, Amt a, {Amt? leq}) async {
+  Future<Op> payLoan(Op loan, Amt a, {Amt? leq, String? minusWhy}) async {
     final ts = now();
     final o = Op(
       id: newId(),
@@ -461,9 +492,11 @@ class Store extends ChangeNotifier {
       st: 'self',
       loanOf: loan.id,
       leq: leq,
+      minusWhy: minusWhy,
       log: [
         [ts, 'Записал: $myName'],
-        [ts, 'Вернули по займу у ${loan.lender ?? ''}'],
+        [ts, 'Вернули по займу у ${data.lenderOf(loan)}'],
+        if (minusWhy != null) [ts, 'Больше остатка: $minusWhy'],
       ],
     );
     await addOp(o);
@@ -830,6 +863,8 @@ class Store extends ChangeNotifier {
       agreed: orig.agreed,
       loanOf: orig.loanOf,
       leq: neg(orig.leq),
+      lentBy: orig.lentBy,
+      lentAck: orig.lentAck,
       rev: orig.id,
       fixWhy: why,
       want: ceo ? 'ok' : null,
@@ -1236,6 +1271,7 @@ class Store extends ChangeNotifier {
               data.rc.removeWhere((x) => x.id == id);
           }
         }
+        if (j['bal'] is Map) data.sbal = (j['bal'] as Map).map((k, v) => MapEntry(k as String, (v as num).toDouble()));
         final u = j['user'] as Map?;
         if (u != null) {
           sync.role = u['role'] as String? ?? sync.role;

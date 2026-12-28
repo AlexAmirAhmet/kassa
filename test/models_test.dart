@@ -311,4 +311,45 @@ void main() {
     final o = Op(id: 'x', t: 1, by: 'a', who: 'b', via: 'a', type: T.take, pur: 'Личное', st: 'cancelled');
     expect(o.waitAck, isFalse);
   });
+
+  test('занял у коллеги: сейф не меняется, компания должна коллеге, возврат уменьшает остаток', () {
+    final d = AppData(ops: [
+      op(T.open, [const Amt('TMT', 468)]),
+      Op(id: 'l1', t: 2000, by: 'az', who: 'az', type: T.take, pur: 'Расход компании', lentBy: 'md', amt: [const Amt('TMT', -850)], st: 'ok'),
+    ]);
+    expect(d.balance()['TMT'], 468);
+    expect(d.loansOpen().map((l) => l.id), ['l1']);
+    expect(d.loansOwed()['TMT'], 850);
+    expect(d.lenderOf(d.op('l1')!), 'md');
+    d.ops.add(Op(id: 'p1', t: 3000, by: 'md', who: 'md', type: T.lret, loanOf: 'l1', amt: [const Amt('TMT', -400)], st: 'self'));
+    expect(d.balance()['TMT'], 68);
+    expect(d.loanLeft(d.op('l1')!), 450);
+    // сторно «занял у коллеги» тоже не трогает сейф
+    d.ops.add(Op(id: 'l1s', t: 2000, by: 'md', who: 'az', type: T.take, lentBy: 'md', rev: 'l1', amt: [const Amt('TMT', 850)], st: 'ok'));
+    d.op('l1')!.fixedBy = 'l1s';
+    expect(d.balance()['TMT'], 68);
+    expect(d.loansOpen(), isEmpty);
+  });
+
+  test('защита от минуса: что уйдёт в минус и после какой записи', () {
+    final bal = {'TMT': 468.0, 'USD': 300.0};
+    final big = Op(id: 'b', t: 1, by: 'a', who: 'a', type: T.take, amt: [const Amt('TMT', -850)]);
+    expect(AppData.minusAfter(bal, big), {'TMT': -382.0});
+    expect(AppData.minusAfter(bal, Op(id: 'c', t: 1, by: 'a', who: 'a', type: T.take, amt: [const Amt('TMT', -468)])), isEmpty);
+    expect(AppData.minusAfter(bal, Op(id: 'e', t: 1, by: 'a', who: 'a', type: T.exch, amt: [const Amt('USD', -100), const Amt('TMT', 1800)])), isEmpty);
+    expect(AppData.minusAfter(bal, Op(id: 'g', t: 1, by: 'a', who: 'a', type: T.take, lentBy: 'z', amt: [const Amt('TMT', -9999)])), isEmpty);
+    final d = AppData(ops: [
+      Op(id: 'o', t: 1, by: 'a', who: 'a', type: T.open, amt: [const Amt('TMT', 1343)]),
+      Op(id: 'x1', t: 2, by: 'a', who: 'a', type: T.take, amt: [const Amt('TMT', -6000)]),
+      Op(id: 'x2', t: 3, by: 'a', who: 'a', type: T.put, amt: [const Amt('TMT', 5800)]),
+      Op(id: 'x3', t: 4, by: 'a', who: 'a', type: T.take, amt: [const Amt('TMT', -875)]),
+      Op(id: 'x4', t: 5, by: 'a', who: 'a', type: T.take, amt: [const Amt('TMT', -850)]),
+    ]);
+    final m = d.minusSince('TMT');
+    expect(m?.op.id, 'x4');
+    expect(m?.before, 268);
+    expect(m?.after, -582);
+    d.ops.add(Op(id: 'x5', t: 6, by: 'a', who: 'a', type: T.exch, amt: [const Amt('USD', -50), const Amt('TMT', 900)]));
+    expect(d.minusSince('TMT'), isNull);
+  });
 }

@@ -38,6 +38,10 @@ def sqlite_db(d):
     return sqlite3.connect(os.path.join(d, 'kassa.db'))
 
 
+def outs_all(sh):
+    return [r for r in sh['Из кассы'][1:] if r and r[0] != 'Итого']
+
+
 def check(name, cond):
     global fails
     print(('OK   ' if cond else 'FAIL ') + name)
@@ -438,6 +442,40 @@ def main():
         except urllib.error.HTTPError as e:
             demo_ok = e.code == 403
         check('демо: сброс с пометкой демо отклонён', demo_ok)
+        # «Занял у коллеги» (сборка 38): сейф не меняется, «да, я дал» ставит только коллега.
+        st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['fm'])
+        b0 = r.get('bal') or {}
+        lent = {'id': 'ln1', 't': 1, 'by': 'emp', 'who': 'emp', 'type': 'take', 'pur': 'Расход компании', 'st': 'pend', 'lentBy': 'fm', 'lentAck': True, 'amt': [{'c': 'TMT', 'a': -300}]}
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'ln1', 'body': lent}]}, tok['emp'])
+        got = [x['body'] for x in r['docs'] if x['id'] == 'ln1']
+        check('занял у коллеги: принято, «дал» сам себе не ставит', got and got[-1].get('lentBy') == 'fm' and not got[-1].get('lentAck'))
+        check('занял у коллеги: остаток сейфа не изменился', (r.get('bal') or {}).get('TMT', 0) == b0.get('TMT', 0))
+        bad = dict(lent, id='ln2', lentBy='emp')
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'ln2', 'body': bad}]}, tok['emp'])
+        check('занял у коллеги: у самого себя нельзя', {'kind': 'op', 'id': 'ln2'} in r['rejected'])
+        bad = dict(lent, id='ln3', lentBy='nobody')
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'ln3', 'body': bad}]}, tok['emp'])
+        check('занял у коллеги: только у человека из списка', {'kind': 'op', 'id': 'ln3'} in r['rejected'])
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'ln1', 'body': dict(lent, lentAck=True)}]}, tok['fm'])
+        got = [x['body'] for x in r['docs'] if x['id'] == 'ln1']
+        check('занял у коллеги: коллега подтвердил «да, я дал»', got and got[-1].get('lentAck') is True)
+        # Остаток ушёл в минус: сервер принимает запись (деньги уже выданы), помечает в журнале.
+        st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['fm'])
+        have = (r.get('bal') or {}).get('USD', 0)
+        big = {'id': 'mn1', 't': 2, 'by': 'fm', 'who': 'fm', 'type': 'take', 'pur': 'Расход компании', 'st': 'self', 'minusWhy': 'обмен запишу позже', 'amt': [{'c': 'USD', 'a': -(have + 50)}]}
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'mn1', 'body': big}]}, tok['fm'])
+        check('минус: запись принята, остаток −50 $', st == 200 and abs((r.get('bal') or {}).get('USD', 0) + 50) < 0.01)
+        n = sqlite_db(d).execute("SELECT count(*) FROM audit WHERE action='minus'").fetchone()[0]
+        check('минус: отмечен в журнале сервера', n == 1)
+        call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'mn1', 'body': dict(big, st='cancelled')}]}, tok['fm'])
+        st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['emp'])
+        check('сотрудник получает остаток сейфа', isinstance(r.get('bal'), dict))
+        # «Правила кассы»: «прочитал» ставит только сам человек
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'emp', 'body': {'id': 'emp', 'n': 'emp', 'rulesAck': 1798400000000}}]}, tok['emp'])
+        me = [x['body'] for x in r['docs'] if x['kind'] == 'person' and x['id'] == 'emp']
+        check('правила: сотрудник отметил «прочитал»', me and me[-1].get('rulesAck') == 1798400000000)
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'fm', 'body': {'id': 'fm', 'n': 'fm', 'rulesAck': 1798400000000}}]}, tok['emp'])
+        check('правила: за другого отметить нельзя', {'kind': 'person', 'id': 'fm'} in r['rejected'])
         # сброс учёта
         st, _ = call('/api/reset', {'word': 'СБРОС'}, tok['fm'])
         check('сброс: не администратору нельзя', st == 403)
@@ -468,6 +506,8 @@ def main():
             {'id': 'r1', 'type': 'put', 'src': 'Возврат', 'retOf': 'e1', 't': t0 + 1000, 'st': 'ok', 'who': 'emp', 'amt': [{'c': 'TMT', 'a': 150}]},
             {'id': 'L1', 'type': 'loan', 't': t0 + 2000, 'st': 'self', 'who': 'fm', 'lender': 'Ахмет', 'agreed': 'CEO', 'amt': [{'c': 'USD', 'a': 2000}]},
             {'id': 'P1', 'type': 'lret', 'loanOf': 'L1', 't': t0 + 3000, 'st': 'self', 'who': 'fm', 'amt': [{'c': 'USD', 'a': -800}]},
+            {'id': 'LC', 'type': 'take', 'pur': 'Расход компании', 't': t0 + 4500, 'st': 'ok', 'who': 'emp', 'lentBy': 'fm', 'amt': [{'c': 'TMT', 'a': -300}]},
+            {'id': 'LP', 'type': 'lret', 'loanOf': 'LC', 't': t0 + 4600, 'st': 'self', 'who': 'fm', 'amt': [{'c': 'TMT', 'a': -300}]},
             {'id': 'P2', 'type': 'lret', 'loanOf': 'L1', 't': t0 + 4000, 'st': 'self', 'who': 'fm', 'amt': [{'c': 'TMT', 'a': -3600}], 'leq': {'c': 'USD', 'a': 200}},
         ]
         for x in docs:
@@ -478,10 +518,13 @@ def main():
     check('отчёт: расход — по чеку, вернул остаток, остаток не вернули', any('по чеку' in x for x in ops_rows) and any('вернул остаток' in x for x in ops_rows) and any('остаток не вернули' in x for x in ops_rows))
     check('отчёт: возврат помечен ссылкой на расход', any('возврат остатка к расходу от' in x for x in ops_rows))
     summ = [r for r in sh['Сводка'] if r[0] == 'ман'][0]
-    check('отчёт: возврат остатка не считается приходом', summ[2] == 0 and summ[3] == -1650 - 3600)
+    check('отчёт: возврат остатка не считается приходом; «занял у коллеги» сейф не менял, возврат коллеге — расход', summ[2] == 0 and summ[3] == -1650 - 3600 - 300)
+    check('отчёт: «занял у коллеги» помечен', any('занял у fm, сейф был закрыт' in x for x in ops_rows))
     check('отчёт: займ и возврат строками в «Операции»', any('Займ в кассу · у Ахмет' in x for x in ops_rows) and any('Возврат займа · Ахмет' in x for x in ops_rows))
     ln = sh.get('Займы') or []
-    check('отчёт: лист «Займы» — займ, два возврата, осталось 1000 $', len(ln) == 4 and ln[1][1] == 'Ахмет' and ln[3][3] == 'возврат' and ln[3][7] == 1000)
+    check('отчёт: лист «Займы» — займ, два возврата, осталось 1000 $', ln[1][1] == 'Ахмет' and ln[3][3] == 'возврат' and ln[3][7] == 1000)
+    check('отчёт: лист «Займы» — долг коллеге и возврат, осталось 0', any(r[3] == 'занял у коллеги, сейф был закрыт' for r in ln) and ln[-1][7] == 0)
+    check('«Из кассы»: «занял у коллеги» не попал, возврат коллеге попал', not any(r[3] == -300 and 'занял у' in r[2] for r in outs_all(sh)) and any(r[3] == -300 and 'Возврат займа' in r[2] for r in outs_all(sh)))
     names = names_all
     check('отчёт: листы «В кассу» и «Из кассы» после «Операций»', names[:4] == ['Сводка', 'Операции', 'В кассу', 'Из кассы'])
     sh2 = sh

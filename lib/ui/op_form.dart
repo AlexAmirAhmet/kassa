@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../models.dart';
 import '../store.dart';
 import 'common.dart';
+import 'emp_forms.dart';
 import 'frame.dart';
 
 const _curs = kCurs; // ман, $, ₽, € — листаются в поле суммы; другая валюта — только у старых записей
@@ -357,6 +358,7 @@ class _OpFormState extends State<OpForm> {
       for (final (n, a) in items)
         if (n.text.trim().isNotEmpty || (parseNum(a.text) ?? 0) > 0) Item(n.text.trim(), parseNum(a.text) ?? 0),
     ];
+    if (fx == null && widget.draft == null && context.mounted && !await minusGuard(context, o)) return;
     setState(() => saving = true);
     try {
       if (fx != null) {
