@@ -807,6 +807,7 @@ class _PeopleJournalTabState extends State<PeopleJournalTab> {
       LineRow(left: const Tx('Личный долг'), right: Tx(nz(s.d) ? (s.over ? txf('{0} · просрочен', [debtTxt(s.d)]) : debtTxt(s.d)) : '—', style: TextStyle(color: s.over ? warnC(context) : null))),
       LineRow(left: const Tx('Подотчёт'), right: Tx(nz(s.v) ? debtTxt(s.v) : '—')),
       LineRow(left: const Tx('Лимит'), right: Tx(p.limUsd != null ? money(p.limUsd!, 'USD') : '—')),
+      if (d.hasMl(p.id)) LineRow(left: const Tx('Месячный лимит'), right: Tx('${money(p.ml!, 'USD')} · ${mlBalTxt(d.mlBal(p.id) ?? 0)}')),
       if (p.st == 'on' && store.isTreasurer && !store.selfSpace)
         Padding(
           padding: const EdgeInsets.only(top: 12),

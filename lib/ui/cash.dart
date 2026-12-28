@@ -34,8 +34,10 @@ List<_Opt> cashOpts(String dir, [String? role]) {
     const debt = ('debt', 'Вернуть долг компании', Icons.receipt_long_outlined);
     const other = ('other', 'Для другого', Icons.group_outlined);
     const sal = ('sal', 'Зарплата', Icons.payments_outlined);
-    final self = ('self', r == 'ceo' ? 'Себе (без возврата)' : 'Себе в долг', Icons.person_outline);
-    return r == 'emp' ? [work, exch, other, sal, self] : [work, exch, debt, other, sal, self];
+    // Месячный лимит вместо зарплаты (28.12): слов «зарплата» и «в долг» для такого человека нет — просто «Себе».
+    final ml = r != 'ceo' && store.data.hasMl(store.me);
+    final self = ('self', r == 'ceo' ? 'Себе (без возврата)' : (ml ? 'Себе' : 'Себе в долг'), Icons.person_outline);
+    return r == 'emp' ? [work, exch, other, if (!ml) sal, self] : [work, exch, debt, other, if (!ml) sal, self];
   }
   const rev = ('rev', 'Выручка', Icons.storefront_outlined);
   const exch = ('exch', 'С обмена', Icons.swap_horiz);
@@ -316,7 +318,7 @@ class _CashFormState extends State<CashForm> {
           } else {
             o
               ..pur = 'Личное'
-              ..due = DateTime(due.year, due.month, due.day, 23, 59).millisecondsSinceEpoch;
+              ..due = store.data.hasMl(o.who) ? null : DateTime(due.year, due.month, due.day, 23, 59).millisecondsSinceEpoch;
           }
           return _send(o);
       }
@@ -609,6 +611,35 @@ class _CashFormState extends State<CashForm> {
         ];
       case 'self':
         if (cashRole() == 'ceo') return [_amount(), const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Без возврата · долга нет', size: 13)), _ctx()];
+        if (d.hasMl(who)) {
+          // Месячный лимит: карточка «лимит · баланс», под суммой — что будет после записи; предупреждение — только самому человеку.
+          final p = d.person(who)!, bal = d.mlBal(who) ?? 0;
+          final k = cur == 'USD' ? 1.0 : d.rates()[cur]?.v;
+          final take = k == null || k <= 0 ? 0.0 : (parseNum(a.text) ?? 0) / k;
+          final after = bal - take;
+          return [
+            ..._forWho(),
+            Container(
+              margin: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(border: Border.all(color: edgeC(context), width: edgeW(context)), borderRadius: BorderRadius.circular(14)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Muted(txf('Месячный лимит {0}', [money(p.ml!, 'USD')]), size: 13),
+                Tx(mlBalTxt(bal), style: TextStyle(fontSize: 18, color: bal < -0.004 ? errC(context) : null)),
+              ]),
+            ),
+            _amount(),
+            if (take > 0.004) Padding(padding: const EdgeInsets.only(top: 6), child: Muted(after >= -0.004 ? txf('После записи: баланс +{0}', [money(after, 'USD')]) : txf('После записи: баланс 0 \$, долг {0}', [money(-after, 'USD')]), size: 13)),
+            if (take > 0.004 && after < -0.004 && who == me)
+              Container(
+                margin: const EdgeInsets.only(top: 8),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(border: Border.all(color: warnC(context)), borderRadius: BorderRadius.circular(12)),
+                child: Tx(txf('Вы в зоне превышения лимита: {0} станет долгом. Его покроет лимит следующего месяца или верните раньше: «В кассу» → «Возвращаю свой долг».', [money(-after - (bal < 0 ? -bal : 0), 'USD')]), style: TextStyle(fontSize: 13, color: warnC(context))),
+              ),
+            _ctx(),
+          ];
+        }
         final debt = debtTxt(d.pstat(who).d);
         final lh = limitHint(who, parseNum(a.text) ?? 0, cur);
         return [

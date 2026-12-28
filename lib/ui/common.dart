@@ -946,3 +946,6 @@ class SheetBack extends StatelessWidget {
         label: const Tx('Назад'),
       );
 }
+
+/// Баланс месячного лимита: «баланс +150 \$» или «долг 250 \$».
+String mlBalTxt(double b) => b < -0.004 ? txf('долг {0}', [money(-b, 'USD')]) : txf('баланс +{0}', [money(b, 'USD')]);

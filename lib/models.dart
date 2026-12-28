@@ -356,7 +356,11 @@ class Person {
   List<Contact> cn; // «Связь»: телефоны и мессенджеры
   int cnT; // когда контакты меняли: старая копия карточки их не затрёт
   int? rulesAck; // когда прочитал «Правила кассы»
-  Person({required this.id, required this.n, this.r = '', this.st = 'on', this.lim, this.sal, String? rights, List<Contact>? cn, this.cnT = 0, this.rulesAck})
+  // Месячный лимит вместо зарплаты (ставит CEO, 28.12): $ в месяц, с какого месяца (ГГГГММ), стартовый баланс $.
+  double? ml;
+  int? mlFrom;
+  double mlStart;
+  Person({required this.id, required this.n, this.r = '', this.st = 'on', this.lim, this.sal, String? rights, List<Contact>? cn, this.cnT = 0, this.rulesAck, this.ml, this.mlFrom, this.mlStart = 0})
       : rights = rights ?? 'employee',
         cn = cn ?? [];
 
@@ -365,7 +369,7 @@ class Person {
 
   /// Лимит в долларах (старые лимиты по валютам: берём только доллары).
   double? get limUsd => lim?['USD'];
-  Map<String, dynamic> toJson() => {'id': id, 'n': n, 'r': r, 'st': st, 'rights': rights, if (lim != null) 'lim': lim, if (sal != null) 'sal': {'c': sal!.c, 'a': sal!.a}, 'cn': [for (final c in cn) c.toJson()], 'cnT': cnT, if (rulesAck != null) 'rulesAck': rulesAck};
+  Map<String, dynamic> toJson() => {'id': id, 'n': n, 'r': r, 'st': st, 'rights': rights, if (lim != null) 'lim': lim, if (sal != null) 'sal': {'c': sal!.c, 'a': sal!.a}, 'cn': [for (final c in cn) c.toJson()], 'cnT': cnT, if (rulesAck != null) 'rulesAck': rulesAck, 'ml': ml, if (mlFrom != null) 'mlFrom': mlFrom, if (mlStart != 0) 'mlStart': mlStart};
   static Person fromJson(Map m) => Person(
         id: m['id'] as String,
         n: m['n'] as String,
@@ -377,6 +381,9 @@ class Person {
         cn: m['cn'] is List ? [for (final x in m['cn'] as List) if (x is Map) Contact.fromJson(x)] : null,
         cnT: (m['cnT'] as num?)?.toInt() ?? 0,
         rulesAck: (m['rulesAck'] as num?)?.toInt(),
+        ml: (m['ml'] as num?)?.toDouble(),
+        mlFrom: (m['mlFrom'] as num?)?.toInt(),
+        mlStart: (m['mlStart'] as num?)?.toDouble() ?? 0,
       );
 }
 
@@ -777,6 +784,84 @@ class AppData {
     return v < -0.004 ? hit : null;
   }
 
+  // ---------- месячный лимит (ставит CEO) ----------
+  /// Есть ли у человека месячный лимит: тогда «себе» — не долг, а списание с баланса.
+  bool hasMl(String id) {
+    final p = person(id);
+    return p != null && p.ml != null && p.ml! > 0 && p.mlFrom != null;
+  }
+
+  static int _ym(int t) {
+    final d = DateTime.fromMillisecondsSinceEpoch(t);
+    return d.year * 100 + d.month;
+  }
+
+  static int _ymStart(int ym) => DateTime(ym ~/ 100, ym % 100).millisecondsSinceEpoch;
+
+  /// Взятое «себе» в $: манаты — по курсу дня выдачи (o.rk), если его нет — по нынешнему.
+  double _selfUsd(Op o, Map<String, Rate> r) {
+    var u = 0.0;
+    for (final x in o.amt) {
+      final k = x.c == 'USD' ? 1.0 : (x.c == 'TMT' && o.rk != null && o.rk! > 0 ? o.rk! : r[x.c]?.v);
+      if (k != null && k > 0) u += x.a / k;
+    }
+    return u;
+  }
+
+  /// Месячный лимит по шагам: (запись, баланс до, баланс после). 1-го числа каждого месяца на баланс приходит лимит.
+  /// Учитываются «себе в долг» и «вернул долг» с месяца, с которого считаем.
+  List<(Op, double, double)> mlSteps(String id, {int? now}) {
+    final p = person(id);
+    if (p == null || !hasMl(id)) return [];
+    final r = rates();
+    final start = _ymStart(p.mlFrom!);
+    final list = act.where((o) => o.owner == id && o.t >= start && ((o.type == T.take && o.pur == 'Личное') || o.type == T.ret)).toList()
+      ..sort((a, b) => a.t.compareTo(b.t));
+    var bal = p.mlStart, ym = p.mlFrom!;
+    bal += p.ml!;
+    final out = <(Op, double, double)>[];
+    for (final o in list) {
+      final oym = _ym(o.t);
+      while (ym < oym) {
+        ym = ym % 100 == 12 ? (ym ~/ 100 + 1) * 100 + 1 : ym + 1;
+        bal += p.ml!;
+      }
+      final was = bal;
+      bal += _selfUsd(o, r);
+      out.add((o, was, bal));
+    }
+    return out;
+  }
+
+  /// Баланс месячного лимита сейчас, $: плюс — остаток, минус — долг. null — лимита нет.
+  double? mlBal(String id, {int? now}) {
+    final p = person(id);
+    if (p == null || !hasMl(id)) return null;
+    final steps = mlSteps(id);
+    var bal = steps.isEmpty ? p.mlStart + p.ml! : steps.last.$3;
+    var ym = steps.isEmpty ? p.mlFrom! : _ym(steps.last.$1.t);
+    if (steps.isEmpty) ym = p.mlFrom!;
+    final cur = _ym(now ?? DateTime.now().millisecondsSinceEpoch);
+    if (cur < p.mlFrom!) return p.mlStart;
+    while (ym < cur) {
+      ym = ym % 100 == 12 ? (ym ~/ 100 + 1) * 100 + 1 : ym + 1;
+      bal += p.ml!;
+    }
+    return bal;
+  }
+
+  /// Как запись «себе» делится: в пределах баланса — «заработная плата», сверх — «долг сверх лимита», $.
+  (double, double)? mlSplit(Op o) {
+    if (!hasMl(o.owner) || o.type != T.take || o.pur != 'Личное') return null;
+    for (final s in mlSteps(o.owner)) {
+      if (s.$1.id != o.id) continue;
+      final took = s.$2 - s.$3;
+      final within = took <= 0 ? 0.0 : (s.$2 <= 0 ? 0.0 : (s.$2 >= took ? took : s.$2));
+      return (within, took - within);
+    }
+    return null;
+  }
+
   PStat pstat(String id, {int? now}) {
     final d = <String, double>{}, v = <String, double>{}, xm = <String, double>{};
     var overdue = false;
@@ -809,6 +894,14 @@ class AppData {
           _add(xm, x.c, -x.a);
         }
       }
+    }
+    final b = mlBal(id, now: now);
+    if (b != null) {
+      // Месячный лимит: «себе» списывается с баланса, долг — только то, что сверх (в $).
+      d
+        ..clear()
+        ..addAll({if (b < -0.004) 'USD': -b});
+      overdue = false;
     }
     final over = overdue && d.values.any((a) => a > 0.004);
     return PStat(d, v, over, xm);

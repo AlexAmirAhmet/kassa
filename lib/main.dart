@@ -326,7 +326,7 @@ class _ShellState extends State<Shell> {
           ('Отчёты', Icons.receipt_long_outlined, CeoReportsTab(), unread),
           ('Люди', Icons.people_outline, PeopleTab(), 0),
           link,
-          ('Ещё', Icons.more_horiz, RoleMoreTab([('Новые люди', 'Утвердить или отклонить', ApproveScreen(), wait), ('Лимиты', 'Сколько можно держать без согласия, в \$', CeoLimitsScreen(), 0), ('Учётный курс', 'По нему считается расчётная сумма', AcctRateScreen(), 0)]), wait),
+          ('Ещё', Icons.more_horiz, RoleMoreTab([('Новые люди', 'Утвердить или отклонить', ApproveScreen(), wait), ('Месячные лимиты', 'Вместо зарплаты: сколько \$ в месяц', MonthlyLimitsScreen(), 0), ('Лимиты', 'Сколько можно держать без согласия, в \$', CeoLimitsScreen(), 0), ('Учётный курс', 'По нему считается расчётная сумма', AcctRateScreen(), 0)]), wait),
         ];
       case 'admin':
         final openT = d.tickets.where((t) => t.st != 'Решено').length;

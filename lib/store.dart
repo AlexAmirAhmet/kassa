@@ -384,6 +384,16 @@ class Store extends ChangeNotifier {
   }
 
   /// Оклад в месяц — задаёт CEO.
+  /// Месячный лимит (ставит CEO): $ в месяц, с какого месяца (ГГГГММ), стартовый баланс $. null — убрать.
+  Future<void> setMonthly(Person p, double? ml, int from, double start) async {
+    p
+      ..ml = ml
+      ..mlFrom = ml == null ? null : from
+      ..mlStart = ml == null ? 0 : start;
+    _mark('person', p.id);
+    await commit();
+  }
+
   Future<void> setSalary(Person p, Amt? sal) async {
     p.sal = sal;
     _mark('person', p.id);

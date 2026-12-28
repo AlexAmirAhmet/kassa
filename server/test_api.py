@@ -476,6 +476,16 @@ def main():
         check('правила: сотрудник отметил «прочитал»', me and me[-1].get('rulesAck') == 1798400000000)
         st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'fm', 'body': {'id': 'fm', 'n': 'fm', 'rulesAck': 1798400000000}}]}, tok['emp'])
         check('правила: за другого отметить нельзя', {'kind': 'person', 'id': 'fm'} in r['rejected'])
+        # Месячный лимит (28.12): ставит только CEO
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'emp', 'body': {'id': 'emp', 'n': 'emp', 'ml': 750, 'mlFrom': 202701, 'mlStart': 0}}]}, tok['fm'])
+        me = [x['body'] for x in r['docs'] if x['kind'] == 'person' and x['id'] == 'emp']
+        check('месячный лимит: менеджер поставить не может', not me or not me[-1].get('ml'))
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'emp', 'body': {'id': 'emp', 'n': 'emp', 'ml': 750, 'mlFrom': 202701, 'mlStart': 150}}]}, tok['boss'])
+        me = [x['body'] for x in r['docs'] if x['kind'] == 'person' and x['id'] == 'emp']
+        check('месячный лимит: CEO ставит', me and me[-1].get('ml') == 750 and me[-1].get('mlFrom') == 202701 and me[-1].get('mlStart') == 150)
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'emp', 'body': {'id': 'emp', 'n': 'emp', 'ml': None}}]}, tok['boss'])
+        me = [x['body'] for x in r['docs'] if x['kind'] == 'person' and x['id'] == 'emp']
+        check('месячный лимит: CEO убирает', me and not me[-1].get('ml'))
         # сброс учёта
         st, _ = call('/api/reset', {'word': 'СБРОС'}, tok['fm'])
         check('сброс: не администратору нельзя', st == 403)
@@ -548,6 +558,15 @@ def main():
     check('Excel: все ячейки по центру и с переносом', sty.count('horizontal="center" vertical="center" wrapText="1"') == 7 and ' s="' in s1 and '<c r="A1" t="inlineStr" s="1">' in s1)
     check('Excel: тысячи через разделитель', 'formatCode="#,##0"' in sty)
     shutil.rmtree(os.environ['KASSA_DATA'], ignore_errors=True)
+    # Месячный лимит: 750 в месяц с января, взял 600 → 150; февраль +750 = 900; взял 1150 → долг 250; март → 500
+    import datetime as _dt
+    ms = lambda y, m, d=10: int(_dt.datetime(y, m, d, tzinfo=ka.TZ).timestamp() * 1000)
+    pp = {'id': 'q', 'ml': 750, 'mlFrom': 202701, 'mlStart': 0}
+    oo = [{'id': 'a', 'type': 'take', 'pur': 'Личное', 'who': 'q', 't': ms(2027, 1), 'st': 'ok', 'amt': [{'c': 'USD', 'a': -600}]},
+          {'id': 'b', 'type': 'take', 'pur': 'Личное', 'who': 'q', 't': ms(2027, 2), 'st': 'ok', 'amt': [{'c': 'TMT', 'a': -18 * 1150}], 'rk': 18}]
+    steps, _ = ka.ml_steps(oo, pp)
+    check('лимит: январь 750 − 600 = 150', abs(steps['a'][1] - 150) < 0.01)
+    check('лимит: февраль 150 + 750 = 900, взял 1150 (манатами по курсу 18) → долг 250', abs(steps['b'][0] - 900) < 0.01 and abs(steps['b'][1] + 250) < 0.01)
     ev = ka.push_event
     check('событие: новая заявка', ev(None, {'st': 'pend'}) == 'new' and ev({'st': 'draft'}, {'st': 'pend'}) == 'new')
     check('событие: ответ на вопрос', ev({'st': 'query'}, {'st': 'pend'}) == 'answer')

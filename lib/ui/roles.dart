@@ -303,6 +303,7 @@ class EmpHomeTab extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(child: StatTile('Подотчёт', hasV ? debtTxt(s.v) : tx('нет'), onTap: hasV ? () => openOpForm(context, type: T.rep, who: me) : null)),
       ]),
+      if (d.hasMl(me)) Padding(padding: const EdgeInsets.only(top: 6), child: Muted('${txf('Месячный лимит {0}', [money(d.person(me)!.ml!, 'USD')])} · ${mlBalTxt(d.mlBal(me) ?? 0)}', size: 13)),
       if (s.over) Padding(padding: const EdgeInsets.only(top: 6), child: Tx('Просрочен возврат личного долга', style: TextStyle(color: warnC(context), fontSize: 13))),
       if (hasV) const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Нажмите «Подотчёт», чтобы отчитаться чеком', size: 12)),
       if (s.x.values.any((x) => x.abs() > 0.004)) Padding(padding: const EdgeInsets.only(top: 6), child: Muted(txf('На обмене: {0} · вернуть: «Записать» → «В кассу» → «С обмена»', [debtTxt(s.x)]), size: 12)),
@@ -607,6 +608,88 @@ class ApproveScreen extends StatelessWidget {
                     FilledButton(onPressed: () => store.approvePerson(p, true), child: const Tx('Утвердить')),
                   ]),
                 ),
+            ]);
+          },
+        ),
+      );
+}
+
+/// «Месячные лимиты» (вместо зарплаты, ставит CEO; утверждённое демо 28.12).
+class MonthlyLimitsScreen extends StatelessWidget {
+  const MonthlyLimitsScreen({super.key});
+
+  static String ymName(int ym) => '${tx(months[ym % 100 - 1])} ${ym ~/ 100}';
+
+  static String balTxt(double b) => mlBalTxt(b);
+
+  Future<void> _edit(BuildContext context, Person p) async {
+    final n = DateTime.now();
+    final cur = n.year * 100 + n.month, next = n.month == 12 ? (n.year + 1) * 100 + 1 : cur + 1;
+    final a = TextEditingController(text: p.ml == null ? '' : fmtNum(p.ml!).replaceAll('\u00A0', ''));
+    final b = TextEditingController(text: fmtNum(p.mlStart).replaceAll('\u00A0', ''));
+    var from = p.mlFrom ?? next;
+    var err = '';
+    await sheet(
+      context,
+      (c) => StatefulBuilder(builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Tx(txf('Лимит · {0}', [p.n]), style: const TextStyle(fontSize: 22)),
+        const FieldLabel('Сколько в месяц, \$'),
+        TextField(controller: a, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: InputDecoration(hintText: tx('пусто — без месячного лимита'))),
+        const FieldLabel('С какого месяца считать'),
+        Chips(opts: [for (final x in {if (p.mlFrom != null) p.mlFrom!, cur, next}) '$x'], value: '$from', label: (k) => ymName(int.parse(k)), onSel: (v) => set(() => from = int.parse(v))),
+        const FieldLabel('Стартовый баланс, \$'),
+        TextField(controller: b, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true), style: TextStyle(fontSize: 22, fontWeight: kThin)),
+        const Padding(padding: EdgeInsets.only(top: 4), child: Muted('0 — начинаем с чистого листа. Плюс — остаток с прошлого месяца, минус — уже взятое сверх (долг).', size: 13)),
+        if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Tx(err, style: TextStyle(color: errC(c), fontSize: 13))),
+        const SizedBox(height: 16),
+        Row(children: [
+          SheetBack(() => Navigator.pop(c)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+              onPressed: () async {
+                final v = a.text.trim().isEmpty ? null : parseNum(a.text);
+                final st = b.text.trim().isEmpty ? 0.0 : parseNum(b.text.replaceAll('−', '-'));
+                if (a.text.trim().isNotEmpty && (v == null || v <= 0)) return set(() => err = tx('Введите сумму в месяц'));
+                if (st == null) return set(() => err = tx('Стартовый баланс — число, можно 0'));
+                try {
+                  await store.setMonthly(p, v, from, st);
+                } on Blocked {
+                  return;
+                }
+                if (c.mounted) Navigator.pop(c);
+              },
+              child: const Tx('Сохранить'),
+            ),
+          ),
+        ]),
+      ])),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Tx('Месячные лимиты')),
+        body: AnimatedBuilder(
+          animation: store,
+          builder: (c, _) {
+            final d = store.data;
+            return ListView(padding: const EdgeInsets.all(16), children: [
+              const Muted('Вместо зарплаты. 1-го числа каждому на баланс приходит его лимит, всё взятое «себе» списывается. Остаток переходит на следующий месяц, перебор — долг, его покрывает новый лимит. Видите и меняете только вы.'),
+              for (final p in d.ranked(d.people.where((p) => p.st == 'on')))
+                Builder(builder: (c) {
+                  final bal = d.mlBal(p.id);
+                  return LineRow(
+                    onTap: () => _edit(c, p),
+                    left: TwoLine(p.n, p.ml == null ? tx('лимит не задан') : txf('месячный лимит {0} · считаем с {1}', [money(p.ml!, 'USD'), ymName(p.mlFrom!).toLowerCase()])),
+                    right: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      if (bal == null) const Muted('не задан') else Tx(balTxt(bal), style: TextStyle(color: bal < -0.004 ? errC(c) : null)),
+                      Tx(p.ml == null ? tx('Задать ›') : tx('Изменить ›'), style: TextStyle(color: sysBlue(c), fontSize: 13)),
+                    ]),
+                  );
+                }),
+              const Padding(padding: EdgeInsets.only(top: 12), child: Muted('Менеджер и сотрудники окон про лимиты не видят — только цифры «лимит · баланс» в карточках и отчётах.', size: 13)),
             ]);
           },
         ),

@@ -401,6 +401,54 @@ def clean_pcn(b, old):
     return {'id': b.get('id'), 't': int(b.get('t') or 0), 'm': out}
 
 
+ML_KEYS = ('ml', 'mlFrom', 'mlStart')
+
+
+def clean_ml(b):
+    """Месячный лимит (ставит CEO, 28.12): сколько $ в месяц, с какого месяца (ГГГГММ), стартовый баланс $."""
+    try:
+        ml = float(b.get('ml') or 0)
+        fr = int(b.get('mlFrom') or 0)
+        st = float(b.get('mlStart') or 0)
+    except (TypeError, ValueError):
+        return {k: None for k in ML_KEYS}
+    if ml <= 0 or not (200001 <= fr <= 210012) or not (1 <= fr % 100 <= 12):
+        return {k: None for k in ML_KEYS}
+    return {'ml': round(ml, 2), 'mlFrom': fr, 'mlStart': round(st, 2)}
+
+
+def ml_steps(ops, p, tmt_rate=None):
+    """Месячный лимит по шагам, как в приложении: {id записи: (баланс до, баланс после)} и итоговый баланс на сейчас.
+    1-го числа каждого месяца на баланс приходит лимит; «себе в долг» списывается (манаты — по курсу записи rk), «вернул долг» — прибавляется."""
+    ml, fr, st = p.get('ml'), p.get('mlFrom'), float(p.get('mlStart') or 0)
+    if not ml or not fr:
+        return {}, None
+    pid = p.get('id')
+    start = int(datetime(fr // 100, fr % 100, 1, tzinfo=TZ).timestamp() * 1000)
+    nxt = lambda ym: (ym // 100 + 1) * 100 + 1 if ym % 100 == 12 else ym + 1
+    ymof = lambda t: (lambda d: d.year * 100 + d.month)(datetime.fromtimestamp(t / 1000, TZ))
+    def owner(o):
+        return o.get('via') if o.get('via') and o.get('via') != o.get('who') and not o.get('ack') else o.get('who')
+    lst = sorted((o for o in ops if o.get('st') not in ('cancelled', 'fixwait') and owner(o) == pid and o.get('t', 0) >= start
+                  and ((o.get('type') == 'take' and o.get('pur') == 'Личное') or o.get('type') == 'ret')), key=lambda o: o.get('t', 0))
+    bal, ym, out = st + ml, fr, {}
+    for o in lst:
+        while ym < ymof(o.get('t', 0)):
+            ym, bal = nxt(ym), bal + ml
+        was = bal
+        for x in o.get('amt') or []:
+            k = 1.0 if x.get('c') == 'USD' else (o.get('rk') if x.get('c') == 'TMT' and o.get('rk') else (tmt_rate if x.get('c') == 'TMT' else None))
+            if k:
+                bal += float(x.get('a') or 0) / k
+        out[o['id']] = (was, bal)
+    cur = ymof(now_ms())
+    if cur < fr:
+        return out, st
+    while ym < cur:
+        ym, bal = nxt(ym), bal + ml
+    return out, round(bal, 2)
+
+
 def lent_ok(c, b, old, me):
     """«Занял у коллеги»: только расход «взял», коллега — живой человек и не сам взявший; «да, я дал» ставит только коллега."""
     lb = b.get('lentBy')
@@ -527,8 +575,10 @@ def allow(c, u, kind, did, b):
             if b.get('rights') in ROLES:
                 c.execute('UPDATE users SET role=? WHERE person=?', (b['rights'], did))
             if old:
-                b['lim'] = old.get('lim')  # лимиты и оклад ставит только CEO
+                b['lim'] = old.get('lim')  # лимиты, оклад и месячный лимит ставит только CEO
                 b['sal'] = old.get('sal')
+                for k in ML_KEYS:
+                    b[k] = old.get(k)
                 if did != me or not isinstance(b.get('rulesAck'), (int, float)):
                     b['rulesAck'] = old.get('rulesAck')  # «прочитал правила» ставит только сам человек
             else:
@@ -536,6 +586,8 @@ def allow(c, u, kind, did, b):
                 b['st'] = 'wait' if (get_doc(c, 'cfg', 'main') or {}).get('ceoApprove') else 'on'
                 b.pop('lim', None)
                 b.pop('sal', None)
+                for k in ML_KEYS:
+                    b.pop(k, None)
             return b
         if role == 'treasurer' and not old:
             # Финменеджер добавляет людей: всегда «Сотрудник», права выбирает администратор.
@@ -543,6 +595,8 @@ def allow(c, u, kind, did, b):
             b['st'] = 'wait' if (get_doc(c, 'cfg', 'main') or {}).get('ceoApprove') else 'on'
             b.pop('lim', None)
             b.pop('sal', None)
+            for k in ML_KEYS:
+                b.pop(k, None)
             b['cn'] = clean_cn(b.get('cn'))
             return b
         if not old:
@@ -558,6 +612,8 @@ def allow(c, u, kind, did, b):
             nb['lim'] = b.get('lim')
             sal = b.get('sal')
             nb['sal'] = {'c': str(sal.get('c'))[:8], 'a': float(sal.get('a') or 0)} if isinstance(sal, dict) and float(sal.get('a') or 0) > 0 else None
+            if 'ml' in b:  # старые версии приложения поле не знают — не затирать
+                nb.update(clean_ml(b))
             return nb
         if role == 'treasurer':
             if old.get('st') in ('on', 'off') and b.get('st') in ('on', 'off'):
@@ -785,7 +841,7 @@ def _sheet_xml(rows):
             ref = f'{_col(ci)}{ri + 1}'
             # Всё по центру по горизонтали и вертикали, перенос текста, рамки (просьба Сердара 28.12).
             # 0 текст · 1 заголовок · 2 целое · 3 дробное · 4 итог текст · 5 итог целое · 6 итог дробное
-            tot = bool(r) and r[0] in ('Итого', 'Стало')
+            tot = bool(r) and r[0] in ('Итого', 'Стало', 'Месячный лимит')
             if isinstance(v, (int, float)) and not isinstance(v, bool):
                 dec = abs(round(v, 2) - round(v)) > 0.004
                 st = 1 if ri == 0 else (5 + dec if tot else 2 + dec)
@@ -825,6 +881,8 @@ def report_sheets(c, s, e):
     ops = [b for (b,) in ((json.loads(r[0]),) for r in c.execute("SELECT body FROM docs WHERE kind='op'")) if b.get('st') not in ('cancelled', 'fixwait')]
     people = {b['id']: b for b in (json.loads(r[0]) for r in c.execute("SELECT body FROM docs WHERE kind='person'"))}
     nm = lambda i: (people.get(i) or {}).get('n') or ('Другая касса' if i == 'xsafe' else i)
+    tr = (((get_doc(c, 'cfg', 'main') or {}).get('rates') or {}).get('TMT') or {}).get('v')
+    mls = {pid: ml_steps(ops, p, tr) for pid, p in people.items() if p.get('ml')}  # месячные лимиты
     st, inn, out, end = {}, {}, {}, {}
     add = lambda m, k, a: m.__setitem__(k, m.get(k, 0) + a)
     for o in ops:
@@ -876,6 +934,11 @@ def report_sheets(c, s, e):
                 what += f" · засчитано {round(abs(o['leq'].get('a', 0)), 2):g} {CURN.get(o['leq'].get('c'), o['leq'].get('c', ''))}"
         if o.get('lentBy'):
             what += ' · занял у ' + nm(o['lentBy']) + ', сейф был закрыт (сейф не менялся)'
+        stp = (mls.get(o.get('via') if o.get('via') and o.get('via') != o.get('who') and not o.get('ack') else o.get('who')) or ({}, None))[0].get(o['id'])
+        if stp and ty == 'take':
+            took = stp[0] - stp[1]
+            within = 0 if stp[0] <= 0 else min(stp[0], took)
+            what += f' · месячный лимит: заработная плата {round(within, 2):g} $' + (f', долг сверх лимита {round(took - within, 2):g} $' if took - within > 0.004 else '')
         if o.get('minusWhy'):
             what += ' · больше остатка: ' + str(o['minusWhy'])[:120]
         if o.get('rev'):
@@ -936,6 +999,8 @@ def report_sheets(c, s, e):
                 add(adv.setdefault(w, {}), x['c'], -x['a'])
         if ty == 'rep' and o.get('spent'):
             add(adv.setdefault(w, {}), o['spent']['c'], -o['spent']['a'])
+    for pid, (_, bal) in mls.items():
+        debt[pid] = {'USD': -bal} if bal is not None and bal < -0.004 else {}  # месячный лимит: долг — только сверх баланса
     cells = lambda m: [round(m[k], 2) if abs((m or {}).get(k, 0)) > 0.004 else '' for k in curs] if m else [''] * len(curs)
     ppl = [['Имя'] + [f'Взял за период · {n}' for n in cn] + [f'Личный долг · {n}' for n in cn] + [f'Подотчёт · {n}' for n in cn]]
     ptot = [0.0] * (3 * len(curs))
@@ -946,6 +1011,12 @@ def report_sheets(c, s, e):
             ptot = [a + (v if v != '' else 0) for a, v in zip(ptot, r[1:])]
     if len(ppl) > 1:
         ppl.append(['Итого'] + [round(v, 2) for v in ptot])
+    if mls:
+        # Месячные лимиты (ставит CEO): лимит, с какого месяца, баланс сейчас (плюс — остаток, минус — долг).
+        ppl += [[], ['Месячный лимит', 'В месяц, $', 'Считаем с', 'Баланс сейчас, $']]
+        for pid in sorted(mls, key=nm):
+            p = people[pid]
+            ppl.append([nm(pid), p.get('ml'), f"{p['mlFrom'] % 100:02d}.{p['mlFrom'] // 100}", mls[pid][1]])
     for r, tot, n in ((rows, op_tot, 2), (in_rows, in_tot, 2), (out_rows, out_tot, 2)):
         r.append(['Итого', '', ''] + [round(tot.get(k, 0), 2) for k in curs] + ['', ''])
     sheets = [('Сводка', summary), ('Операции', rows), ('В кассу', in_rows), ('Из кассы', out_rows), ('Люди', ppl)]
