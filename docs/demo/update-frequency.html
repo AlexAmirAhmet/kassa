@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Демо</title>
+<style>:root{color-scheme:light dark}body{margin:0;background:light-dark(#f4f5f7,#0d0f13);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button{font:inherit}</style><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css"><style>:root{--bg-neutral:#15181d;--text-secondary:#8b909a;--font-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}</style></head><body style="background:#0d0f13">
+<h2 class="sr-only">Демо экрана администратора Vault «Частота обновлений».</h2>
+<style>
+#uf-wrap{background:var(--bg-neutral);border-radius:12px;padding:14px;display:flex;justify-content:center}
+#uf-ph{all:unset;position:relative;width:300px;min-height:560px;background:#0d0f13!important;border-radius:28px;overflow:hidden;border:6px solid #23262d;box-sizing:border-box;font-family:var(--font-sans);color:#e8e9ec;padding:14px 16px 20px;display:block}
+#uf-ph .mut{color:#8b909a;font-size:12px;line-height:1.4}
+#uf-ph .lbl{color:#8b909a;font-size:13px;margin:16px 0 8px}
+#uf-ph .card{background:#171a20;border:1px solid #262a32;border-radius:14px;padding:12px;margin-top:12px}
+#uf-ph .ch{all:unset;cursor:pointer;display:inline-block;border:1px solid #3a3f48!important;border-radius:20px;padding:7px 12px;font-size:13px;color:#c9ccd2!important;margin:0 6px 8px 0}
+#uf-ph .ch[aria-pressed="true"]{border-color:#5b9cf0!important;color:#8fbcf6!important}
+#uf-ph .st{display:flex;align-items:center;gap:10px;margin-top:4px}
+#uf-ph .sb{all:unset;cursor:pointer;width:40px;height:40px;border:1px solid #3a3f48!important;border-radius:12px;text-align:center;line-height:40px;font-size:20px;color:#e8e9ec!important}
+#uf-ph .bt{all:unset;cursor:pointer;display:block;text-align:center;border:1px solid #3a3f48!important;border-radius:14px;padding:13px;font-size:14px;color:#e8e9ec!important;margin-top:12px}
+#uf-ph .row{display:flex;justify-content:space-between;font-size:14px;margin-top:6px}
+</style>
+<div id="uf-wrap"><div id="uf-ph">
+<div style="display:flex;align-items:center;gap:8px;color:#8fbcf6;font-size:14px"><i class="ti ti-arrow-left" aria-hidden="true"></i> Назад</div>
+<div style="font-size:22px;font-weight:300;margin-top:10px">Частота обновлений</div>
+<div class="mut">Ты получаешь обновление сразу, как только сборка готова. Остальным — по сроку ниже.</div>
+<div class="lbl">Остальным приходит</div>
+<div id="uf-ch"><button class="ch" data-d="0" aria-pressed="false">Сразу</button><button class="ch" data-d="1" aria-pressed="false">Через день</button><button class="ch" data-d="3" aria-pressed="true">Раз в 3 дня</button><button class="ch" data-d="7" aria-pressed="false">Раз в неделю</button><button class="ch" data-d="-1" aria-pressed="false">Свой срок</button></div>
+<div id="uf-own" style="opacity:.35"><div class="lbl" style="margin-top:6px">Свой срок, дней</div>
+<div class="st"><button class="sb" id="uf-m" aria-label="Меньше">−</button><span id="uf-n" style="font-size:22px;min-width:36px;text-align:center">5</span><button class="sb" id="uf-p" aria-label="Больше">+</button><span class="mut">от 1 до 60</span></div></div>
+<div class="card" aria-live="polite" aria-atomic="true"><div class="mut">Сейчас</div>
+<div class="row"><span>Готова сборка</span><span>41 · 28.12</span></div><div class="row"><span>У тебя</span><span>сразу</span></div><div class="row"><span>У остальных</span><span id="uf-when">31.12</span></div>
+<div class="mut" id="uf-note" style="margin-top:8px">Если до 31.12 выйдет ещё сборка, придёт сразу последняя.</div></div>
+<button class="bt" id="uf-now">Отправить всем сейчас</button>
+<div class="mut" style="margin-top:6px">Для срочного исправления: обновление придёт всем сразу, без ожидания срока.</div>
+</div></div>
+<script>
+(function(){
+let d=3,own=5,sent=false;const base=new Date(2026,11,28);
+const chs=[...document.querySelectorAll('#uf-ch .ch')],ownBox=document.getElementById('uf-own'),nEl=document.getElementById('uf-n');
+const when=document.getElementById('uf-when'),note=document.getElementById('uf-note'),now=document.getElementById('uf-now');
+function fmt(x){return String(x.getDate()).padStart(2,'0')+'.'+String(x.getMonth()+1).padStart(2,'0');}
+function upd(){const days=d===-1?own:d;ownBox.style.opacity=d===-1?'1':'.35';nEl.textContent=own;
+if(sent||days===0){when.textContent='сразу';note.textContent=sent?'Отправлено всем: при следующем открытии приложения появится окно «Обновить».':'Окно «Обновить» появится у всех, как только сборка готова.';}
+else{const x=new Date(base);x.setDate(x.getDate()+days);when.textContent=fmt(x);note.textContent='Если до '+fmt(x)+' выйдет ещё сборка, придёт сразу последняя.';}}
+chs.forEach(b=>b.onclick=()=>{d=+b.dataset.d;sent=false;chs.forEach(x=>x.setAttribute('aria-pressed',x===b));now.textContent='Отправить всем сейчас';upd();});
+document.getElementById('uf-m').onclick=()=>{own=Math.max(1,own-1);upd();};
+document.getElementById('uf-p').onclick=()=>{own=Math.min(60,own+1);upd();};
+now.onclick=()=>{sent=!sent;now.textContent=sent?'Отменить отправку всем':'Отправить всем сейчас';upd();};
+upd();
+})();
+</script>
+</body></html>
