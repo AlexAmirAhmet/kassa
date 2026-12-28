@@ -583,7 +583,10 @@ Future<void> fixChoice(BuildContext root, Op o, [BuildContext? sheetCtx]) async 
         const SizedBox(height: 12),
         if (o.type != T.loan && o.type != T.lret) ...[
           FilledButton(onPressed: () => Navigator.pop(s, 'edit'), child: const Tx('Исправить данные')),
-          const Muted('Сумма, валюта, человек, цель, дата — форма откроется с данными записи.', size: 13),
+          Muted(o.type == T.ceo ? 'Сумма, валюта, дата и вид движения CEO. Человек здесь всегда CEO — если брал другой человек, нажмите кнопку ниже.' : 'Сумма, валюта, человек, цель, дата — форма откроется с данными записи.', size: 13),
+          const SizedBox(height: 12),
+          OutlinedButton(onPressed: () => Navigator.pop(s, 'type'), child: const Tx('Другой вид записи или другой человек')),
+          const Muted('Например: записали как движение CEO, а на деле сотрудник взял себе в долг. Выберите вид записи заново — старая получит сторно.', size: 13),
           const SizedBox(height: 12),
         ] else ...[
           const Muted('Займ исправляется так: «Операции не было», затем запишите займ или возврат заново.', size: 13),
@@ -595,9 +598,9 @@ Future<void> fixChoice(BuildContext root, Op o, [BuildContext? sheetCtx]) async 
     ),
   );
   if (ch == null || !c.mounted) return;
-  if (ch == 'edit') {
+  if (ch == 'edit' || ch == 'type') {
     close();
-    await openOpForm(root, fix: o);
+    await openOpForm(root, fix: o, chooseType: ch == 'type');
     return;
   }
   final why = await askReason(c, 'Операции не было?', 'Будет записано сторно. Исходная запись останется в журнале с пометкой «исправлено».', ok: tx('Записать сторно'), hint: tx('Причина, например: записали дважды'));
