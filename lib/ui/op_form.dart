@@ -402,7 +402,7 @@ class _OpFormState extends State<OpForm> {
     } catch (e) {
       setState(() {
         saving = false;
-        err = txf('Не удалось сохранить: {0}', [e]);
+        err = saveErr(e);
       });
       return;
     }

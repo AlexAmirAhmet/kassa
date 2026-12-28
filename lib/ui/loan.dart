@@ -113,7 +113,7 @@ class _NewLoanScreenState extends State<NewLoanScreen> {
     } catch (e) {
       return setState(() {
         saving = false;
-        err = txf('Не удалось сохранить: {0}', [e]);
+        err = saveErr(e);
       });
     }
     if (!mounted) return;
@@ -198,7 +198,7 @@ class _LoanCardScreenState extends State<LoanCardScreen> {
     } catch (e) {
       return setState(() {
         saving = false;
-        err = txf('Не удалось сохранить: {0}', [e]);
+        err = saveErr(e);
       });
     }
     if (!mounted) return;

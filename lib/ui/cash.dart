@@ -209,7 +209,7 @@ class _CashFormState extends State<CashForm> {
     } catch (e) {
       return setState(() {
         saving = false;
-        err = txf('Не удалось сохранить: {0}', [e]);
+        err = saveErr(e);
       });
     }
     if (mounted) _close(o);
@@ -262,7 +262,7 @@ class _CashFormState extends State<CashForm> {
             } catch (e) {
               return setState(() {
                 saving = false;
-                err = txf('Не удалось сохранить: {0}', [e]);
+                err = saveErr(e);
               });
             }
             if (mounted) _close(null);
@@ -348,7 +348,7 @@ class _CashFormState extends State<CashForm> {
         } catch (e) {
           setState(() {
             saving = false;
-            err = txf('Не удалось сохранить: {0}', [e]);
+            err = saveErr(e);
           });
         }
         return;

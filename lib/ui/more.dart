@@ -438,7 +438,11 @@ class _OldDebtsScreenState extends State<OldDebtsScreen> {
         [now(), txf('Перенёс из старого учёта: {0}', [store.myName])]
       ],
     );
-    await store.addOp(o);
+    try {
+      await store.addOp(o);
+    } on Blocked {
+      return;
+    }
     if (!mounted) return;
     toast(context, txf('Долг перенесён: {0}', [store.data.nm(who!)]));
     setState(() {

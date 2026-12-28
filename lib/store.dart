@@ -37,6 +37,14 @@ class Store extends ChangeNotifier {
   /// Режим проверки: попытка что-то записать — окно «Это не ваша территория» (ставит интерфейс).
   static void Function()? onGuard;
 
+  /// Режим проверки остановил запись: форма не закрывается и не пишет «Записано», окно «Это не ваша территория» ждёт «Понятно».
+  bool _blocked = false;
+  Future<void> _commitW() async {
+    _blocked = false;
+    await commit();
+    if (_blocked) throw const Blocked();
+  }
+
   void enterDemo() {
     if (demo) return;
     _demoData = jsonEncode(data.toJson());
@@ -214,6 +222,7 @@ class Store extends ChangeNotifier {
     }
     if (checking && (sync.dirty.isNotEmpty || sync.photosUp.isNotEmpty)) {
       // Режим проверки — только просмотр: ничего не уходит, показываем как на сервере.
+      _blocked = true;
       sync.dirty.clear();
       sync.photosUp.clear();
       _gen.clear();
@@ -256,7 +265,7 @@ class Store extends ChangeNotifier {
     await _attachPhoto(o, photoTmp);
     data.ops.add(o);
     _mark('op', o.id);
-    await commit();
+    await _commitW();
   }
 
   Future<void> _attachPhoto(Op o, String? photoTmp) async {
@@ -401,7 +410,7 @@ class Store extends ChangeNotifier {
     );
     data.ops.add(r);
     _mark('op', r.id);
-    await commit();
+    await _commitW();
     return r;
   }
 
@@ -504,7 +513,7 @@ class Store extends ChangeNotifier {
     if (left <= 0.004) {
       loan.log.add([ts, 'Займ возвращён полностью: $myName']);
       _mark('op', loan.id);
-      await commit();
+      await _commitW();
     }
     return o;
   }
@@ -893,7 +902,7 @@ class Store extends ChangeNotifier {
       ..fixReq = null;
     orig.log.add([ts, nw == null ? 'Операции не было — сторно ($myName): $why' : 'Исправлено ($myName): $why']);
     _mark('op', orig.id);
-    await commit();
+    await _commitW();
   }
 
   /// Пара записей исправления: сторно и новая (если есть).
@@ -1346,3 +1355,10 @@ class Store extends ChangeNotifier {
 }
 
 final store = Store();
+
+/// Запись остановлена в режиме проверки (ничего не ушло).
+class Blocked implements Exception {
+  const Blocked();
+  @override
+  String toString() => '';
+}
