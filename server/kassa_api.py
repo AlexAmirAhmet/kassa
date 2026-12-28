@@ -657,6 +657,7 @@ def allow(c, u, kind, did, b):
             return None
         if role != 'admin':
             b['ceoApprove'] = (old or {}).get('ceoApprove', False)  # эту настройку меняет только администратор
+            b['upd'] = (old or {}).get('upd')  # частота обновлений — только администратор
             b['acct'] = (old or {}).get('acct')  # учётный курс — только CEO и администратор
         return b
     if kind == 'arch':
@@ -746,7 +747,8 @@ def api_sync(c, u, body):
     out = [d for d in out if visible(u, d['kind'], d['body'])]
     seq = int(c.execute("SELECT v FROM meta WHERE k='seq'").fetchone()[0])
     epoch = c.execute("SELECT v FROM meta WHERE k='epoch'").fetchone()[0]
-    return {'seq': seq, 'epoch': epoch, 'accepted': accepted, 'rejected': rejected, 'user': u, 'docs': out, 'bal': bal}
+    upd = (get_doc(c, 'cfg', 'main') or {}).get('upd')  # частота обновлений нужна всем, а настройки сотруднику не видны
+    return {'seq': seq, 'epoch': epoch, 'accepted': accepted, 'rejected': rejected, 'user': u, 'docs': out, 'bal': bal, 'upd': upd}
 
 
 PHOTO_ID = re.compile(r'^[A-Za-z0-9_-]{1,64}$')

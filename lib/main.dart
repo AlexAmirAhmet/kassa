@@ -9,6 +9,7 @@ import 'store.dart';
 import 'sync.dart';
 import 'trainer.dart';
 import 'ui/trainer.dart';
+import 'ui/upd_freq.dart';
 import 'update.dart';
 import 'ui/common.dart';
 import 'ui/contacts.dart';
@@ -338,7 +339,7 @@ class _ShellState extends State<Shell> {
           ('Обращения', Icons.chat_bubble_outline, AdminTicketsTab(), openT),
           ('Сервер', Icons.dns_outlined, AdminServerTab(), 0),
           link,
-          ('Ещё', Icons.more_horiz, RoleMoreTab([('Права доступа', 'Кто CEO, менеджер, администратор', Scaffold(appBar: AppBar(), body: AdminUsersTab()), 0), ('Режим проверки', 'Посмотреть приложение глазами другого', const ViewAsScreen(), 0)], tickets: false), 0),
+          ('Ещё', Icons.more_horiz, RoleMoreTab([('Права доступа', 'Кто CEO, менеджер, администратор', Scaffold(appBar: AppBar(), body: AdminUsersTab()), 0), ('Режим проверки', 'Посмотреть приложение глазами другого', const ViewAsScreen(), 0), ('Частота обновлений', 'Как часто сборка приходит остальным', const UpdateFreqScreen(), 0)], tickets: false), 0),
         ];
       default:
         return [

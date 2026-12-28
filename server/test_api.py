@@ -442,6 +442,11 @@ def main():
         except urllib.error.HTTPError as e:
             demo_ok = e.code == 403
         check('демо: сброс с пометкой демо отклонён', demo_ok)
+        # Частота обновлений: менеджер не может поменять, администратор может
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'cfg', 'id': 'main', 'body': {'id': 'main', 'upd': {'d': 3}}}]}, tok['adm'])
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'cfg', 'id': 'main', 'body': {'id': 'main', 'upd': {'d': 0}}}]}, tok['fm'])
+        st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['emp'])
+        check('частота обновлений: ставит только администратор, видят все (и сотрудник)', st == 200 and (r.get('upd') or {}).get('d') == 3)
         # Тренажёр (сборка 41): итог задания принимается даже из демо, в учёт не попадает; список — только администратору.
         def demo_call(path, body, t):
             rq = urllib.request.Request(f'https://localhost:{PORT}{path}', data=json.dumps(body).encode(), method='POST')

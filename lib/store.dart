@@ -752,6 +752,19 @@ class Store extends ChangeNotifier {
     await commit();
   }
 
+  /// Частота обновлений (администратор): через сколько дней остальным приходит новая сборка; «сейчас» — всем сразу.
+  Future<void> setUpdFreq(int days, {bool? now}) async {
+    final old = data.cfg['upd'] is Map ? Map<String, dynamic>.from(data.cfg['upd'] as Map) : <String, dynamic>{};
+    data.cfg['upd'] = {
+      'd': days.clamp(0, 60),
+      if (now == true) 'now': this.now() else if (now == null && old['now'] != null) 'now': old['now'],
+      'by': myName,
+      't': this.now(),
+    };
+    _mark('cfg', 'main');
+    await _commitW();
+  }
+
   /// Учётный курс для расчётной суммы — задаёт CEO.
   Future<void> setAcctRate(double? v) async {
     final old = data.cfg['acct'] is Map ? data.cfg['acct'] as Map : null;
@@ -1300,6 +1313,13 @@ class Store extends ChangeNotifier {
               data.reports.removeWhere((x) => x.id == id);
             case 'recount':
               data.rc.removeWhere((x) => x.id == id);
+          }
+        }
+        if (j.containsKey('upd')) {
+          if (j['upd'] is Map) {
+            data.cfg['upd'] = Map<String, dynamic>.from(j['upd'] as Map);
+          } else {
+            data.cfg.remove('upd');
           }
         }
         if (j['bal'] is Map) data.sbal = (j['bal'] as Map).map((k, v) => MapEntry(k as String, (v as num).toDouble()));

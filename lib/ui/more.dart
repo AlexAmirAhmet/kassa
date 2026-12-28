@@ -555,9 +555,12 @@ Future<void> checkUpdateSilently() async {
   if (kUpdateUrl.isEmpty) return;
   try {
     final i = await fetchUpdateInfo(kUpdateUrl);
-    updateAvail.value = i.isNewerThan(kBuild) ? i : null;
+    updateAvail.value = i.isNewerThan(kBuild) && updDue(i) == null ? i : null;
   } catch (_) {}
 }
+
+/// Срок по «Частоте обновлений» из настроек сервера (null — обновляться можно).
+int? updDue(UpdateInfo i) => updateDueAt(i, admin: store.isAdmin, upd: store.data.cfg['upd'] is Map ? store.data.cfg['upd'] as Map : null);
 
 class UpdateScreen extends StatefulWidget {
   final bool auto; // сразу начать скачивание (из окна «Доступна новая версия»)
@@ -605,11 +608,12 @@ class _UpdateScreenState extends State<UpdateScreen> with WidgetsBindingObserver
     });
     try {
       final i = await fetchUpdateInfo(kUpdateUrl);
-      updateAvail.value = i.isNewerThan(kBuild) ? i : null;
+      final due = i.isNewerThan(kBuild) ? updDue(i) : null;
+      updateAvail.value = i.isNewerThan(kBuild) && due == null ? i : null;
       if (!mounted) return;
       setState(() {
         _info = updateAvail.value;
-        _status = _info == null ? 'У вас последняя версия.' : '';
+        _status = due != null ? txf('Новая версия придёт {0}.', [day(due)]) : (_info == null ? 'У вас последняя версия.' : '');
       });
       if (widget.auto && _info != null) {
         _busy = false;

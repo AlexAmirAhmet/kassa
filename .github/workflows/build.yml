@@ -133,7 +133,16 @@ jobs:
           rm -f /tmp/test.p12 /tmp/pass
           SHA=$(sha256sum "$APK" | cut -d' ' -f1)
           export SHA APK NOTES="$(git log -1 --pretty=%s)"
-          python3 -c 'import json,os; json.dump({"build":int(os.environ["BUILD"]),"name":"0.1."+os.environ["BUILD"],"apk":os.environ["APK"],"sha256":os.environ["SHA"],"notes":os.environ["NOTES"]},open("version.json","w"),ensure_ascii=False)'
+          # Частота обновлений (сборка 41): у каждой сборки время выхода, список последних — чтобы срок считался от первой новой.
+          ssh -p "$PORT" "deploy@$HOST" "cat updates/version.json" > old.json 2>/dev/null || echo '{}' > old.json
+          python3 -c 'import json,os,time
+          try: o=json.load(open("old.json"))
+          except Exception: o={}
+          rel=[r for r in o.get("rel",[]) if isinstance(r,list) and len(r)==2]
+          if not rel and o.get("build"): rel=[[int(o["build"]),int(o.get("t") or 0)]]
+          b=int(os.environ["BUILD"]); t=int(time.time()*1000)
+          rel=[r for r in rel if r[0]!=b]+[[b,t]]
+          json.dump({"build":b,"name":"0.1."+os.environ["BUILD"],"apk":os.environ["APK"],"sha256":os.environ["SHA"],"notes":os.environ["NOTES"],"t":t,"rel":rel[-30:]},open("version.json","w"),ensure_ascii=False)'
           scp -P "$PORT" -q "$APK" "deploy@$HOST:updates/"
           scp -P "$PORT" -q version.json "deploy@$HOST:updates/"
           scp -P "$PORT" -q ci/i.html "deploy@$HOST:updates/i.html"
