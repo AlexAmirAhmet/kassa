@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Демо</title>
+<style>:root{color-scheme:light dark}body{margin:0;background:light-dark(#f4f5f7,#0d0f13);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button{font:inherit}</style></head><body style="background:#0d0f13">
+<h2 class="sr-only">Демо тренажёра Vault для сотрудника: задания на настоящих экранах, «← Назад» внизу на каждом шаге, проверка записи.</h2>
+<style>
+#tz{all:initial;display:block;font-family:Roboto,system-ui,sans-serif;color:#ECECEC;max-width:400px;padding:8px}
+#tz *{box-sizing:border-box;font-family:inherit}
+#tz #tzP{position:relative;background:#0E0F12;border:1px solid #3A3C42;border-radius:22px;padding:12px 14px 16px;min-height:600px;overflow:hidden}
+#tz .edge{position:absolute;inset:0;pointer-events:none;border-radius:22px;box-shadow:inset 0 0 0 3px rgba(91,43,166,.55)}
+#tz .mu{font-size:12px;color:#9A9AA0;line-height:1.4}
+#tz .b{display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 10px;border:1px solid #3A3C42;border-radius:14px;font-size:15px;color:#ECECEC;cursor:pointer}
+#tz .b.p{border-color:#8AA8FF;color:#8AA8FF}
+#tz .row{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid #3A3C42;border-radius:12px;margin-top:8px;cursor:pointer;font-size:15px}
+#tz .ch{display:inline-block;padding:8px 12px;border:1px solid #3A3C42;border-radius:16px;font-size:13px;color:#CFCFD4;margin:0 6px 6px 0;cursor:pointer}
+#tz .ch.on{border-color:#8AA8FF;color:#8AA8FF}
+#tz .lbl{font-size:12px;color:#9A9AA0;margin:12px 0 5px}
+#tz input{all:unset;box-sizing:border-box;width:100%;border:1px solid #3A3C42;border-radius:10px;padding:10px 11px;font-size:15px;color:#ECECEC}
+#tz .tile{flex:1;border:1px solid #3A3C42;border-radius:14px;padding:10px 12px}
+#tz .bar{border:1px solid #5B2BA6;border-radius:12px;padding:9px 11px;margin-bottom:12px;background:#17131F}
+#tz .ok{border:1px solid #2F6B45;border-radius:12px;padding:10px 12px;margin-top:12px}
+#tz .bad{background:#3B1A1A;border:1px solid #E24B4A;border-radius:12px;padding:10px 12px;color:#F7C1C1;font-size:13px;margin-top:12px}
+#tz .li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-top:1px solid #26282D;cursor:pointer}
+#tz .botr{display:flex;gap:8px;margin-top:14px}
+#tz .back{display:flex;align-items:center;gap:6px;padding:0 10px;min-height:50px;color:#8AA8FF;font-size:15px;cursor:pointer}
+#tz .save{flex:1;display:flex;align-items:center;justify-content:center;min-height:50px;border:1px solid #8AA8FF;border-radius:14px;font-size:15px;color:#8AA8FF;cursor:pointer}
+#tz .grab{width:36px;height:4px;border-radius:2px;background:#5A5C62;margin:0 auto 12px;cursor:pointer}
+</style>
+<div id="tz"><div id="tzP"><div class="edge"></div><div id="tzV"></div></div><div id="tzL" class="mu" style="margin-top:8px"></div></div>
+<script>
+(function(){
+var V=document.getElementById('tzV'),L=document.getElementById('tzL');
+var T=[
+{t:'Бензин для машины компании',task:'Вам выдали из сейфа 200 ман на бензин для машины компании, чек есть сразу. Запишите.',w:{dir:'out',opt:'work',chk:'now',from:'safe',amt:200,cur:'TMT',ctx:1},hint:'«Записать» → «Из кассы» → «Расходы компании» → «Чек сейчас», откуда — «Из сейфа».'},
+{t:'Себе в долг',task:'Вы берёте из сейфа 500 ман себе в долг, вернёте до пятницы. Запишите.',w:{dir:'out',opt:'self',amt:500,cur:'TMT'},hint:'Личные деньги: «Из кассы» → «Себе в долг».'},
+{t:'Вернул свой долг',task:'Вы брали в долг 50 $ и сегодня положили их в сейф. Запишите.',w:{dir:'in',opt:'debt',amt:50,cur:'USD'},hint:'Деньги пришли в сейф: «В кассу» → «Возвращаю свой долг».'},
+{t:'Чек принесу потом',task:'Взяли из сейфа 300 ман на запчасти, чек принесёте завтра. Запишите.',w:{dir:'out',opt:'work',chk:'later',from:'safe',amt:300,cur:'TMT',ctx:1},hint:'«Расходы компании» → «Чек потом».'},
+{t:'Сейф закрыт, занял у коллеги',task:'Сейф был закрыт. Мердан дал вам 150 ман на мойку машины компании, чек есть. Запишите.',w:{dir:'out',opt:'work',chk:'now',from:'col',lent:'Мердан',amt:150,cur:'TMT',ctx:1},hint:'Из сейфа не брали: «Откуда деньги» → «Занял у коллеги» → Мердан.'},
+{t:'Вернул остаток',task:'С 300 ман на запчасти потратили 260. Остаток 40 ман положили в сейф. Запишите.',w:{dir:'in',opt:'left',amt:40,cur:'TMT'},hint:'«В кассу» → «Остаток с работы».'}];
+var MORE=['Зарплата / месячный лимит','На обмен и «С обмена»','Для другого','«Подтверждаю: получил»','Диктофон → «Дооформить»','Ответ на «На уточнение»','«Просьба исправить»','Обращение к администратору'];
+var OUT=[['work','Расходы компании','⌂'],['exch','На обмен','⇄'],['other','Для другого','☺'],['sal','Зарплата','₼'],['self','Себе в долг','☻']];
+var IN=[['rev','Выручка','▤'],['exch','С обмена','⇄'],['left','Остаток с работы','↶'],['debt','Возвращаю свой долг','▣'],['oth','Другое','…']];
+var S={scr:'menu',i:0,res:{},f:{},hint:false,verdict:null,sheet:null};
+function cur(c){return c==='USD'?'$':'ман'}
+function ch(k,v,t){return '<span class="ch'+(S.f[k]===v?' on':'')+'" data-k="'+k+'" data-v="'+v+'">'+t+'</span>'}
+function back(){return '<span class="back" data-a="back"><span style="font-size:18px">←</span>Назад</span>'}
+function bar(){var s=T[S.i];return '<div class="bar"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:12px;color:#B9A2E8">Тренажёр · задание '+(S.i+1)+' из '+T.length+'</span><span style="font-size:12px;color:#B9A2E8;cursor:pointer" data-a="menu">Выйти</span></div><div style="font-size:14px;margin-top:4px;line-height:1.4">'+s.task+'</div>'+(S.hint?'<div class="mu" style="margin-top:4px;color:#CFCFD4">Подсказка: '+s.hint+'</div>':'<div style="font-size:12px;color:#B9A2E8;margin-top:4px;cursor:pointer;text-decoration:underline" data-a="hint">Подсказка</div>')+'</div>'}
+function menu(){var n=0;for(var k in S.res)if(S.res[k])n++;
+var h='<div style="font-size:20px;font-weight:500">Тренажёр</div><div class="mu">Сотрудник · Демо · ничего не уходит в учёт</div><div class="mu" style="margin:10px 0 2px">Пройдено '+n+' из '+T.length+'</div>';
+h+=T.map(function(s,i){return '<div class="li" data-go="'+i+'"><span style="font-size:15px">'+(i+1)+'. '+s.t+'</span>'+(S.res[i]?'<span style="color:#6CCB8A;font-size:13px">пройдено</span>':(S.res[i]===false?'<span style="color:#F09595;font-size:13px">ошибка</span>':'<span class="mu">не пройдено</span>'))+'</div>'}).join('');
+h+=MORE.map(function(t,i){return '<div class="li" style="cursor:default"><span style="font-size:15px;color:#CFCFD4">'+(T.length+i+1)+'. '+t+'</span><span class="mu">в приложении</span></div>'}).join('');
+h+='<div class="b p" style="margin-top:14px" data-a="start">'+(n?'Продолжить':'Начать')+'</div>';V.innerHTML=h}
+function sheet(inner){return '<div style="margin:14px -14px -16px;padding:10px 14px 14px;border-top:1px solid #3A3C42;border-radius:18px 18px 0 0;background:#17181C"><div class="grab" data-a="close"></div>'+inner+'<div class="botr">'+back()+'</div></div>'}
+function home(){
+var h=bar()+'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><div><div style="font-size:20px;font-weight:500">Вепа</div><div class="mu">Сотрудник</div></div><span class="ch" style="margin:0;color:#B9A2E8;border-color:#5B2BA6">Демо</span></div>';
+h+='<div style="display:flex;gap:8px"><div class="tile"><div class="mu">Мой долг</div><div style="font-size:19px">50 $</div></div><div class="tile"><div class="mu">Подотчёт</div><div style="font-size:19px">нет</div></div></div>';
+h+='<div style="display:flex;gap:8px;margin-top:14px"><div class="b" style="flex:1"><span style="color:#8AA8FF">●</span>Диктофон</div><div class="b" style="flex:1" data-a="write">+ Записать</div></div>';
+h+='<div style="font-size:16px;margin:16px 0 4px">Мои операции</div><div class="li" style="cursor:default"><span style="font-size:14px">Из кассы · Расход компании</span><span style="font-size:14px">−300 ман</span></div><div class="mu">вчера · запчасти · по чеку 260</div>';
+if(S.sheet==='write')h+=sheet('<div style="font-size:22px;margin-bottom:12px">Записать</div><div style="display:flex;gap:8px"><div class="b" style="flex:1" data-dir="in"><span style="color:#4FBF7F">↙</span>В кассу</div><div class="b" style="flex:1" data-dir="out"><span style="color:#EF6B6B">↗</span>Из кассы</div></div>');
+if(S.sheet==='in'||S.sheet==='out'){var o=S.sheet==='in'?IN:OUT;h+=sheet('<div style="font-size:22px">'+(S.sheet==='in'?'В кассу':'Из кассы')+'</div><div class="mu">'+(S.sheet==='in'?'Откуда деньги':'Зачем берёте')+'</div>'+o.map(function(x){return '<div class="row" data-opt="'+x[0]+'"><span style="color:#8AA8FF;width:18px;text-align:center">'+x[2]+'</span>'+x[1]+'</div>'}).join(''))}
+V.innerHTML=h}
+function title(){var l=(S.f.dir==='in'?IN:OUT);for(var i=0;i<l.length;i++)if(l[i][0]===S.f.opt)return l[i][1];return ''}
+function form(){var f=S.f,h=bar()+'<div class="grab" data-a="close"></div><div style="font-size:22px">'+title()+'</div>';
+h+='<div class="lbl">Сумма</div><div style="display:flex;gap:8px;align-items:center"><div style="flex:1"><input id="tzA" inputmode="decimal" value="'+(f.amt||'')+'"></div>'+ch('cur','TMT','ман')+ch('cur','USD','$')+'</div>';
+if(f.opt==='work'){h+='<div style="margin-top:8px">'+ch('chk','now','Чек сейчас')+ch('chk','later','Чек потом')+'</div><div class="mu">'+(f.chk==='later'?'Подотчёт: висит на вас, пока не отчитаетесь чеком':'Сразу расход компании')+'</div>';
+h+='<div class="lbl">Откуда деньги</div>'+ch('from','safe','Из сейфа')+ch('from','col','Занял у коллеги, сейф был закрыт');
+if(f.from==='col')h+='<div class="lbl">У кого заняли</div>'+['Мердан','Азамат','Довлет'].map(function(x){return ch('lent',x,x)}).join('');
+else h+='<div class="mu">В сейфе сейчас: 1 200 ман</div>'}
+if(f.opt==='self')h+='<div class="li" style="cursor:default"><span class="mu">Верну до</span><span>02.01.2027</span></div><div class="mu">Мой долг сейчас: 50 $</div>';
+if(f.opt==='debt')h+='<div class="mu" style="margin-top:6px">Мой долг сейчас: 50 $</div><div class="b" style="margin-top:8px;font-size:14px" data-a="all">Вернуть всё · 50 $</div>';
+if(f.opt==='left')h+='<div class="lbl">К какому расходу</div><div class="row" style="cursor:default;border-color:#8AA8FF">Запчасти · вчера<span class="mu" style="margin-left:auto">осталось 40 ман</span></div>';
+if(f.opt!=='debt'&&f.opt!=='left')h+='<div class="lbl">Контекст</div><input id="tzC" placeholder="'+(f.opt==='work'?'на что ушли деньги':'по желанию')+'" value="'+(f.ctx||'').replace(/"/g,'&quot;')+'">';
+if(S.verdict){var v=S.verdict;h+=v.ok?'<div class="ok"><div style="color:#6CCB8A;font-weight:500">Верно</div><div style="font-size:13px;color:#CFCFD4;margin-top:2px">Так запись и попадёт в Vault: '+v.what+'</div></div><div class="b p" style="margin-top:10px" data-a="next">'+(S.i<T.length-1?'Следующее задание':'Итог')+'</div>':'<div class="bad"><div style="font-weight:500;margin-bottom:4px">Не совсем так</div>'+v.err.map(function(e){return '<div>· '+e+'</div>'}).join('')+'</div><div class="b" style="margin-top:10px" data-a="again">Начать задание заново</div>'}
+else h+='<div class="botr">'+back()+'<span class="save" data-a="save">Записать</span></div>';
+V.innerHTML=h}
+function result(){var n=0;for(var k in S.res)if(S.res[k])n++;
+V.innerHTML='<div style="font-size:20px;font-weight:500">Итог</div><div style="font-size:34px;margin-top:6px">'+n+' из '+T.length+'</div><div class="mu">заданий пройдено</div>'+T.map(function(s,i){return '<div class="li" style="cursor:default"><span style="font-size:15px">'+(i+1)+'. '+s.t+'</span>'+(S.res[i]?'<span style="color:#6CCB8A;font-size:13px">пройдено</span>':'<span class="mu">не пройдено</span>')+'</div>'}).join('')+'<div class="mu" style="margin-top:12px">Результат увидит администратор: Ещё → Тренажёр → кто прошёл.</div><div class="b p" style="margin-top:12px" data-a="menu">К заданиям</div>'}
+function draw(){({menu:menu,home:home,form:form,result:result})[S.scr]()}
+function keep(){var a=document.getElementById('tzA'),c=document.getElementById('tzC');if(a)S.f.amt=a.value.trim();if(c)S.f.ctx=c.value.trim()}
+function check(){keep();var w=T[S.i].w,f=S.f,e=[],n=parseFloat(String(f.amt||'').replace(',','.'))||0;
+if(f.dir!==w.dir)e.push(w.dir==='out'?'Деньги ушли из сейфа — нужен раздел «Из кассы»':'Деньги пришли в сейф — нужен раздел «В кассу»');
+else if(f.opt!==w.opt){var l=(w.dir==='in'?IN:OUT),nm='';l.forEach(function(x){if(x[0]===w.opt)nm=x[1]});e.push('Выбрано «'+title()+'», а здесь подходит «'+nm+'»')}
+else{if(w.chk&&f.chk!==w.chk)e.push(w.chk==='later'?'Чека ещё нет — нужно «Чек потом»':'Чек есть — нужно «Чек сейчас»');
+if(w.from&&f.from!==w.from)e.push(w.from==='col'?'Из сейфа не брали — «Откуда деньги» → «Занял у коллеги»':'Деньги взяли из сейфа — «Откуда деньги» → «Из сейфа»');
+if(w.lent&&f.from==='col'&&f.lent!==w.lent)e.push('У кого заняли: в задании — '+w.lent);
+if(w.ctx&&!f.ctx)e.push('Контекст: напишите, на что ушли деньги')}
+if(n!==w.amt)e.push('Сумма: в задании '+w.amt+' '+cur(w.cur));
+if(f.cur!==w.cur)e.push('Валюта: в задании '+cur(w.cur));
+if(e.length){S.verdict={ok:false,err:e};if(S.res[S.i]!==true)S.res[S.i]=false;L.textContent='Ошибок: '+e.length}
+else{S.res[S.i]=true;S.verdict={ok:true,what:(w.dir==='out'?'«Из кассы · ':'«В кассу · ')+title()+'» '+(w.dir==='out'?'−':'+')+w.amt+' '+cur(w.cur)+(w.from==='col'?', сейф не меняется, Мердан подтвердит «Да, я дал»':'')+'.'};L.textContent='Верно'}
+draw()}
+function startTask(i){S.i=i;S.f={};S.sheet=null;S.hint=false;S.verdict=null;S.scr='home';draw()}
+function act(t){var d=t.dataset;
+if(d.go!=null)return startTask(+d.go);
+if(d.dir){S.sheet=d.dir;S.f={dir:d.dir};draw();return}
+if(d.opt){S.f.opt=d.opt;S.f.cur='TMT';S.f.chk='now';S.f.from='safe';S.sheet=null;S.scr='form';draw();return}
+if(d.k){keep();S.f[d.k]=d.v;draw();return}
+var a=d.a;
+if(a==='menu'){S.scr='menu';draw()}else if(a==='start'){var j=0;while(j<T.length&&S.res[j])j++;if(j>=T.length){S.scr='result';draw()}else startTask(j)}
+else if(a==='hint'){keep();S.hint=true;draw()}else if(a==='write'){S.sheet='write';draw()}
+else if(a==='close'){S.sheet=null;S.scr='home';S.f={};draw()}
+else if(a==='back'){if(S.scr==='form'){S.scr='home';S.sheet=S.f.dir;S.f={dir:S.f.dir}}else if(S.sheet==='in'||S.sheet==='out')S.sheet='write';else S.sheet=null;draw()}
+else if(a==='all'){S.f.amt='50';S.f.cur='USD';draw()}else if(a==='save')check()
+else if(a==='again')startTask(S.i);else if(a==='next'){if(S.i<T.length-1)startTask(S.i+1);else{S.scr='result';draw()}}}
+V.addEventListener('click',function(e){var t=e.target.closest('[data-go],[data-dir],[data-opt],[data-k],[data-a]');if(t)act(t)});
+draw();
+})();
+</script>
+</body></html>

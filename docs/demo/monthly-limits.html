@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Демо</title>
+<style>:root{color-scheme:light dark}body{margin:0;background:light-dark(#f4f5f7,#0d0f13);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button{font:inherit}</style></head><body style="background:#0d0f13">
+<h2 class="sr-only">Демо Vault: месячные лимиты, которые CEO ставит сам; подсказка сотруднику при записи; как баланс переходит по месяцам.</h2>
+<style>
+#lm{all:initial;display:block;font-family:Roboto,system-ui,sans-serif;color:#ECECEC;max-width:400px;padding:8px}
+#lm *{box-sizing:border-box;font-family:inherit}
+#lm .sw{display:flex;gap:6px;margin-bottom:10px}
+#lm .t{flex:1;text-align:center;padding:9px 0;border:1px solid #3A3C42;border-radius:10px;font-size:13px;color:#ECECEC;background:#0E0F12;cursor:pointer}
+#lm .t[aria-pressed="true"]{border-color:#8AA8FF;color:#8AA8FF}
+#lm .ph{background:#0E0F12;border:1px solid #3A3C42;border-radius:22px;padding:14px;min-height:540px;position:relative;overflow:hidden}
+#lm .mu{font-size:12px;color:#9A9AA0;line-height:1.4}
+#lm .r{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:13px 0;border-bottom:1px solid #26282D;cursor:pointer}
+#lm .lbl{font-size:12px;color:#9A9AA0;margin:12px 0 5px}
+#lm input{all:unset;box-sizing:border-box;width:100%;border:1px solid #3A3C42;border-radius:10px;padding:10px 11px;font-size:16px;color:#ECECEC;background:#0E0F12}
+#lm .ch{display:inline-block;padding:7px 11px;border:1px solid #3A3C42;border-radius:16px;font-size:13px;color:#CFCFD4;margin:0 6px 6px 0;cursor:pointer}
+#lm .ch.on{border-color:#8AA8FF;color:#8AA8FF}
+#lm .sheet{position:absolute;left:0;right:0;bottom:0;background:#17181C;border-top:1px solid #3A3C42;border-radius:20px 20px 0 0;padding:8px 14px 16px}
+#lm .grab{width:36px;height:4px;border-radius:2px;background:#5A5C62;margin:0 auto 12px}
+#lm .bot{display:flex;gap:8px;margin-top:14px}
+#lm .back{display:flex;align-items:center;gap:6px;padding:0 10px;min-height:50px;color:#8AA8FF;font-size:15px;cursor:pointer}
+#lm .save{flex:1;display:flex;align-items:center;justify-content:center;min-height:50px;border:1px solid #8AA8FF;border-radius:14px;font-size:15px;color:#8AA8FF;cursor:pointer}
+#lm .warn{border:1px solid #C98A1A;border-radius:12px;padding:10px 12px;color:#F2C46B;font-size:13px;margin-top:10px}
+#lm .card{border:1px solid #3A3C42;border-radius:14px;padding:10px 12px;background:#17181C;margin-top:8px}
+</style>
+<div id="lm">
+<div class="sw"><div class="t" data-tab="ceo">CEO · Лимиты</div><div class="t" data-tab="emp">Сотрудник берёт</div><div class="t" data-tab="calc">Как считается</div></div>
+<div class="ph" id="lmV"></div>
+<div id="lmL" class="mu" style="margin-top:8px"></div>
+</div>
+<script>
+(function(){
+var V=document.getElementById('lmV'),L=document.getElementById('lmL'),R=document.getElementById('lm');
+var P=[{n:'Сердар',lim:750,bal:150,from:'Январь 2027'},{n:'Мердан',lim:750,bal:-250,from:'Январь 2027'},{n:'Азамат',lim:null,bal:0,from:'Январь 2027'}];
+var S={tab:'ceo',edit:null,f:{},amt:'600'};
+function money(v){return (v<0?'−':'')+Math.abs(Math.round(v)).toLocaleString('ru-RU').replace(/\u00a0/g,' ')+' $'}
+function balTxt(p){if(p.lim==null)return '<span class="mu">не задан</span>';return p.bal<0?'<span style="color:#F09595">долг '+money(-p.bal)+'</span>':'<span>баланс +'+money(p.bal)+'</span>'}
+function ceo(){
+var h='<div style="font-size:20px;font-weight:500">Месячные лимиты</div><div class="mu" style="margin-bottom:6px">Вместо зарплаты. 1-го числа каждому на баланс приходит его лимит, всё взятое «себе» списывается. Видите и меняете только вы.</div>';
+h+=P.map(function(p,i){return '<div class="r" data-e="'+i+'"><div><div style="font-size:16px">'+p.n+'</div><div class="mu">'+(p.lim==null?'лимит не задан':'месячный лимит '+money(p.lim)+' · считаем с '+p.from.toLowerCase())+'</div></div><div style="text-align:right;font-size:14px">'+balTxt(p)+'<div class="mu" style="color:#8AA8FF">'+(p.lim==null?'Задать ›':'Изменить ›')+'</div></div></div>'}).join('');
+h+='<div class="mu" style="margin-top:12px">Менеджер и сотрудники окон про лимиты не видят — только цифры «лимит · баланс» в карточках и отчётах.</div>';
+if(S.edit!=null){var p=P[S.edit],f=S.f;
+h+='<div class="sheet"><div class="grab"></div><div style="font-size:22px">Лимит · '+p.n+'</div><div class="lbl">Сколько в месяц, $</div><input id="lmA" inputmode="decimal" value="'+f.lim+'">';
+h+='<div class="lbl">С какого месяца считать</div>'+['Декабрь 2026','Январь 2027'].map(function(m){return '<span class="ch'+(f.from===m?' on':'')+'" data-m="'+m+'">'+m+'</span>'}).join('');
+h+='<div class="lbl">Стартовый баланс, $</div><input id="lmB" inputmode="decimal" value="'+f.bal+'"><div class="mu" style="margin-top:4px">0 — начинаем с чистого листа. Плюс — остаток с прошлого месяца, минус — уже взятое сверх (долг).</div><div id="lmE" class="mu" style="color:#F09595;margin-top:4px"></div>';
+h+='<div class="bot"><span class="back" data-a="back"><span style="font-size:18px">←</span>Назад</span><span class="save" data-a="save">Сохранить</span></div></div>'}
+V.innerHTML=h}
+function emp(){
+var n=parseFloat(String(S.amt).replace(',','.'))||0,bal=750,after=bal-n;
+var h='<div style="font-size:20px;font-weight:500">Себе</div><div class="mu">Сердар · сотрудник</div><div class="card"><div class="mu">Месячный лимит 750 $</div><div style="font-size:18px;margin-top:2px">баланс +750 $</div></div>';
+h+='<div class="lbl">Сумма</div><div style="display:flex;gap:8px;align-items:center"><div style="flex:1"><input id="lmS" inputmode="decimal" value="'+S.amt+'"></div><span class="ch on">$</span><span class="ch">ман</span></div>';
+h+='<div class="mu" style="margin-top:6px">После записи: '+(after>=0?'баланс +'+money(after):'баланс 0 $, долг '+money(-after))+'</div>';
+if(after<0)h+='<div class="warn">Вы в зоне превышения лимита: '+money(-after)+' станет долгом. Его покроет лимит следующего месяца или верните раньше: «В кассу» → «Возвращаю свой долг».</div>';
+h+='<div class="lbl">Контекст</div><input placeholder="по желанию"><div class="bot"><span class="back"><span style="font-size:18px">←</span>Назад</span><span class="save">Записать</span></div>';
+h+='<div class="mu" style="margin-top:12px">Попробуйте ввести 1000 — появится предупреждение. Его видит только сам человек.</div>';
+V.innerHTML=h;
+var i=document.getElementById('lmS');i.oninput=function(){S.amt=i.value;var pos=i.selectionStart;emp();var j=document.getElementById('lmS');j.focus();j.setSelectionRange(pos,pos)}}
+function calc(){
+var rows=[['1 января','+ лимит 750 $','750 $',0],['январь','взял себе 600 $','150 $',0],['1 февраля','+ лимит 750 $','900 $',0],['февраль','взял себе 1 150 $','долг 250 $',1],['1 марта','+ лимит 750 $','500 $',0]];
+var h='<div style="font-size:20px;font-weight:500">Как считается</div><div class="mu">Пример: лимит 750 $ в месяц</div>';
+h+=rows.map(function(r){return '<div class="r" style="cursor:default"><div><div style="font-size:15px">'+r[0]+'</div><div class="mu">'+r[1]+'</div></div><div style="font-size:16px;'+(r[3]?'color:#F09595':'')+'">'+r[2]+'</div></div>'}).join('');
+h+='<div class="mu" style="margin-top:12px;line-height:1.5">· Остаток переходит на следующий месяц.<br>· Перебор — долг, его сам покрывает новый лимит.<br>· Манаты списываются в $ по курсу дня выдачи.<br>· В Excel: в пределах баланса — «Заработная плата», сверх — «Долг сверх лимита».</div>';
+V.innerHTML=h}
+function draw(){R.querySelectorAll('[data-tab]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.tab===S.tab)});({ceo:ceo,emp:emp,calc:calc})[S.tab]()}
+function keep(){var a=document.getElementById('lmA'),b=document.getElementById('lmB');if(a)S.f.lim=a.value;if(b)S.f.bal=b.value}
+R.addEventListener('click',function(e){var t=e.target.closest('[data-tab],[data-e],[data-m],[data-a]');if(!t)return;var d=t.dataset;
+if(d.tab){S.tab=d.tab;S.edit=null;L.textContent='';draw();return}
+if(d.e!=null){var p=P[+d.e];S.edit=+d.e;S.f={lim:p.lim==null?'':String(p.lim),bal:String(p.bal),from:p.from};draw();return}
+if(d.m){keep();S.f.from=d.m;draw();return}
+if(d.a==='back'){S.edit=null;draw();return}
+if(d.a==='save'){keep();var v=parseFloat(String(S.f.lim).replace(',','.')),b=parseFloat(String(S.f.bal||'0').replace(',','.'));if(!(v>0)){document.getElementById('lmE').textContent='Введите сумму в месяц';return}if(isNaN(b)){document.getElementById('lmE').textContent='Стартовый баланс — число, можно 0';return}
+var p=P[S.edit];p.lim=v;p.bal=b;p.from=S.f.from;L.textContent='Сохранено: '+p.n+' — '+money(v)+' в месяц';S.edit=null;draw()}});
+draw();
+})();
+</script>
+</body></html>
