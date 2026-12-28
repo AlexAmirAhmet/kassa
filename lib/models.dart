@@ -815,7 +815,8 @@ class AppData {
     if (p == null || !hasMl(id)) return [];
     final r = rates();
     final start = _ymStart(p.mlFrom!);
-    final list = act.where((o) => o.owner == id && o.t >= start && ((o.type == T.take && o.pur == 'Личное') || o.type == T.ret)).toList()
+    final until = now ?? 8640000000000000;
+    final list = act.where((o) => o.owner == id && o.t >= start && o.t <= until && ((o.type == T.take && o.pur == 'Личное') || o.type == T.ret)).toList()
       ..sort((a, b) => a.t.compareTo(b.t));
     var bal = p.mlStart, ym = p.mlFrom!;
     bal += p.ml!;
@@ -837,7 +838,7 @@ class AppData {
   double? mlBal(String id, {int? now}) {
     final p = person(id);
     if (p == null || !hasMl(id)) return null;
-    final steps = mlSteps(id);
+    final steps = mlSteps(id, now: now);
     var bal = steps.isEmpty ? p.mlStart + p.ml! : steps.last.$3;
     var ym = steps.isEmpty ? p.mlFrom! : _ym(steps.last.$1.t);
     if (steps.isEmpty) ym = p.mlFrom!;
