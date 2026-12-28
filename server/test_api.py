@@ -442,6 +442,28 @@ def main():
         except urllib.error.HTTPError as e:
             demo_ok = e.code == 403
         check('демо: сброс с пометкой демо отклонён', demo_ok)
+        # Тренажёр (сборка 41): итог задания принимается даже из демо, в учёт не попадает; список — только администратору.
+        def demo_call(path, body, t):
+            rq = urllib.request.Request(f'https://localhost:{PORT}{path}', data=json.dumps(body).encode(), method='POST')
+            rq.add_header('Content-Type', 'application/json')
+            rq.add_header('Authorization', 'Bearer ' + t)
+            rq.add_header('X-Demo', '1')
+            try:
+                with urllib.request.urlopen(rq, context=ctx, timeout=10) as rr:
+                    return rr.status, json.loads(rr.read())
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read() or b'{}')
+        st0, r0 = call('/api/sync', {'since': 0, 'docs': []}, tok['emp'])
+        st, r = demo_call('/api/trainer', {'task': 'e1', 'ok': True, 'role': 'employee'}, tok['emp'])
+        check('тренажёр: итог из демо принят', st == 200)
+        st, r = demo_call('/api/trainer', {'task': 'e1; drop', 'ok': True, 'role': 'employee'}, tok['emp'])
+        check('тренажёр: странное имя задания отклонено', st == 400)
+        st, r = call('/api/trainer', {'list': True}, tok['emp'])
+        check('тренажёр: список сотруднику не виден', st == 403)
+        st, r = call('/api/trainer', {'list': True}, tok['adm'])
+        check('тренажёр: администратор видит, кто прошёл', st == 200 and any(x['task'] == 'e1' and x['ok'] for x in r['rows']))
+        st1, r1 = call('/api/sync', {'since': r0.get('seq', 0), 'docs': []}, tok['emp'])
+        check('тренажёр: в учёте ничего не изменилось', st1 == 200 and not r1.get('docs'))
         # «Занял у коллеги» (сборка 38): сейф не меняется, «да, я дал» ставит только коллега.
         st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['fm'])
         b0 = r.get('bal') or {}

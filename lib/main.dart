@@ -7,6 +7,8 @@ import 'i18n.dart';
 import 'models.dart';
 import 'store.dart';
 import 'sync.dart';
+import 'trainer.dart';
+import 'ui/trainer.dart';
 import 'update.dart';
 import 'ui/common.dart';
 import 'ui/contacts.dart';
@@ -28,6 +30,7 @@ Future<void> main() async {
   crashToSend = lastCrash;
   await loadLang();
   await loadTheme();
+  Store.onDemoWrite = trainer.onWrite;
   runApp(const KassaApp());
 }
 
@@ -152,7 +155,7 @@ class KassaApp extends StatelessWidget {
           final b = mq.viewPadding.bottom;
           if (child == null) return const SizedBox();
           // Крупный шрифт в настройках телефона: растим до 1,25, дальше — экраны не помещаются.
-          child = MediaQuery.withClampedTextScaling(minScaleFactor: 0.9, maxScaleFactor: 1.25, child: DemoEdges(child: child));
+          child = MediaQuery.withClampedTextScaling(minScaleFactor: 0.9, maxScaleFactor: 1.25, child: DemoEdges(child: TrainerBar(child: child)));
           if (b <= 0) return child;
           return ColoredBox(
             color: Theme.of(context).colorScheme.surfaceContainer,

@@ -37,6 +37,10 @@ class Store extends ChangeNotifier {
   /// Режим проверки: попытка что-то записать — окно «Это не ваша территория» (ставит интерфейс).
   static void Function()? onGuard;
 
+  /// Тренажёр: после каждой записи в демо (commit или ответ «сервера» демо-комнаты).
+  static void Function(String ev)? onDemoWrite;
+  void touch() => notifyListeners();
+
   /// Режим проверки остановил запись: форма не закрывается и не пишет «Записано», окно «Это не ваша территория» ждёт «Понятно».
   bool _blocked = false;
   Future<void> _commitW() async {
@@ -52,12 +56,19 @@ class Store extends ChangeNotifier {
     _demoPhotos = {...sync.photosUp};
     demo = true;
     apiDemo = true;
+    apiDemoAnswer = _demoAnswer;
     notifyListeners();
   }
 
   /// Ответы «сервера» внутри демо-комнаты: всё только в телефоне, на сервер ничего не уходит.
   bool _demoMcpOn = true;
   Future<Map<String, dynamic>> _demoAnswer(String path, Map<String, dynamic> b) async {
+    final r = await _demoAns(path, b);
+    onDemoWrite?.call(path);
+    return r;
+  }
+
+  Future<Map<String, dynamic>> _demoAns(String path, Map<String, dynamic> b) async {
     final id = 'demo${now()}';
     switch (path) {
       case '/api/invite':
@@ -218,6 +229,7 @@ class Store extends ChangeNotifier {
   Future<void> commit() async {
     if (demo) {
       notifyListeners();
+      onDemoWrite?.call('commit');
       return;
     }
     if (checking && (sync.dirty.isNotEmpty || sync.photosUp.isNotEmpty)) {

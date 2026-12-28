@@ -81,6 +81,8 @@ def init():
           at INTEGER NOT NULL, login TEXT NOT NULL, build TEXT NOT NULL, text TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS audit(
           at INTEGER NOT NULL, login TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS trainer(
+          at INTEGER NOT NULL, person TEXT NOT NULL, role TEXT NOT NULL, task TEXT NOT NULL, ok INTEGER NOT NULL);
         ''')
         c.execute("INSERT OR IGNORE INTO meta VALUES('seq','0')")
         c.execute("INSERT OR IGNORE INTO meta VALUES('epoch',?)", (secrets.token_hex(8),))
@@ -1491,6 +1493,30 @@ def api_crash(c, u, body):
 MCP_STATE = os.path.join(DATA, 'mcp-state')
 
 
+TRAIN_ROLES = ('employee', 'treasurer', 'ceo', 'admin')
+
+
+def api_trainer(c, u, body):
+    """Тренажёр (идёт в демо): человек присылает только итог задания; администратор видит, кто прошёл.
+    В учёт ничего не попадает: отдельная таблица, документы не меняются."""
+    if body.get('list'):
+        if u['role'] != 'admin':
+            raise ApiError(403, 'Только администратор')
+        rows = c.execute('SELECT at, person, role, task, ok FROM trainer ORDER BY at DESC LIMIT 5000').fetchall()
+        return {'rows': [{'t': a, 'p': p, 'role': r, 'task': t, 'ok': bool(k)} for a, p, r, t, k in rows]}
+    if u.get('real'):
+        raise ApiError(403, 'Режим проверки: только просмотр')
+    task = str(body.get('task') or '')[:16]
+    role = body.get('role')
+    if not task or not task.replace('_', '').isalnum() or role not in TRAIN_ROLES:
+        raise ApiError(400, 'Неверные данные')
+    n = c.execute('SELECT COUNT(*) FROM trainer WHERE person=? AND at>?', (u['person'], now_ms() - 24 * 3600 * 1000)).fetchone()[0]
+    if n >= 500:
+        raise ApiError(429, 'Слишком часто')
+    c.execute('INSERT INTO trainer VALUES(?,?,?,?,?)', (now_ms(), u['person'], role, task, 1 if body.get('ok') else 0))
+    return {'ok': True}
+
+
 def api_mcp(c, u, body):
     """Коннектор для Claude: ссылка, включён ли, последний запрос. Только администратор."""
     if u['role'] != 'admin' or u.get('real'):
@@ -1563,7 +1589,7 @@ def api_reset(c, u, body):
     return {'ok': True}
 
 
-DEMO_READS = ('/api/photo/get', '/api/xls/get', '/api/arch/get', '/api/users', '/api/online', '/api/backup/get', '/api/me')
+DEMO_READS = ('/api/photo/get', '/api/xls/get', '/api/arch/get', '/api/users', '/api/online', '/api/backup/get', '/api/me', '/api/trainer')
 
 
 class H(BaseHTTPRequestHandler):
@@ -1638,6 +1664,8 @@ class H(BaseHTTPRequestHandler):
                     res = api_push_reg(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')), body)
                 elif self.path == '/api/crash':
                     res = api_crash(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')), body)
+                elif self.path == '/api/trainer':
+                    res = api_trainer(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')), body)
                 elif self.path == '/api/mcp':
                     res = api_mcp(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')), body)
                 elif self.path == '/api/backup/get':

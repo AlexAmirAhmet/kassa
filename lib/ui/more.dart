@@ -17,6 +17,7 @@ import 'lock.dart';
 import 'roles.dart';
 import 'server.dart';
 import 'tabs.dart';
+import 'trainer.dart';
 import 'xls.dart';
 
 class MoreTab extends StatelessWidget {
@@ -42,6 +43,7 @@ class MoreTab extends StatelessWidget {
       item('Пользователи', 'Добавить, пригласить, отключить',
           store.loggedIn ? Scaffold(appBar: AppBar(), body: const AdminUsersTab(manager: true)) : const UsersScreen()),
       item('Лимиты', 'Сколько можно держать без согласия, в \$', const LimitsScreen()),
+      item('Тренажёр', 'Задания на настоящих экранах, в демо', const TrainerScreen()),
       item('Обращение к администратору', 'Ошибка, вопрос, предложение', const TicketsScreen()),
       item('Вход в приложение', 'Отпечаток пальца, запасной PIN', const LockSettingsScreen()),
       item('Сервер', store.loggedIn ? 'Вход: ${store.sync.login}' : 'Вход и синхронизация', const ServerScreen()),

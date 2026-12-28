@@ -21,6 +21,7 @@ import 'lock.dart';
 import 'more.dart';
 import 'op_form.dart';
 import 'server.dart';
+import 'trainer.dart';
 import 'voice.dart';
 import 'xls.dart';
 
@@ -257,6 +258,7 @@ class RoleMoreTab extends StatelessWidget {
             left: TwoLine(t, s),
             right: n > 0 ? Tx('$n', style: TextStyle(fontSize: 20, color: accent(context))) : Icon(Icons.chevron_right, color: muted(context)),
           ),
+        LineRow(onTap: () => push(context, const TrainerScreen()), left: const TwoLine('Тренажёр', 'Задания на настоящих экранах, в демо'), right: Icon(Icons.chevron_right, color: muted(context))),
         if (tickets) LineRow(onTap: () => push(context, const TicketsScreen()), left: const TwoLine('Обращение к администратору', 'Ошибка, вопрос, предложение'), right: Icon(Icons.chevron_right, color: muted(context))),
         LineRow(onTap: () => push(context, const LockSettingsScreen()), left: const TwoLine('Вход в приложение', 'Отпечаток пальца, запасной PIN'), right: Icon(Icons.chevron_right, color: muted(context))),
         LineRow(onTap: () => push(context, const ServerScreen()), left: TwoLine('Сервер', 'Вход: ${store.sync.login ?? ''}'), right: Icon(Icons.chevron_right, color: muted(context))),
