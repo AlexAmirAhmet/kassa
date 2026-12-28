@@ -28,7 +28,7 @@ Vault — учёт наличных главного сейфа. Каждое д
 - Вопрос или ошибка в приложении: Ещё → Обращение к администратору.
 - Связь (вкладка внизу): CEO, финансовый менеджер и администратор — кто онлайн (● онлайн — зелёным), звонок кнопкой «1» или «2», чат в WhatsApp или Telegram, imo. Это ваша записная книжка: «+» и правка у каждого человека, номера видите только вы, они хранятся в вашем аккаунте и не пропадут при смене телефона. Сначала там номера, которые внёс администратор.
 - Правила кассы: Ещё → Правила кассы. После обновления Vault один раз попросит прочитать их и нажать «Прочитал».
-- Сейф был закрыт и деньги на работу дал коллега: «Записать» → «Не себе» → «Беру» → «Для работы» → «Откуда деньги» → «Занял у коллеги» и выберите, у кого. Остаток сейфа не меняется, коллега подтверждает «Да, я дал», компания вернёт ему из сейфа (Займ в кассу → вернуть).
+- Сейф был закрыт и деньги на работу дал коллега: «Записать» → «Из кассы» → «Расходы компании» → «Откуда деньги» → «Занял у коллеги» и выберите, у кого. Остаток сейфа не меняется, коллега подтверждает «Да, я дал», компания вернёт ему из сейфа (Займ в кассу → вернуть).
 - Из сейфа нельзя записать больше, чем в нём есть: Vault покажет красное окно. Финансовый менеджер может записать только с причиной — её увидят CEO и администратор, администратору придёт уведомление.
 - Если после «Обновить» окно установки не открылось (бывает на Xiaomi), через 5 секунд появится «Установить через браузер».''',
     'employee': r'''## Сотрудник
@@ -138,7 +138,7 @@ Vault — baş seýfdäki nagt pulyň hasaby. Pulyň her hereketi şol bada tele
 - Sorag ýa-da programmadaky ýalňyşlyk: Ýene → Administratora ýüzlenme.
 - Habarlaşmak (aşakdaky bölüm): CEO, maliýe menejeri we administrator — kim onlaýn (● onlaýn — ýaşyl), «1» ýa-da «2» düwmesi bilen jaň, WhatsApp ýa-da Telegram-da söhbetdeşlik, imo. Bu siziň belgiler kitabyňyz: her adamyň ýanynda «+» we üýtgetmek bar, belgileri diňe siz görýärsiňiz, olar hasabyňyzda saklanýar we telefon çalşanyňyzda ýitmeýär. Ilki administratoryň giren belgileri durýar.
 - Kassanyň düzgünleri: Ýene → Kassanyň düzgünleri. Täzelenenden soň Vault olary bir gezek okamagy we «Okadym» basmagy sorar.
-- Seýf ýapyk bolup, iş üçin pully kärdeş beren bolsa: «Ýazmak» → «Özüme däl» → «Alýaryn» → «Iş üçin» → «Pul nireden» → «Kärdeşden karz aldym» we kimden saýlaň. Seýfiň galyndysy üýtgemeýär, kärdeş «Hawa, berdim» diýip tassyklaýar, kompaniýa ony seýfden gaýtarar.
+- Seýf ýapyk bolup, iş üçin pully kärdeş beren bolsa: «Ýaz» → «Kassadan» → «Kompaniýanyň çykdajylary» → «Pul nireden» → «Kärdeşden karz aldym» we kimden saýlaň. Seýfiň galyndysy üýtgemeýär, kärdeş «Hawa, berdim» diýip tassyklaýar, kompaniýa ony seýfden gaýtarar.
 - Seýfden onda baryndan köp ýazyp bolmaýar: Vault gyzyl penjire görkezer. Maliýe menejeri diňe sebäbi bilen ýazyp biler — ony CEO we administrator görer, administratora habar geler.
 - «Täzelemek» basandan soň gurnamak penjiresi açylmasa (Xiaomi-de bolýar), 5 sekuntdan «Brauzer arkaly gurnamak» peýda bolar.''',
     'employee': r'''## Işgär
@@ -248,7 +248,7 @@ Vault is the cash ledger of the main safe. Every money movement is recorded righ
 - A question or an app error: More → Request to administrator.
 - Contacts (tab at the bottom): CEO, Cash Manager and administrator — who is online (● online — green), a call with the «1» or «2» button, a chat in WhatsApp or Telegram, imo. This is your own address book: «+» and edit next to every person, only you see these numbers, they are kept in your account and are not lost when you change phones. At first it holds the numbers the administrator entered.
 - Cash desk rules: More → Cash desk rules. After the update Vault will ask once to read them and tap «I have read».
-- The safe was closed and a colleague gave money for work: «Record» → «Not for me» → «Take» → «For work» → «Where the money came from» → «Borrowed from a colleague» and choose who. The safe balance does not change, the colleague confirms «Yes, I gave it», the company returns it from the safe.
+- The safe was closed and a colleague gave money for work: «Record» → «From the cash desk» → «Company expenses» → «Where the money comes from» → «Borrowed from a colleague» and choose who. The safe balance does not change, the colleague confirms «Yes, I gave it», the company returns it from the safe.
 - You cannot record more from the safe than it holds: Vault shows a red window. The finance manager can record it only with a reason — the CEO and the administrator will see it, the administrator gets a notification.
 - If the install window did not open after «Update» (happens on Xiaomi), «Install via browser» appears after 5 seconds.''',
     'employee': r'''## Employee
@@ -358,7 +358,7 @@ Vault — bosh seyfdagi naqd pul hisobi. Pulning har bir harakati darhol telefon
 - Savol yoki ilovadagi xato: Yana → Administratorga murojaat.
 - Aloqa (pastdagi boʻlim): CEO, moliya menejeri va administrator — kim onlayn (● onlayn — yashil), «1» yoki «2» tugmasi bilan qoʻngʻiroq, WhatsApp yoki Telegram da chat, imo. Bu sizning daftaringiz: har bir odam yonida «+» va tahrir bor, raqamlarni faqat siz koʻrasiz, ular hisobingizda saqlanadi va telefon almashtirsangiz yoʻqolmaydi. Boshida administrator kiritgan raqamlar turadi.
 - Kassa qoidalari: Yana → Kassa qoidalari. Yangilangandan keyin Vault ularni bir marta o‘qib, «O‘qidim» ni bosishni so‘raydi.
-- Seyf yopiq bo‘lib, ish uchun pulni hamkasb bergan bo‘lsa: «Yozish» → «O‘zimga emas» → «Olaman» → «Ish uchun» → «Pul qayerdan» → «Hamkasbdan qarz oldim» va kimdan ekanini tanlang. Seyf qoldig‘i o‘zgarmaydi, hamkasb «Ha, berdim» deb tasdiqlaydi, kompaniya uni seyfdan qaytaradi.
+- Seyf yopiq bo‘lib, ish uchun pulni hamkasb bergan bo‘lsa: «Yozish» → «Kassadan» → «Kompaniya xarajatlari» → «Pul qayerdan» → «Hamkasbdan qarz oldim» va kimdan ekanini tanlang. Seyf qoldig‘i o‘zgarmaydi, hamkasb «Ha, berdim» deb tasdiqlaydi, kompaniya uni seyfdan qaytaradi.
 - Seyfdan undagidan ko‘p yozib bo‘lmaydi: Vault qizil oyna ko‘rsatadi. Moliya menejeri faqat sabab bilan yozishi mumkin — uni CEO va administrator ko‘radi, administratorga xabar keladi.
 - «Yangilash» dan keyin o‘rnatish oynasi ochilmasa (Xiaomi’da bo‘ladi), 5 soniyadan keyin «Brauzer orqali o‘rnatish» paydo bo‘ladi.''',
     'employee': r'''## Xodim
