@@ -442,6 +442,33 @@ def main():
         except urllib.error.HTTPError as e:
             demo_ok = e.code == 403
         check('демо: сброс с пометкой демо отклонён', demo_ok)
+        # Частота обновлений: менеджер не может поменять, администратор может
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'cfg', 'id': 'main', 'body': {'id': 'main', 'upd': {'d': 3}}}]}, tok['adm'])
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'cfg', 'id': 'main', 'body': {'id': 'main', 'upd': {'d': 0}}}]}, tok['fm'])
+        st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['emp'])
+        check('частота обновлений: ставит только администратор, видят все (и сотрудник)', st == 200 and (r.get('upd') or {}).get('d') == 3)
+        # Тренажёр (сборка 41): итог задания принимается даже из демо, в учёт не попадает; список — только администратору.
+        def demo_call(path, body, t):
+            rq = urllib.request.Request(f'https://localhost:{PORT}{path}', data=json.dumps(body).encode(), method='POST')
+            rq.add_header('Content-Type', 'application/json')
+            rq.add_header('Authorization', 'Bearer ' + t)
+            rq.add_header('X-Demo', '1')
+            try:
+                with urllib.request.urlopen(rq, context=ctx, timeout=10) as rr:
+                    return rr.status, json.loads(rr.read())
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read() or b'{}')
+        st0, r0 = call('/api/sync', {'since': 0, 'docs': []}, tok['emp'])
+        st, r = demo_call('/api/trainer', {'task': 'e1', 'ok': True, 'role': 'employee'}, tok['emp'])
+        check('тренажёр: итог из демо принят', st == 200)
+        st, r = demo_call('/api/trainer', {'task': 'e1; drop', 'ok': True, 'role': 'employee'}, tok['emp'])
+        check('тренажёр: странное имя задания отклонено', st == 400)
+        st, r = call('/api/trainer', {'list': True}, tok['emp'])
+        check('тренажёр: список сотруднику не виден', st == 403)
+        st, r = call('/api/trainer', {'list': True}, tok['adm'])
+        check('тренажёр: администратор видит, кто прошёл', st == 200 and any(x['task'] == 'e1' and x['ok'] for x in r['rows']))
+        st1, r1 = call('/api/sync', {'since': r0.get('seq', 0), 'docs': []}, tok['emp'])
+        check('тренажёр: в учёте ничего не изменилось', st1 == 200 and not r1.get('docs'))
         # «Занял у коллеги» (сборка 38): сейф не меняется, «да, я дал» ставит только коллега.
         st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['fm'])
         b0 = r.get('bal') or {}
@@ -476,6 +503,16 @@ def main():
         check('правила: сотрудник отметил «прочитал»', me and me[-1].get('rulesAck') == 1798400000000)
         st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'fm', 'body': {'id': 'fm', 'n': 'fm', 'rulesAck': 1798400000000}}]}, tok['emp'])
         check('правила: за другого отметить нельзя', {'kind': 'person', 'id': 'fm'} in r['rejected'])
+        # Месячный лимит (28.12): ставит только CEO
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'emp', 'body': {'id': 'emp', 'n': 'emp', 'ml': 750, 'mlFrom': 202701, 'mlStart': 0}}]}, tok['fm'])
+        me = [x['body'] for x in r['docs'] if x['kind'] == 'person' and x['id'] == 'emp']
+        check('месячный лимит: менеджер поставить не может', not me or not me[-1].get('ml'))
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'emp', 'body': {'id': 'emp', 'n': 'emp', 'ml': 750, 'mlFrom': 202701, 'mlStart': 150}}]}, tok['boss'])
+        me = [x['body'] for x in r['docs'] if x['kind'] == 'person' and x['id'] == 'emp']
+        check('месячный лимит: CEO ставит', me and me[-1].get('ml') == 750 and me[-1].get('mlFrom') == 202701 and me[-1].get('mlStart') == 150)
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'person', 'id': 'emp', 'body': {'id': 'emp', 'n': 'emp', 'ml': None}}]}, tok['boss'])
+        me = [x['body'] for x in r['docs'] if x['kind'] == 'person' and x['id'] == 'emp']
+        check('месячный лимит: CEO убирает', me and not me[-1].get('ml'))
         # сброс учёта
         st, _ = call('/api/reset', {'word': 'СБРОС'}, tok['fm'])
         check('сброс: не администратору нельзя', st == 403)
@@ -517,13 +554,19 @@ def main():
     ops_rows = [r[2] for r in sh['Операции']]
     check('отчёт: расход — по чеку, вернул остаток, остаток не вернули', any('по чеку' in x for x in ops_rows) and any('вернул остаток' in x for x in ops_rows) and any('остаток не вернули' in x for x in ops_rows))
     check('отчёт: возврат помечен ссылкой на расход', any('возврат остатка к расходу от' in x for x in ops_rows))
-    summ = [r for r in sh['Сводка'] if r[0] == 'ман'][0]
-    check('отчёт: возврат остатка не считается приходом; «занял у коллеги» сейф не менял, возврат коллеге — расход', summ[2] == 0 and summ[3] == -1650 - 3600 - 300)
+    sv = {r[0]: r for r in sh['Сводка']}
+    check('отчёт: «Сводка» — строки Было/Пришло/Ушло/Стало, колонки Манаты и Доллары', sh['Сводка'][0][1:3] == ['Манаты', 'Доллары'] and set(sv) >= {'Было', 'Пришло', 'Ушло', 'Стало'})
+    check('отчёт: возврат остатка не считается приходом; «занял у коллеги» сейф не менял, возврат коллеге — расход', sv['Пришло'][1] == 0 and sv['Ушло'][1] == -1650 - 3600 - 300)
+    check('отчёт: Было + Пришло + Ушло = Стало по каждой валюте', all(abs(sv['Было'][i] + sv['Пришло'][i] + sv['Ушло'][i] - sv['Стало'][i]) < 0.01 for i in (1, 2)))
+    oh = sh['Операции'][0]
+    check('отчёт: «Операции» — колонки «Манаты» и «Доллары» вместо «Сумма»/«Валюта»', oh[3:5] == ['Манаты', 'Доллары'] and 'Валюта' not in oh and 'Сумма' not in oh)
+    otot = sh['Операции'][-1]
+    check('отчёт: «Операции» — итог по каждой валюте', otot[0] == 'Итого' and isinstance(otot[3], (int, float)) and isinstance(otot[4], (int, float)))
     check('отчёт: «занял у коллеги» помечен', any('занял у fm, сейф был закрыт' in x for x in ops_rows))
     check('отчёт: займ и возврат строками в «Операции»', any('Займ в кассу · у Ахмет' in x for x in ops_rows) and any('Возврат займа · Ахмет' in x for x in ops_rows))
     ln = sh.get('Займы') or []
-    check('отчёт: лист «Займы» — займ, два возврата, осталось 1000 $', ln[1][1] == 'Ахмет' and ln[3][3] == 'возврат' and ln[3][7] == 1000)
-    check('отчёт: лист «Займы» — долг коллеге и возврат, осталось 0', any(r[3] == 'занял у коллеги, сейф был закрыт' for r in ln) and ln[-1][7] == 0)
+    check('отчёт: лист «Займы» — займ, два возврата, осталось 1000 $', ln[1][1] == 'Ахмет' and ln[3][3] == 'возврат' and ln[3][-1] == '1 000 $')
+    check('отчёт: лист «Займы» — долг коллеге и возврат, осталось 0', any(r[3] == 'занял у коллеги, сейф был закрыт' for r in ln) and ln[-1][-1] == '0 ман')
     check('«Из кассы»: «занял у коллеги» не попал, возврат коллеге попал', not any(r[3] == -300 and 'занял у' in r[2] for r in outs_all(sh)) and any(r[3] == -300 and 'Возврат займа' in r[2] for r in outs_all(sh)))
     names = names_all
     check('отчёт: листы «В кассу» и «Из кассы» после «Операций»', names[:4] == ['Сводка', 'Операции', 'В кассу', 'Из кассы'])
@@ -533,8 +576,24 @@ def main():
     check('«В кассу»: займ, не возврат остатка', any('Займ' in r[2] for r in ins) and not any('возврат остатка' in r[2] for r in ins))
     check('«Из кассы»: расход, возврат займа и возврат остатка', any(r[3] == -1800 for r in outs) and any('Возврат займа' in r[2] for r in outs) and any('возврат остатка' in r[2] for r in outs))
     tot_in = [r for r in sh2['В кассу'] if r and r[0] == 'Итого']
-    check('«В кассу»: итог по валюте', any(r[4] == '$' and r[3] == 2000 for r in tot_in))
+    check('«В кассу»: одна строка «Итого», доллары в своей колонке', len(tot_in) == 1 and tot_in[0][4] == 2000)
+    xb = ka.xlsx_bytes(list(sh.items()))
+    import zipfile as _z, io as _io
+    zz = _z.ZipFile(_io.BytesIO(xb))
+    sty = zz.read('xl/styles.xml').decode()
+    s1 = zz.read('xl/worksheets/sheet2.xml').decode()
+    check('Excel: все ячейки по центру и с переносом', sty.count('horizontal="center" vertical="center" wrapText="1"') == 7 and ' s="' in s1 and '<c r="A1" t="inlineStr" s="1">' in s1)
+    check('Excel: тысячи через разделитель', 'formatCode="#,##0"' in sty)
     shutil.rmtree(os.environ['KASSA_DATA'], ignore_errors=True)
+    # Месячный лимит: 750 в месяц с января, взял 600 → 150; февраль +750 = 900; взял 1150 → долг 250; март → 500
+    import datetime as _dt
+    ms = lambda y, m, d=10: int(_dt.datetime(y, m, d, tzinfo=ka.TZ).timestamp() * 1000)
+    pp = {'id': 'q', 'ml': 750, 'mlFrom': 202701, 'mlStart': 0}
+    oo = [{'id': 'a', 'type': 'take', 'pur': 'Личное', 'who': 'q', 't': ms(2027, 1), 'st': 'ok', 'amt': [{'c': 'USD', 'a': -600}]},
+          {'id': 'b', 'type': 'take', 'pur': 'Личное', 'who': 'q', 't': ms(2027, 2), 'st': 'ok', 'amt': [{'c': 'TMT', 'a': -18 * 1150}], 'rk': 18}]
+    steps, _ = ka.ml_steps(oo, pp)
+    check('лимит: январь 750 − 600 = 150', abs(steps['a'][1] - 150) < 0.01)
+    check('лимит: февраль 150 + 750 = 900, взял 1150 (манатами по курсу 18) → долг 250', abs(steps['b'][0] - 900) < 0.01 and abs(steps['b'][1] + 250) < 0.01)
     ev = ka.push_event
     check('событие: новая заявка', ev(None, {'st': 'pend'}) == 'new' and ev({'st': 'draft'}, {'st': 'pend'}) == 'new')
     check('событие: ответ на вопрос', ev({'st': 'query'}, {'st': 'pend'}) == 'answer')

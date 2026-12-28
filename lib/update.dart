@@ -17,8 +17,12 @@ class UpdateInfo {
   final String apk;
   final String sha256;
   final String notes;
+  final int t; // когда вышла сборка
+  final List<(int, int)> rel; // последние сборки: номер, время выхода
 
   const UpdateInfo({
+    this.t = 0,
+    this.rel = const [],
     required this.build,
     required this.name,
     required this.apk,
@@ -32,7 +36,20 @@ class UpdateInfo {
         apk: (j['apk'] ?? '').toString(),
         sha256: (j['sha256'] ?? '').toString(),
         notes: (j['notes'] ?? '').toString(),
+        t: (j['t'] as num?)?.toInt() ?? 0,
+        rel: [
+          for (final r in (j['rel'] as List? ?? const []))
+            if (r is List && r.length == 2 && r[0] is num && r[1] is num) ((r[0] as num).toInt(), (r[1] as num).toInt()),
+        ],
       );
+
+  /// Когда вышла первая сборка новее текущей: от неё считается срок «Частоты обновлений».
+  int firstNewT(int current) {
+    final ts = [for (final (b, t) in rel) if (b > current && t > 0) t];
+    if (ts.isEmpty) return t;
+    ts.sort();
+    return ts.first;
+  }
 
   bool isNewerThan(int current) => apk.isNotEmpty && build > current;
 
@@ -56,4 +73,18 @@ Future<UpdateInfo> fetchUpdateInfo(String base) async {
   } finally {
     client.close(force: true);
   }
+}
+
+/// Частота обновлений (сборка 41): администратор получает сразу; остальные — через d дней после выхода
+/// первой новой сборки, или сразу после «Отправить всем сейчас». null — можно обновляться, иначе — с какого времени.
+int? updateDueAt(UpdateInfo i, {required bool admin, required Map? upd, int? now, int current = kBuild}) {
+  if (admin || upd == null) return null;
+  final d = (upd['d'] as num?)?.toInt() ?? 0;
+  if (d <= 0) return null;
+  final first = i.firstNewT(current);
+  if (first <= 0) return null;
+  final force = (upd['now'] as num?)?.toInt() ?? 0;
+  if (force >= first) return null;
+  final due = first + d * 86400000;
+  return (now ?? DateTime.now().millisecondsSinceEpoch) >= due ? null : due;
 }

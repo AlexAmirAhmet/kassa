@@ -81,6 +81,8 @@ def init():
           at INTEGER NOT NULL, login TEXT NOT NULL, build TEXT NOT NULL, text TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS audit(
           at INTEGER NOT NULL, login TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS trainer(
+          at INTEGER NOT NULL, person TEXT NOT NULL, role TEXT NOT NULL, task TEXT NOT NULL, ok INTEGER NOT NULL);
         ''')
         c.execute("INSERT OR IGNORE INTO meta VALUES('seq','0')")
         c.execute("INSERT OR IGNORE INTO meta VALUES('epoch',?)", (secrets.token_hex(8),))
@@ -401,6 +403,54 @@ def clean_pcn(b, old):
     return {'id': b.get('id'), 't': int(b.get('t') or 0), 'm': out}
 
 
+ML_KEYS = ('ml', 'mlFrom', 'mlStart')
+
+
+def clean_ml(b):
+    """Месячный лимит (ставит CEO, 28.12): сколько $ в месяц, с какого месяца (ГГГГММ), стартовый баланс $."""
+    try:
+        ml = float(b.get('ml') or 0)
+        fr = int(b.get('mlFrom') or 0)
+        st = float(b.get('mlStart') or 0)
+    except (TypeError, ValueError):
+        return {k: None for k in ML_KEYS}
+    if ml <= 0 or not (200001 <= fr <= 210012) or not (1 <= fr % 100 <= 12):
+        return {k: None for k in ML_KEYS}
+    return {'ml': round(ml, 2), 'mlFrom': fr, 'mlStart': round(st, 2)}
+
+
+def ml_steps(ops, p, tmt_rate=None):
+    """Месячный лимит по шагам, как в приложении: {id записи: (баланс до, баланс после)} и итоговый баланс на сейчас.
+    1-го числа каждого месяца на баланс приходит лимит; «себе в долг» списывается (манаты — по курсу записи rk), «вернул долг» — прибавляется."""
+    ml, fr, st = p.get('ml'), p.get('mlFrom'), float(p.get('mlStart') or 0)
+    if not ml or not fr:
+        return {}, None
+    pid = p.get('id')
+    start = int(datetime(fr // 100, fr % 100, 1, tzinfo=TZ).timestamp() * 1000)
+    nxt = lambda ym: (ym // 100 + 1) * 100 + 1 if ym % 100 == 12 else ym + 1
+    ymof = lambda t: (lambda d: d.year * 100 + d.month)(datetime.fromtimestamp(t / 1000, TZ))
+    def owner(o):
+        return o.get('via') if o.get('via') and o.get('via') != o.get('who') and not o.get('ack') else o.get('who')
+    lst = sorted((o for o in ops if o.get('st') not in ('cancelled', 'fixwait') and owner(o) == pid and o.get('t', 0) >= start
+                  and ((o.get('type') == 'take' and o.get('pur') == 'Личное') or o.get('type') == 'ret')), key=lambda o: o.get('t', 0))
+    bal, ym, out = st + ml, fr, {}
+    for o in lst:
+        while ym < ymof(o.get('t', 0)):
+            ym, bal = nxt(ym), bal + ml
+        was = bal
+        for x in o.get('amt') or []:
+            k = 1.0 if x.get('c') == 'USD' else (o.get('rk') if x.get('c') == 'TMT' and o.get('rk') else (tmt_rate if x.get('c') == 'TMT' else None))
+            if k:
+                bal += float(x.get('a') or 0) / k
+        out[o['id']] = (was, bal)
+    cur = ymof(now_ms())
+    if cur < fr:
+        return out, st
+    while ym < cur:
+        ym, bal = nxt(ym), bal + ml
+    return out, round(bal, 2)
+
+
 def lent_ok(c, b, old, me):
     """«Занял у коллеги»: только расход «взял», коллега — живой человек и не сам взявший; «да, я дал» ставит только коллега."""
     lb = b.get('lentBy')
@@ -527,8 +577,10 @@ def allow(c, u, kind, did, b):
             if b.get('rights') in ROLES:
                 c.execute('UPDATE users SET role=? WHERE person=?', (b['rights'], did))
             if old:
-                b['lim'] = old.get('lim')  # лимиты и оклад ставит только CEO
+                b['lim'] = old.get('lim')  # лимиты, оклад и месячный лимит ставит только CEO
                 b['sal'] = old.get('sal')
+                for k in ML_KEYS:
+                    b[k] = old.get(k)
                 if did != me or not isinstance(b.get('rulesAck'), (int, float)):
                     b['rulesAck'] = old.get('rulesAck')  # «прочитал правила» ставит только сам человек
             else:
@@ -536,6 +588,8 @@ def allow(c, u, kind, did, b):
                 b['st'] = 'wait' if (get_doc(c, 'cfg', 'main') or {}).get('ceoApprove') else 'on'
                 b.pop('lim', None)
                 b.pop('sal', None)
+                for k in ML_KEYS:
+                    b.pop(k, None)
             return b
         if role == 'treasurer' and not old:
             # Финменеджер добавляет людей: всегда «Сотрудник», права выбирает администратор.
@@ -543,6 +597,8 @@ def allow(c, u, kind, did, b):
             b['st'] = 'wait' if (get_doc(c, 'cfg', 'main') or {}).get('ceoApprove') else 'on'
             b.pop('lim', None)
             b.pop('sal', None)
+            for k in ML_KEYS:
+                b.pop(k, None)
             b['cn'] = clean_cn(b.get('cn'))
             return b
         if not old:
@@ -558,6 +614,8 @@ def allow(c, u, kind, did, b):
             nb['lim'] = b.get('lim')
             sal = b.get('sal')
             nb['sal'] = {'c': str(sal.get('c'))[:8], 'a': float(sal.get('a') or 0)} if isinstance(sal, dict) and float(sal.get('a') or 0) > 0 else None
+            if 'ml' in b:  # старые версии приложения поле не знают — не затирать
+                nb.update(clean_ml(b))
             return nb
         if role == 'treasurer':
             if old.get('st') in ('on', 'off') and b.get('st') in ('on', 'off'):
@@ -599,6 +657,7 @@ def allow(c, u, kind, did, b):
             return None
         if role != 'admin':
             b['ceoApprove'] = (old or {}).get('ceoApprove', False)  # эту настройку меняет только администратор
+            b['upd'] = (old or {}).get('upd')  # частота обновлений — только администратор
             b['acct'] = (old or {}).get('acct')  # учётный курс — только CEO и администратор
         return b
     if kind == 'arch':
@@ -688,7 +747,8 @@ def api_sync(c, u, body):
     out = [d for d in out if visible(u, d['kind'], d['body'])]
     seq = int(c.execute("SELECT v FROM meta WHERE k='seq'").fetchone()[0])
     epoch = c.execute("SELECT v FROM meta WHERE k='epoch'").fetchone()[0]
-    return {'seq': seq, 'epoch': epoch, 'accepted': accepted, 'rejected': rejected, 'user': u, 'docs': out, 'bal': bal}
+    upd = (get_doc(c, 'cfg', 'main') or {}).get('upd')  # частота обновлений нужна всем, а настройки сотруднику не видны
+    return {'seq': seq, 'epoch': epoch, 'accepted': accepted, 'rejected': rejected, 'user': u, 'docs': out, 'bal': bal, 'upd': upd}
 
 
 PHOTO_ID = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
@@ -743,6 +803,22 @@ TNAMES = {'open': 'Стартовый остаток', 'take': 'из кассы'
           'loan': 'Займ в кассу', 'lret': 'Возврат займа'}
 STN = {'ok': 'подтверждено', 'self': 'самоподтверждение', 'pend': 'ждёт', 'query': 'на уточнении', 'draft': 'не оформлено', 'cancelled': 'отменено', 'fixwait': 'исправление ждёт CEO'}
 CURN = {'TMT': 'ман', 'USD': '$', 'RUB': '₽', 'EUR': '€'}
+CURW = {'TMT': 'Манаты', 'USD': 'Доллары', 'RUB': 'Рубли', 'EUR': 'Евро'}
+
+
+def _curs(ops):
+    """Колонки валют (просьба Мердана 28.12): всегда «Манаты» и «Доллары», другие — только если были."""
+    seen = {x.get('c') for o in ops for x in (o.get('amt') or []) + [o.get('spent') or {}, o.get('pa') or {}] if x.get('c')}
+    return ['TMT', 'USD'] + sorted(c for c in seen if c not in ('TMT', 'USD'))
+
+
+def _spread(curs, amts):
+    """Суммы записи по колонкам валют: обмен — в двух колонках, пусто — где этой валюты нет."""
+    m = {}
+    for x in amts or []:
+        if x.get('c'):
+            m[x['c']] = m.get(x['c'], 0) + float(x.get('a') or 0)
+    return [round(m[c], 2) if c in m else '' for c in curs]
 PURN = {'Личное': 'себе в долг', 'Расход компании': 'расходы компании', 'Обмен': 'на обмен'}  # слова «В кассу / Из кассы» (сборка 33)
 SRCN = {'Возврат': 'остаток с работы', 'Прочее': 'другое', 'Обмен': 'с обмена'}
 
@@ -760,18 +836,23 @@ def _sheet_xml(rows):
     out = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>']
     for i in range(max((len(r) for r in rows), default=1)):
-        w = max((len(str(r[i])) for r in rows if i < len(r)), default=8)
-        out.append(f'<col min="{i + 1}" max="{i + 1}" width="{min(60, max(9, w + 2))}" customWidth="1"/>')
+        w = max((len(f'{r[i]:,.0f}' if isinstance(r[i], (int, float)) and not isinstance(r[i], bool) else str(r[i])) for r in rows if i < len(r)), default=8)
+        out.append(f'<col min="{i + 1}" max="{i + 1}" width="{min(40, max(10, w + 3))}" customWidth="1"/>')
     out.append('</cols><sheetData>')
     for ri, r in enumerate(rows):
         out.append(f'<row r="{ri + 1}">')
         for ci, v in enumerate(r):
             ref = f'{_col(ci)}{ri + 1}'
-            st = ' s="1"' if ri == 0 else ''
+            # Всё по центру по горизонтали и вертикали, перенос текста, рамки (просьба Сердара 28.12).
+            # 0 текст · 1 заголовок · 2 целое · 3 дробное · 4 итог текст · 5 итог целое · 6 итог дробное
+            tot = bool(r) and r[0] in ('Итого', 'Стало', 'Месячный лимит')
             if isinstance(v, (int, float)) and not isinstance(v, bool):
-                out.append(f'<c r="{ref}"{st}><v>{round(v, 2)}</v></c>')
+                dec = abs(round(v, 2) - round(v)) > 0.004
+                st = 1 if ri == 0 else (5 + dec if tot else 2 + dec)
+                out.append(f'<c r="{ref}" s="{st}"><v>{round(v, 2)}</v></c>')
             else:
-                out.append(f'<c r="{ref}" t="inlineStr"{st}><is><t xml:space="preserve">{xesc(str(v))}</t></is></c>')
+                st = 1 if ri == 0 else (4 if tot else 0)
+                out.append(f'<c r="{ref}" t="inlineStr" s="{st}"><is><t xml:space="preserve">{xesc(str(v))}</t></is></c>')
         out.append('</row>')
     out.append('</sheetData></worksheet>')
     return ''.join(out)
@@ -790,7 +871,7 @@ def xlsx_bytes(sheets):
         z.writestr('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
                    + ''.join(f'<Relationship Id="rId{i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{i + 1}.xml"/>' for i in range(len(sheets)))
                    + f'<Relationship Id="rId{len(sheets) + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')
-        z.writestr('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>')
+        z.writestr('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0"/><numFmt numFmtId="165" formatCode="#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF1F5"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFC9CDD3"/></left><right style="thin"><color rgb="FFC9CDD3"/></right><top style="thin"><color rgb="FFC9CDD3"/></top><bottom style="thin"><color rgb="FFC9CDD3"/></bottom></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="165" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="164" fontId="1" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="165" fontId="1" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf></cellXfs></styleSheet>')
         for i, (_, rows) in enumerate(sheets):
             z.writestr(f'xl/worksheets/sheet{i + 1}.xml', _sheet_xml(rows))
     return buf.getvalue()
@@ -804,6 +885,8 @@ def report_sheets(c, s, e):
     ops = [b for (b,) in ((json.loads(r[0]),) for r in c.execute("SELECT body FROM docs WHERE kind='op'")) if b.get('st') not in ('cancelled', 'fixwait')]
     people = {b['id']: b for b in (json.loads(r[0]) for r in c.execute("SELECT body FROM docs WHERE kind='person'"))}
     nm = lambda i: (people.get(i) or {}).get('n') or ('Другая касса' if i == 'xsafe' else i)
+    tr = (((get_doc(c, 'cfg', 'main') or {}).get('rates') or {}).get('TMT') or {}).get('v')
+    mls = {pid: ml_steps(ops, p, tr) for pid, p in people.items() if p.get('ml')}  # месячные лимиты
     st, inn, out, end = {}, {}, {}, {}
     add = lambda m, k, a: m.__setitem__(k, m.get(k, 0) + a)
     for o in ops:
@@ -821,16 +904,19 @@ def report_sheets(c, s, e):
                     add(out, x['c'], x['a'])  # возврат остатка расхода — не приход, а уменьшение расхода
                 else:
                     add(inn if x['a'] * (-1 if o.get('rev') else 1) > 0 else out, x['c'], x['a'])
-    summary = [['Валюта', 'Было', 'Пришло', 'Ушло', 'Стало']] + [[CURN.get(k, k), st.get(k, 0), inn.get(k, 0), out.get(k, 0), end[k]] for k in sorted(end)]
     lst = sorted((o for o in ops if s <= o.get('t', 0) <= e and o.get('type') != 'open'), key=lambda o: o.get('t', 0))
+    curs = _curs(lst + [{'amt': [{'c': k, 'a': 0} for k in end]}])
+    cn = [CURW.get(k, k) for k in curs]
+    summary = [[''] + cn] + [[name] + [round(m.get(k, 0), 2) for k in curs] for name, m in (('Было', st), ('Пришло', inn), ('Ушло', out), ('Стало', end))]
     live = {o['id'] for o in ops}
     byid = {o['id']: o for o in ops}
     dm = lambda t: datetime.fromtimestamp(t / 1000, TZ).strftime('%d.%m')
-    rows = [['Дата', 'Кто', 'Операция', 'Сумма', 'Валюта', 'Статус', 'Комментарий']]
+    rows = [['Дата', 'Кто', 'Операция'] + cn + ['Статус', 'Комментарий']]
     # Отдельно приходы и расходы (обращение Мердана 27.12): те же правила, что в «Сводке».
-    in_rows = [['Дата', 'Кто', 'Откуда', 'Сумма', 'Валюта', 'Комментарий', 'Статус']]
-    out_rows = [['Дата', 'Кто', 'Зачем', 'Сумма', 'Валюта', 'Комментарий', 'Статус']]
-    in_tot, out_tot = {}, {}
+    in_rows = [['Дата', 'Кто', 'Откуда'] + cn + ['Комментарий', 'Статус']]
+    out_rows = [['Дата', 'Кто', 'Зачем'] + cn + ['Комментарий', 'Статус']]
+    in_tot, out_tot, op_tot = {}, {}, {}
+    sub = lambda txt, a, c: ['', '', txt] + _spread(curs, [{'c': c, 'a': a}]) + ['', '']
     took, now = {}, now_ms()
     for o in lst:
         ty = o.get('type')
@@ -852,6 +938,11 @@ def report_sheets(c, s, e):
                 what += f" · засчитано {round(abs(o['leq'].get('a', 0)), 2):g} {CURN.get(o['leq'].get('c'), o['leq'].get('c', ''))}"
         if o.get('lentBy'):
             what += ' · занял у ' + nm(o['lentBy']) + ', сейф был закрыт (сейф не менялся)'
+        stp = (mls.get(o.get('via') if o.get('via') and o.get('via') != o.get('who') and not o.get('ack') else o.get('who')) or ({}, None))[0].get(o['id'])
+        if stp and ty == 'take':
+            took = stp[0] - stp[1]
+            within = 0 if stp[0] <= 0 else min(stp[0], took)
+            what += f' · месячный лимит: заработная плата {round(within, 2):g} $' + (f', долг сверх лимита {round(took - within, 2):g} $' if took - within > 0.004 else '')
         if o.get('minusWhy'):
             what += ' · больше остатка: ' + str(o['minusWhy'])[:120]
         if o.get('rev'):
@@ -870,33 +961,34 @@ def report_sheets(c, s, e):
             stt = 'исправлено'
         note = ' · '.join(x for x in (o.get('note', ''), ('причина: ' + o['fixWhy']) if o.get('fixWhy') else '') if x)
         amts = o.get('amt') or ([o['spent']] if o.get('spent') else [o['pa']] if o.get('pa') else [])
-        for i, x in enumerate(amts or [{'c': '', 'a': 0}]):
-            rows.append([_fmt_t(o.get('t', 0)), nm(o.get('who', '')) if i == 0 else '', what if i == 0 else '', x.get('a', 0), CURN.get(x.get('c'), x.get('c', '')),
-                         stt if i == 0 else '', note if i == 0 else ''])
+        rows.append([_fmt_t(o.get('t', 0)), nm(o.get('who', '')), what] + _spread(curs, amts) + [stt, note])
+        if not o.get('legacy') and not o.get('lentBy'):
+            for x in o.get('amt') or []:
+                add(op_tot, x.get('c'), x.get('a', 0))
         if ty != 'exch' and not o.get('lentBy'):
             for x in o.get('amt') or []:
                 a = x.get('a', 0)
                 if not a:
                     continue
                 inflow = not (o.get('retOf') and not o.get('rev')) and a * (-1 if o.get('rev') else 1) > 0
-                (in_rows if inflow else out_rows).append([_fmt_t(o.get('t', 0)), nm(o.get('who', '')), what, a, CURN.get(x.get('c'), x.get('c', '')), note, stt])
+                (in_rows if inflow else out_rows).append([_fmt_t(o.get('t', 0)), nm(o.get('who', '')), what] + _spread(curs, [x]) + [note, stt])
                 add(in_tot if inflow else out_tot, x.get('c'), a)
         for it in o.get('items') or []:
-            rows.append(['', '', '  — ' + str(it.get('n', '')), it.get('a', 0), CURN.get((amts or [{}])[0].get('c'), ''), '', ''])
+            rows.append(sub('  — ' + str(it.get('n', '')), float(it.get('a') or 0), (amts or [{}])[0].get('c')))
         if ty == 'take' and o.get('pur') == 'Расход компании' and o.get('items') and amts:
-            cur = CURN.get(amts[0].get('c'), '')
+            cur = amts[0].get('c')
             took_a = abs(amts[0].get('a', 0))
             check = sum(float(it.get('a') or 0) for it in o['items'])
             rets = [r for r in ops if r.get('retOf') == o['id'] and not r.get('rev') and not (r.get('fixedBy') and r['fixedBy'] in live)]
             back = sum(abs(x.get('a', 0)) for r in rets for x in r.get('amt') or [])
-            rows.append(['', '', '  по чеку', check, cur, '', ''])
+            rows.append(sub('  по чеку', check, cur))
             for r in rets:
                 for x in r.get('amt') or []:
-                    rows.append(['', '', '  вернул остаток ' + dm(r.get('t', 0)), abs(x.get('a', 0)), cur, '', ''])
-            rows.append(['', '', '  расход компании', check, cur, '', ''])
+                    rows.append(sub('  вернул остаток ' + dm(r.get('t', 0)), abs(x.get('a', 0)), cur))
+            rows.append(sub('  расход компании', check, cur))
             left = took_a - check - back
             if left > 0.004:
-                rows.append(['', '', '  остаток не вернули', round(left, 2), cur, '', ''])
+                rows.append(sub('  остаток не вернули', round(left, 2), cur))
         if ty in ('take', 'sal'):
             for x in o.get('amt') or []:
                 took.setdefault(o.get('who'), {})
@@ -911,42 +1003,53 @@ def report_sheets(c, s, e):
                 add(adv.setdefault(w, {}), x['c'], -x['a'])
         if ty == 'rep' and o.get('spent'):
             add(adv.setdefault(w, {}), o['spent']['c'], -o['spent']['a'])
-    txt = lambda m: ', '.join(f"{round(a, 2):g} {CURN.get(k, k)}" for k, a in sorted((m or {}).items()) if abs(a) > 0.004)
-    ppl = [['Имя', 'Взял за период', 'Личный долг сейчас', 'Подотчёт сейчас']]
+    for pid, (_, bal) in mls.items():
+        debt[pid] = {'USD': -bal} if bal is not None and bal < -0.004 else {}  # месячный лимит: долг — только сверх баланса
+    cells = lambda m: [round(m[k], 2) if abs((m or {}).get(k, 0)) > 0.004 else '' for k in curs] if m else [''] * len(curs)
+    ppl = [['Имя'] + [f'Взял за период · {n}' for n in cn] + [f'Личный долг · {n}' for n in cn] + [f'Подотчёт · {n}' for n in cn]]
+    ptot = [0.0] * (3 * len(curs))
     for pid in sorted(set(took) | set(debt) | set(adv), key=nm):
-        r = [nm(pid), txt(took.get(pid)), txt(debt.get(pid)), txt(adv.get(pid))]
-        if any(r[1:]):
+        r = [nm(pid)] + cells(took.get(pid)) + cells(debt.get(pid)) + cells(adv.get(pid))
+        if any(v != '' for v in r[1:]):
             ppl.append(r)
-    for r, tot in ((in_rows, in_tot), (out_rows, out_tot)):
-        r.append([])
-        for k in sorted(tot):
-            r.append(['Итого', '', '', round(tot[k], 2), CURN.get(k, k), '', ''])
+            ptot = [a + (v if v != '' else 0) for a, v in zip(ptot, r[1:])]
+    if len(ppl) > 1:
+        ppl.append(['Итого'] + [round(v, 2) for v in ptot])
+    if mls:
+        # Месячные лимиты (ставит CEO): лимит, с какого месяца, баланс сейчас (плюс — остаток, минус — долг).
+        ppl += [[], ['Месячный лимит', 'В месяц, $', 'Считаем с', 'Баланс сейчас, $']]
+        for pid in sorted(mls, key=nm):
+            p = people[pid]
+            ppl.append([nm(pid), p.get('ml'), f"{p['mlFrom'] % 100:02d}.{p['mlFrom'] // 100}", mls[pid][1]])
+    for r, tot, n in ((rows, op_tot, 2), (in_rows, in_tot, 2), (out_rows, out_tot, 2)):
+        r.append(['Итого', '', ''] + [round(tot.get(k, 0), 2) for k in curs] + ['', ''])
     sheets = [('Сводка', summary), ('Операции', rows), ('В кассу', in_rows), ('Из кассы', out_rows), ('Люди', ppl)]
-    loans = loan_rows(ops, live, e, nm)
+    loans = loan_rows(ops, live, e, nm, curs)
     if len(loans) > 1:
         sheets.append(('Займы', loans))
     return sheets
 
 
-def loan_rows(ops, live, until, nm=lambda i: i):
+def loan_rows(ops, live, until, nm=lambda i: i, curs=('TMT', 'USD')):
     """Лист «Займы»: займы в кассу и возвраты отдельными строками, остаток на конец периода."""
     ok = lambda o: not o.get('rev') and not (o.get('fixedBy') and o['fixedBy'] in live) and o.get('t', 0) <= until
-    rows = [['Дата', 'У кого заняли', 'Кто договорился', 'Займ / возврат', 'Сумма', 'Валюта', 'Срок', 'Осталось вернуть']]
+    rows = [['Дата', 'У кого заняли', 'Кто договорился', 'Займ / возврат'] + [CURW.get(k, k) for k in curs] + ['Срок', 'Осталось вернуть']]
+    k0 = 4 + len(curs) + 1  # колонка «Осталось вернуть»
     for ln in sorted((o for o in ops if (o.get('type') == 'loan' or (o.get('type') == 'take' and o.get('lentBy'))) and ok(o)), key=lambda o: o.get('t', 0)):
         a = (ln.get('amt') or [{'c': '', 'a': 0}])[0]
-        cur = CURN.get(a.get('c'), a.get('c', ''))
         due = datetime.fromtimestamp(ln['due'] / 1000, TZ).strftime('%d.%m.%Y') if ln.get('due') else 'без срока'
         if ln.get('lentBy'):
-            rows.append([_fmt_t(ln.get('t', 0)), nm(ln['lentBy']), nm(ln.get('who', '')), 'занял у коллеги, сейф был закрыт', abs(a.get('a', 0)), cur, due, ''])
+            rows.append([_fmt_t(ln.get('t', 0)), nm(ln['lentBy']), nm(ln.get('who', '')), 'занял у коллеги, сейф был закрыт'] + _spread(curs, [{'c': a.get('c'), 'a': abs(a.get('a', 0))}]) + [due, ''])
         else:
-            rows.append([_fmt_t(ln.get('t', 0)), ln.get('lender', ''), ln.get('agreed', ''), 'займ', abs(a.get('a', 0)), cur, due, ''])
+            rows.append([_fmt_t(ln.get('t', 0)), ln.get('lender', ''), ln.get('agreed', ''), 'займ'] + _spread(curs, [{'c': a.get('c'), 'a': abs(a.get('a', 0))}]) + [due, ''])
         paid = 0.0
         for r in sorted((o for o in ops if o.get('type') == 'lret' and o.get('loanOf') == ln['id'] and ok(o)), key=lambda o: o.get('t', 0)):
             x = (r.get('amt') or [{'c': '', 'a': 0}])[0]
             q = r.get('leq') if r.get('leq') and r['leq'].get('c') == a.get('c') else (x if x.get('c') == a.get('c') else {'a': 0})
             paid += abs(float(q.get('a') or 0))
-            rows.append([_fmt_t(r.get('t', 0)), '', '', 'возврат', abs(x.get('a', 0)), CURN.get(x.get('c'), x.get('c', '')), '', ''])
-        rows[-1][7] = round(max(abs(a.get('a', 0)) - paid, 0), 2)
+            rows.append([_fmt_t(r.get('t', 0)), '', '', 'возврат'] + _spread(curs, [{'c': x.get('c'), 'a': abs(x.get('a', 0))}]) + ['', ''])
+        left = round(max(abs(a.get('a', 0)) - paid, 0), 2)
+        rows[-1][k0] = f"{left:,.2f}".rstrip('0').rstrip('.').replace(',', ' ') + ' ' + CURN.get(a.get('c'), a.get('c', ''))
     return rows
 
 
@@ -1392,6 +1495,30 @@ def api_crash(c, u, body):
 MCP_STATE = os.path.join(DATA, 'mcp-state')
 
 
+TRAIN_ROLES = ('employee', 'treasurer', 'ceo', 'admin')
+
+
+def api_trainer(c, u, body):
+    """Тренажёр (идёт в демо): человек присылает только итог задания; администратор видит, кто прошёл.
+    В учёт ничего не попадает: отдельная таблица, документы не меняются."""
+    if body.get('list'):
+        if u['role'] != 'admin':
+            raise ApiError(403, 'Только администратор')
+        rows = c.execute('SELECT at, person, role, task, ok FROM trainer ORDER BY at DESC LIMIT 5000').fetchall()
+        return {'rows': [{'t': a, 'p': p, 'role': r, 'task': t, 'ok': bool(k)} for a, p, r, t, k in rows]}
+    if u.get('real'):
+        raise ApiError(403, 'Режим проверки: только просмотр')
+    task = str(body.get('task') or '')[:16]
+    role = body.get('role')
+    if not task or not task.replace('_', '').isalnum() or role not in TRAIN_ROLES:
+        raise ApiError(400, 'Неверные данные')
+    n = c.execute('SELECT COUNT(*) FROM trainer WHERE person=? AND at>?', (u['person'], now_ms() - 24 * 3600 * 1000)).fetchone()[0]
+    if n >= 500:
+        raise ApiError(429, 'Слишком часто')
+    c.execute('INSERT INTO trainer VALUES(?,?,?,?,?)', (now_ms(), u['person'], role, task, 1 if body.get('ok') else 0))
+    return {'ok': True}
+
+
 def api_mcp(c, u, body):
     """Коннектор для Claude: ссылка, включён ли, последний запрос. Только администратор."""
     if u['role'] != 'admin' or u.get('real'):
@@ -1464,7 +1591,7 @@ def api_reset(c, u, body):
     return {'ok': True}
 
 
-DEMO_READS = ('/api/photo/get', '/api/xls/get', '/api/arch/get', '/api/users', '/api/online', '/api/backup/get', '/api/me')
+DEMO_READS = ('/api/photo/get', '/api/xls/get', '/api/arch/get', '/api/users', '/api/online', '/api/backup/get', '/api/me', '/api/trainer')
 
 
 class H(BaseHTTPRequestHandler):
@@ -1539,6 +1666,8 @@ class H(BaseHTTPRequestHandler):
                     res = api_push_reg(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')), body)
                 elif self.path == '/api/crash':
                     res = api_crash(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')), body)
+                elif self.path == '/api/trainer':
+                    res = api_trainer(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')), body)
                 elif self.path == '/api/mcp':
                     res = api_mcp(c, user_by_token(c, self.headers.get('Authorization'), self.headers.get('X-As')), body)
                 elif self.path == '/api/backup/get':

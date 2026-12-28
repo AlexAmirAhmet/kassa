@@ -29,7 +29,7 @@ HttpClient _client() {
 /// Демо-режим — отдельная комната: запросы на запись сервер не видит, отвечает сам телефон.
 bool apiDemo = false;
 Future<Map<String, dynamic>> Function(String path, Map<String, dynamic> body)? apiDemoAnswer;
-const _demoReads = {'/api/photo/get', '/api/xls/get', '/api/arch/get', '/api/users', '/api/online', '/api/backup/get'};
+const _demoReads = {'/api/photo/get', '/api/xls/get', '/api/arch/get', '/api/users', '/api/online', '/api/backup/get', '/api/trainer'}; // итог тренажёра — единственное, что уходит из демо
 
 Future<Map<String, dynamic>> apiPost(String path, Map<String, dynamic> body, {String? token, String? as}) async {
   if (apiDemo && !_demoReads.contains(path)) {

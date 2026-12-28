@@ -15,8 +15,9 @@ String _cl(String c) => c == 'Другая' ? 'Другая' : cl(c);
 
 /// Выбор типа операции, потом форма.
 /// chooseType — исправление, где ошиблись видом записи или человеком: сначала выбрать вид заново.
-Future<void> openOpForm(BuildContext context, {String? type, String? who, Op? draft, Op? fix, String? ceoDir, bool chooseType = false}) async {
+Future<void> openOpForm(BuildContext context, {String? type, String? who, Op? draft, Op? fix, String? ceoDir, bool chooseType = false, VoidCallback? back}) async {
   var t = chooseType ? null : (type ?? fix?.type);
+  final chose = t == null; // вид выбирают в окне ниже — «Назад» из формы вернёт к выбору
   t ??= await sheet<String>(
     context,
     (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -41,11 +42,14 @@ Future<void> openOpForm(BuildContext context, {String? type, String? who, Op? dr
             ),
         ],
       ),
+      const SizedBox(height: 8),
+      Align(alignment: Alignment.centerLeft, child: SheetBack(() => Navigator.pop(c))),
     ]),
   );
   if (t == null || !context.mounted) return;
   final tt = t;
-  await sheet(context, (c) => OpForm(type: tt, who: who, draft: draft, fix: fix, ceoDir: ceoDir));
+  final again = back ?? (chose ? () => openOpForm(context, who: who, draft: draft, fix: fix, ceoDir: ceoDir, chooseType: chooseType) : null);
+  await sheet(context, (c) => OpForm(type: tt, who: who, draft: draft, fix: fix, ceoDir: ceoDir, back: again));
 }
 
 class OpForm extends StatefulWidget {
@@ -54,7 +58,8 @@ class OpForm extends StatefulWidget {
   final Op? draft; // дооформить голосовой черновик
   final Op? fix; // исправить подтверждённую запись (сторно + новая)
   final String? ceoDir; // «Дал» / «Забрал» — с кнопок кассы
-  const OpForm({super.key, required this.type, this.who, this.draft, this.fix, this.ceoDir});
+  final VoidCallback? back; // «← Назад»: на шаг назад; нет — на главную
+  const OpForm({super.key, required this.type, this.who, this.draft, this.fix, this.ceoDir, this.back});
   @override
   State<OpForm> createState() => _OpFormState();
 }
@@ -402,7 +407,7 @@ class _OpFormState extends State<OpForm> {
     } catch (e) {
       setState(() {
         saving = false;
-        err = txf('Не удалось сохранить: {0}', [e]);
+        err = saveErr(e);
       });
       return;
     }
@@ -684,11 +689,21 @@ class _OpFormState extends State<OpForm> {
       ],
       if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Tx(err, style: TextStyle(color: errC(context)))),
       const SizedBox(height: 16),
-      FilledButton(
-        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-        onPressed: saving ? null : _save,
-        child: Tx(saving ? 'Сохраняю…' : (widget.fix != null ? 'Записать исправление' : 'Записать')),
-      ),
+      Row(children: [
+        SheetBack(() {
+          final again = widget.back;
+          Navigator.pop(context);
+          again?.call();
+        }),
+        const SizedBox(width: 8),
+        Expanded(
+          child: FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            onPressed: saving ? null : _save,
+            child: Tx(saving ? 'Сохраняю…' : (widget.fix != null ? 'Записать исправление' : 'Записать')),
+          ),
+        ),
+      ]),
     ]);
   }
 }

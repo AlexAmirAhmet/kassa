@@ -311,7 +311,7 @@ class XlsPreview extends StatelessWidget {
     final d = store.data;
     final rows = <(Op, Amt)>[];
     final tot = <String, double>{};
-    for (final o in d.ops.where((o) => o.active && !o.legacy && o.type != T.exch && o.type != T.open && o.t >= x.s && o.t <= x.e).toList()..sort((a, b) => a.t.compareTo(b.t))) {
+    for (final o in d.ops.where((o) => o.active && !o.legacy && !o.lent && o.type != T.exch && o.type != T.open && o.t >= x.s && o.t <= x.e).toList()..sort((a, b) => a.t.compareTo(b.t))) {
       for (final a in o.amt) {
         if (a.a.abs() < 0.004) continue;
         final inflow = !(o.retOf != null && o.rev == null) && a.a * (o.rev != null ? -1 : 1) > 0;
@@ -321,6 +321,9 @@ class XlsPreview extends StatelessWidget {
       }
     }
     final col = inn ? factGreen(context) : errC(context);
+    // Как в файле (просьба Мердана 28.12): отдельная колонка на каждую валюту, итог по каждой.
+    final curs = ['TMT', 'USD', ...{for (final (_, a) in rows) a.c}.where((c) => c != 'TMT' && c != 'USD')];
+    Widget cell(String t, {TextStyle? st}) => SizedBox(width: 78, child: Text(t, textAlign: TextAlign.center, style: st ?? const TextStyle(fontSize: 14)));
     return Container(
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -328,14 +331,21 @@ class XlsPreview extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Tx(inn ? 'В кассу · приходы' : 'Из кассы · расходы', style: TextStyle(fontSize: 15, fontWeight: kMid)),
         if (rows.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Muted('За этот период записей нет', size: 13)),
+        if (rows.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(children: [
+              const Expanded(child: SizedBox()),
+              for (final c in curs) cell(curWordX(c), st: TextStyle(fontSize: 12, color: muted(context))),
+            ]),
+          ),
         for (final (o, a) in rows.take(50))
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SizedBox(width: 48, child: Muted('${two(dt(o.t).day)}.${two(dt(o.t).month)}', size: 13)),
               Expanded(child: Tx(d.title(o), style: const TextStyle(fontSize: 14))),
-              const SizedBox(width: 8),
-              Tx(money(a.a, a.c, sign: true), style: TextStyle(fontSize: 14, color: col)),
+              for (final c in curs) cell(c == a.c ? fmtSigned(a.a) : '', st: TextStyle(fontSize: 14, color: col)),
             ]),
           ),
         if (rows.length > 50) Muted(txf('Ещё {0} — в файле', [rows.length - 50]), size: 13),
@@ -343,10 +353,16 @@ class XlsPreview extends StatelessWidget {
           Divider(color: edgeC(context)),
           Row(children: [
             Expanded(child: Tx('Итого', style: TextStyle(fontWeight: kMid))),
-            Tx(tot.entries.map((e) => money(e.value, e.key, sign: true)).join(' · '), style: TextStyle(color: col, fontWeight: kMid)),
+            for (final c in curs) cell(fmtSigned(tot[c] ?? 0), st: TextStyle(fontSize: 14, color: col, fontWeight: kMid)),
           ]),
         ],
       ]),
     );
   }
 }
+
+/// Колонка валюты в просмотре листа: «Манаты», «Доллары».
+String curWordX(String c) => tx(const {'USD': 'Доллары', 'TMT': 'Манаты', 'RUB': 'Рубли', 'EUR': 'Евро'}[c] ?? c);
+
+/// Число со знаком и пробелом между тысячами: «−6 000», «+1 800».
+String fmtSigned(double v) => v.abs() < 0.004 ? '0' : '${v < 0 ? '−' : '+'}${fmtNum(v.abs())}';

@@ -605,7 +605,11 @@ Future<void> fixChoice(BuildContext root, Op o, [BuildContext? sheetCtx]) async 
   }
   final why = await askReason(c, 'Операции не было?', 'Будет записано сторно. Исходная запись останется в журнале с пометкой «исправлено».', ok: tx('Записать сторно'), hint: tx('Причина, например: записали дважды'));
   if (why == null) return;
-  await store.fixDone(o, null, why);
+  try {
+    await store.fixDone(o, null, why);
+  } on Blocked {
+    return;
+  }
   close();
   if (root.mounted) toast(root, store.data.inReport(o.t) ? 'Сторно ждёт «да» CEO' : 'Сторно записано');
 }
@@ -631,7 +635,11 @@ List<Widget> _leftoverInfo(BuildContext c, BuildContext root, Op o) {
       child: FilledButton.tonal(
         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
         onPressed: () async {
-          await store.returnLeftover(o, double.parse(rest.toStringAsFixed(2)));
+          try {
+            await store.returnLeftover(o, double.parse(rest.toStringAsFixed(2)));
+          } on Blocked {
+            return;
+          }
           if (c.mounted) Navigator.pop(c);
           if (root.mounted) toast(root, txf('Остаток {0} {1} записан в сейф', [fmtNum(rest), cl(cur)]));
         },
@@ -921,3 +929,23 @@ class TileGrid extends StatelessWidget {
           ),
       ]);
 }
+
+/// Текст ошибки сохранения. Режим проверки — без текста: окно «Это не ваша территория» уже всё сказало.
+String saveErr(Object e) => e is Blocked ? '' : txf('Не удалось сохранить: {0}', [e]);
+
+/// «← Назад» внизу окна-шага (утверждено 28.12): на один шаг назад, с первого шага — на главную.
+/// Закрыть всё — смахнуть окно вниз, как раньше.
+class SheetBack extends StatelessWidget {
+  final VoidCallback onTap;
+  const SheetBack(this.onTap, {super.key});
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+        style: TextButton.styleFrom(minimumSize: const Size(0, 52), foregroundColor: sysBlue(context)),
+        onPressed: onTap,
+        icon: const Icon(Icons.arrow_back, size: 18),
+        label: const Tx('Назад'),
+      );
+}
+
+/// Баланс месячного лимита: «баланс +150 \$» или «долг 250 \$».
+String mlBalTxt(double b) => b < -0.004 ? txf('долг {0}', [money(-b, 'USD')]) : txf('баланс +{0}', [money(b, 'USD')]);

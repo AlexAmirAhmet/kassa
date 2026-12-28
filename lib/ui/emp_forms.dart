@@ -233,7 +233,7 @@ class _SelfFormState extends State<SelfForm> {
     } catch (e) {
       return setState(() {
         saving = false;
-        err = txf('Не удалось сохранить: {0}', [e]);
+        err = saveErr(e);
       });
     }
     if (mounted) _done(context, o);
@@ -363,7 +363,7 @@ class _NotSelfFormState extends State<NotSelfForm> {
         } catch (e) {
           setState(() {
             saving = false;
-            err = txf('Не удалось сохранить: {0}', [e]);
+            err = saveErr(e);
           });
         }
         return;
@@ -382,7 +382,7 @@ class _NotSelfFormState extends State<NotSelfForm> {
         } catch (e) {
           return setState(() {
             saving = false;
-            err = txf('Не удалось сохранить: {0}', [e]);
+            err = saveErr(e);
           });
         }
         if (mounted) _done(context, o);
@@ -403,7 +403,7 @@ class _NotSelfFormState extends State<NotSelfForm> {
     } catch (e) {
       return setState(() {
         saving = false;
-        err = txf('Не удалось сохранить: {0}', [e]);
+        err = saveErr(e);
       });
     }
     if (mounted) _done(context, o);

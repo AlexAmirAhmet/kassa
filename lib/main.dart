@@ -7,6 +7,9 @@ import 'i18n.dart';
 import 'models.dart';
 import 'store.dart';
 import 'sync.dart';
+import 'trainer.dart';
+import 'ui/trainer.dart';
+import 'ui/upd_freq.dart';
 import 'update.dart';
 import 'ui/common.dart';
 import 'ui/contacts.dart';
@@ -28,6 +31,7 @@ Future<void> main() async {
   crashToSend = lastCrash;
   await loadLang();
   await loadTheme();
+  Store.onDemoWrite = trainer.onWrite;
   runApp(const KassaApp());
 }
 
@@ -152,7 +156,7 @@ class KassaApp extends StatelessWidget {
           final b = mq.viewPadding.bottom;
           if (child == null) return const SizedBox();
           // Крупный шрифт в настройках телефона: растим до 1,25, дальше — экраны не помещаются.
-          child = MediaQuery.withClampedTextScaling(minScaleFactor: 0.9, maxScaleFactor: 1.25, child: DemoEdges(child: child));
+          child = MediaQuery.withClampedTextScaling(minScaleFactor: 0.9, maxScaleFactor: 1.25, child: DemoEdges(child: TrainerBar(child: child)));
           if (b <= 0) return child;
           return ColoredBox(
             color: Theme.of(context).colorScheme.surfaceContainer,
@@ -326,7 +330,7 @@ class _ShellState extends State<Shell> {
           ('Отчёты', Icons.receipt_long_outlined, CeoReportsTab(), unread),
           ('Люди', Icons.people_outline, PeopleTab(), 0),
           link,
-          ('Ещё', Icons.more_horiz, RoleMoreTab([('Новые люди', 'Утвердить или отклонить', ApproveScreen(), wait), ('Лимиты', 'Сколько можно держать без согласия, в \$', CeoLimitsScreen(), 0), ('Учётный курс', 'По нему считается расчётная сумма', AcctRateScreen(), 0)]), wait),
+          ('Ещё', Icons.more_horiz, RoleMoreTab([('Новые люди', 'Утвердить или отклонить', ApproveScreen(), wait), ('Месячные лимиты', 'Вместо зарплаты: сколько \$ в месяц', MonthlyLimitsScreen(), 0), ('Лимиты', 'Сколько можно держать без согласия, в \$', CeoLimitsScreen(), 0), ('Учётный курс', 'По нему считается расчётная сумма', AcctRateScreen(), 0)]), wait),
         ];
       case 'admin':
         final openT = d.tickets.where((t) => t.st != 'Решено').length;
@@ -335,7 +339,7 @@ class _ShellState extends State<Shell> {
           ('Обращения', Icons.chat_bubble_outline, AdminTicketsTab(), openT),
           ('Сервер', Icons.dns_outlined, AdminServerTab(), 0),
           link,
-          ('Ещё', Icons.more_horiz, RoleMoreTab([('Права доступа', 'Кто CEO, менеджер, администратор', Scaffold(appBar: AppBar(), body: AdminUsersTab()), 0), ('Режим проверки', 'Посмотреть приложение глазами другого', const ViewAsScreen(), 0)], tickets: false), 0),
+          ('Ещё', Icons.more_horiz, RoleMoreTab([('Права доступа', 'Кто CEO, менеджер, администратор', Scaffold(appBar: AppBar(), body: AdminUsersTab()), 0), ('Режим проверки', 'Посмотреть приложение глазами другого', const ViewAsScreen(), 0), ('Частота обновлений', 'Как часто сборка приходит остальным', const UpdateFreqScreen(), 0)], tickets: false), 0),
         ];
       default:
         return [

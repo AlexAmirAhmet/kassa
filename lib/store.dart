@@ -37,6 +37,18 @@ class Store extends ChangeNotifier {
   /// Режим проверки: попытка что-то записать — окно «Это не ваша территория» (ставит интерфейс).
   static void Function()? onGuard;
 
+  /// Тренажёр: после каждой записи в демо (commit или ответ «сервера» демо-комнаты).
+  static void Function(String ev)? onDemoWrite;
+  void touch() => notifyListeners();
+
+  /// Режим проверки остановил запись: форма не закрывается и не пишет «Записано», окно «Это не ваша территория» ждёт «Понятно».
+  bool _blocked = false;
+  Future<void> _commitW() async {
+    _blocked = false;
+    await commit();
+    if (_blocked) throw const Blocked();
+  }
+
   void enterDemo() {
     if (demo) return;
     _demoData = jsonEncode(data.toJson());
@@ -44,12 +56,19 @@ class Store extends ChangeNotifier {
     _demoPhotos = {...sync.photosUp};
     demo = true;
     apiDemo = true;
+    apiDemoAnswer = _demoAnswer;
     notifyListeners();
   }
 
   /// Ответы «сервера» внутри демо-комнаты: всё только в телефоне, на сервер ничего не уходит.
   bool _demoMcpOn = true;
   Future<Map<String, dynamic>> _demoAnswer(String path, Map<String, dynamic> b) async {
+    final r = await _demoAns(path, b);
+    onDemoWrite?.call(path);
+    return r;
+  }
+
+  Future<Map<String, dynamic>> _demoAns(String path, Map<String, dynamic> b) async {
     final id = 'demo${now()}';
     switch (path) {
       case '/api/invite':
@@ -210,10 +229,12 @@ class Store extends ChangeNotifier {
   Future<void> commit() async {
     if (demo) {
       notifyListeners();
+      onDemoWrite?.call('commit');
       return;
     }
     if (checking && (sync.dirty.isNotEmpty || sync.photosUp.isNotEmpty)) {
       // Режим проверки — только просмотр: ничего не уходит, показываем как на сервере.
+      _blocked = true;
       sync.dirty.clear();
       sync.photosUp.clear();
       _gen.clear();
@@ -256,7 +277,7 @@ class Store extends ChangeNotifier {
     await _attachPhoto(o, photoTmp);
     data.ops.add(o);
     _mark('op', o.id);
-    await commit();
+    await _commitW();
   }
 
   Future<void> _attachPhoto(Op o, String? photoTmp) async {
@@ -375,6 +396,16 @@ class Store extends ChangeNotifier {
   }
 
   /// Оклад в месяц — задаёт CEO.
+  /// Месячный лимит (ставит CEO): $ в месяц, с какого месяца (ГГГГММ), стартовый баланс $. null — убрать.
+  Future<void> setMonthly(Person p, double? ml, int from, double start) async {
+    p
+      ..ml = ml
+      ..mlFrom = ml == null ? null : from
+      ..mlStart = ml == null ? 0 : start;
+    _mark('person', p.id);
+    await commit();
+  }
+
   Future<void> setSalary(Person p, Amt? sal) async {
     p.sal = sal;
     _mark('person', p.id);
@@ -401,7 +432,7 @@ class Store extends ChangeNotifier {
     );
     data.ops.add(r);
     _mark('op', r.id);
-    await commit();
+    await _commitW();
     return r;
   }
 
@@ -504,7 +535,7 @@ class Store extends ChangeNotifier {
     if (left <= 0.004) {
       loan.log.add([ts, 'Займ возвращён полностью: $myName']);
       _mark('op', loan.id);
-      await commit();
+      await _commitW();
     }
     return o;
   }
@@ -721,6 +752,19 @@ class Store extends ChangeNotifier {
     await commit();
   }
 
+  /// Частота обновлений (администратор): через сколько дней остальным приходит новая сборка; «сейчас» — всем сразу.
+  Future<void> setUpdFreq(int days, {bool? now}) async {
+    final old = data.cfg['upd'] is Map ? Map<String, dynamic>.from(data.cfg['upd'] as Map) : <String, dynamic>{};
+    data.cfg['upd'] = {
+      'd': days.clamp(0, 60),
+      if (now == true) 'now': this.now() else if (now == null && old['now'] != null) 'now': old['now'],
+      'by': myName,
+      't': this.now(),
+    };
+    _mark('cfg', 'main');
+    await _commitW();
+  }
+
   /// Учётный курс для расчётной суммы — задаёт CEO.
   Future<void> setAcctRate(double? v) async {
     final old = data.cfg['acct'] is Map ? data.cfg['acct'] as Map : null;
@@ -893,7 +937,7 @@ class Store extends ChangeNotifier {
       ..fixReq = null;
     orig.log.add([ts, nw == null ? 'Операции не было — сторно ($myName): $why' : 'Исправлено ($myName): $why']);
     _mark('op', orig.id);
-    await commit();
+    await _commitW();
   }
 
   /// Пара записей исправления: сторно и новая (если есть).
@@ -1271,6 +1315,13 @@ class Store extends ChangeNotifier {
               data.rc.removeWhere((x) => x.id == id);
           }
         }
+        if (j.containsKey('upd')) {
+          if (j['upd'] is Map) {
+            data.cfg['upd'] = Map<String, dynamic>.from(j['upd'] as Map);
+          } else {
+            data.cfg.remove('upd');
+          }
+        }
         if (j['bal'] is Map) data.sbal = (j['bal'] as Map).map((k, v) => MapEntry(k as String, (v as num).toDouble()));
         final u = j['user'] as Map?;
         if (u != null) {
@@ -1346,3 +1397,10 @@ class Store extends ChangeNotifier {
 }
 
 final store = Store();
+
+/// Запись остановлена в режиме проверки (ничего не ушло).
+class Blocked implements Exception {
+  const Blocked();
+  @override
+  String toString() => '';
+}

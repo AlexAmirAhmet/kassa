@@ -352,4 +352,19 @@ void main() {
     d.ops.add(Op(id: 'x5', t: 6, by: 'a', who: 'a', type: T.exch, amt: [const Amt('USD', -50), const Amt('TMT', 900)]));
     expect(d.minusSince('TMT'), isNull);
   });
+
+  test('месячный лимит: остаток переходит, перебор — долг, его покрывает новый лимит', () {
+    int t(int y, int m) => DateTime(y, m, 10).millisecondsSinceEpoch;
+    final d = AppData(people: [Person(id: 'q', n: 'Q', ml: 750, mlFrom: 202701)], ops: [
+      Op(id: 'a', t: t(2027, 1), by: 'q', who: 'q', type: T.take, pur: 'Личное', amt: [const Amt('USD', -600)], st: 'ok'),
+      Op(id: 'b', t: t(2027, 2), by: 'q', who: 'q', type: T.take, pur: 'Личное', amt: [const Amt('TMT', -18 * 1150)], st: 'ok')..rk = 18,
+    ]);
+    expect(d.mlBal('q', now: t(2027, 1)), 150);
+    expect(d.mlBal('q', now: t(2027, 2)), closeTo(-250, 0.01));
+    expect(d.mlBal('q', now: t(2027, 3)), closeTo(500, 0.01));
+    expect(d.pstat('q', now: t(2027, 2)).d['USD'], closeTo(250, 0.01));
+    final sb = d.mlSplit(d.op('b')!)!;
+    expect(sb.$1, closeTo(900, 0.01));
+    expect(sb.$2, closeTo(250, 0.01));
+  });
 }

@@ -17,6 +17,7 @@ import 'lock.dart';
 import 'roles.dart';
 import 'server.dart';
 import 'tabs.dart';
+import 'trainer.dart';
 import 'xls.dart';
 
 class MoreTab extends StatelessWidget {
@@ -42,6 +43,7 @@ class MoreTab extends StatelessWidget {
       item('Пользователи', 'Добавить, пригласить, отключить',
           store.loggedIn ? Scaffold(appBar: AppBar(), body: const AdminUsersTab(manager: true)) : const UsersScreen()),
       item('Лимиты', 'Сколько можно держать без согласия, в \$', const LimitsScreen()),
+      item('Тренажёр', 'Задания на настоящих экранах, в демо', const TrainerScreen()),
       item('Обращение к администратору', 'Ошибка, вопрос, предложение', const TicketsScreen()),
       item('Вход в приложение', 'Отпечаток пальца, запасной PIN', const LockSettingsScreen()),
       item('Сервер', store.loggedIn ? 'Вход: ${store.sync.login}' : 'Вход и синхронизация', const ServerScreen()),
@@ -438,7 +440,11 @@ class _OldDebtsScreenState extends State<OldDebtsScreen> {
         [now(), txf('Перенёс из старого учёта: {0}', [store.myName])]
       ],
     );
-    await store.addOp(o);
+    try {
+      await store.addOp(o);
+    } on Blocked {
+      return;
+    }
     if (!mounted) return;
     toast(context, txf('Долг перенесён: {0}', [store.data.nm(who!)]));
     setState(() {
@@ -549,9 +555,12 @@ Future<void> checkUpdateSilently() async {
   if (kUpdateUrl.isEmpty) return;
   try {
     final i = await fetchUpdateInfo(kUpdateUrl);
-    updateAvail.value = i.isNewerThan(kBuild) ? i : null;
+    updateAvail.value = i.isNewerThan(kBuild) && updDue(i) == null ? i : null;
   } catch (_) {}
 }
+
+/// Срок по «Частоте обновлений» из настроек сервера (null — обновляться можно).
+int? updDue(UpdateInfo i) => updateDueAt(i, admin: store.isAdmin, upd: store.data.cfg['upd'] is Map ? store.data.cfg['upd'] as Map : null);
 
 class UpdateScreen extends StatefulWidget {
   final bool auto; // сразу начать скачивание (из окна «Доступна новая версия»)
@@ -599,11 +608,12 @@ class _UpdateScreenState extends State<UpdateScreen> with WidgetsBindingObserver
     });
     try {
       final i = await fetchUpdateInfo(kUpdateUrl);
-      updateAvail.value = i.isNewerThan(kBuild) ? i : null;
+      final due = i.isNewerThan(kBuild) ? updDue(i) : null;
+      updateAvail.value = i.isNewerThan(kBuild) && due == null ? i : null;
       if (!mounted) return;
       setState(() {
         _info = updateAvail.value;
-        _status = _info == null ? 'У вас последняя версия.' : '';
+        _status = due != null ? txf('Новая версия придёт {0}.', [day(due)]) : (_info == null ? 'У вас последняя версия.' : '');
       });
       if (widget.auto && _info != null) {
         _busy = false;
