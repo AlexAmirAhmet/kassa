@@ -896,3 +896,25 @@ List<Widget> lentAskCards(BuildContext context) {
       ),
   ];
 }
+
+/// Сетка плиток по 2 в ряд: высота ряда — по самому высокому содержимому, ничего не обрезается
+/// на маленьком экране и при крупном шрифте телефона (вместо GridView с фиксированными пропорциями).
+class TileGrid extends StatelessWidget {
+  final List<Widget> children;
+  final double gap, minHeight;
+  const TileGrid({super.key, required this.children, this.gap = 10, this.minHeight = 0});
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        for (var i = 0; i < children.length; i += 2)
+          Padding(
+            padding: EdgeInsets.only(top: i == 0 ? 0 : gap),
+            child: IntrinsicHeight(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Expanded(child: ConstrainedBox(constraints: BoxConstraints(minHeight: minHeight), child: children[i])),
+                SizedBox(width: gap),
+                Expanded(child: i + 1 < children.length ? ConstrainedBox(constraints: BoxConstraints(minHeight: minHeight), child: children[i + 1]) : const SizedBox()),
+              ]),
+            ),
+          ),
+      ]);
+}

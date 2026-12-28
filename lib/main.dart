@@ -151,7 +151,8 @@ class KassaApp extends StatelessWidget {
           final mq = MediaQuery.of(context);
           final b = mq.viewPadding.bottom;
           if (child == null) return const SizedBox();
-          child = DemoEdges(child: child);
+          // Крупный шрифт в настройках телефона: растим до 1,25, дальше — экраны не помещаются.
+          child = MediaQuery.withClampedTextScaling(minScaleFactor: 0.9, maxScaleFactor: 1.25, child: DemoEdges(child: child));
           if (b <= 0) return child;
           return ColoredBox(
             color: Theme.of(context).colorScheme.surfaceContainer,

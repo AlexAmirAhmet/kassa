@@ -65,13 +65,8 @@ class HomeTab extends StatelessWidget {
       ],
       if (d.ops.isNotEmpty) ...[
         const H2('Касса'),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 1.45,
+        TileGrid(
+          minHeight: 118,
           children: [
             _CashTile(Icons.south_west, const Color(0xFF4FBF7F), 'В кассу', 'выручка, от CEO, возврат долга', () => openCashDir(context, 'in')),
             _CashTile(Icons.north_east, const Color(0xFFEF6B6B), 'Из кассы', 'расходы, зарплата, на обмен', () => openCashDir(context, 'out')),
@@ -101,10 +96,10 @@ class _CashTile extends StatelessWidget {
             decoration: BoxDecoration(border: Border.all(color: edgeC(context), width: edgeW(context)), borderRadius: BorderRadius.circular(12)),
             child: Icon(icon, size: 21, color: color),
           ),
-          const Spacer(),
-          Tx(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 17, fontWeight: kMid)),
+          const SizedBox(height: 14),
+          Tx(label, style: TextStyle(fontSize: 17, fontWeight: kMid)),
           const SizedBox(height: 2),
-          Tx(hint, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, height: 1.25, color: muted(context))),
+          Tx(hint, style: TextStyle(fontSize: 12.5, height: 1.25, color: muted(context))),
         ]),
       );
 }

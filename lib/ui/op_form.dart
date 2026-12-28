@@ -21,13 +21,9 @@ Future<void> openOpForm(BuildContext context, {String? type, String? who, Op? dr
     (c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Tx('Новая операция', style: TextStyle(fontSize: 22)),
       const SizedBox(height: 12),
-      GridView.count(
-        crossAxisCount: 2,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
-        childAspectRatio: 2.1,
+      TileGrid(
+        gap: 8,
+        minHeight: 64,
         children: [
           for (final e in T.names.entries.where((e) => store.uiRole == 'treasurer' || [T.take, T.put, T.ret, T.rep, T.sal].contains(e.key) || (store.role == 'ceo' && e.key == T.ceo)))
             OutlinedButton(
@@ -39,7 +35,7 @@ Future<void> openOpForm(BuildContext context, {String? type, String? who, Op? dr
               onPressed: () => Navigator.pop(c, e.key),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
                 Tx(e.value, style: TextStyle(fontWeight: kMid)),
-                Tx(T.hints[e.key]!, maxLines: 2, style: TextStyle(fontSize: 12, color: muted(c))),
+                Tx(T.hints[e.key]!, style: TextStyle(fontSize: 12, color: muted(c))),
               ]),
             ),
         ],
