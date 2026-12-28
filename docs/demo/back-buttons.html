@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Демо</title>
 <style>:root{color-scheme:light dark}body{margin:0;background:light-dark(#f4f5f7,#0d0f13);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button{font:inherit}</style></head><body style="background:#0d0f13">
-<h2 class="sr-only">Демо Vault: «← Назад» внизу на каждом шаге (на первом — на главную), «✕» сверху справа и смахивание вниз закрывают всё.</h2>
+<h2 class="sr-only">Демо Vault: «← Назад» внизу на каждом шаге (на первом — на главную), смахивание окна вниз закрывает всё.</h2>
 <style>
 #nc{all:initial;display:block;font-family:Roboto,system-ui,sans-serif;color:#ECECEC;max-width:400px;padding:8px}
 #nc *{box-sizing:border-box;font-family:inherit}
@@ -27,13 +27,13 @@
 <div id="nc">
 <div class="sw"><div class="t" id="ncM" aria-pressed="true">Менеджер</div><div class="t" id="ncE" aria-pressed="false">Сотрудник</div></div>
 <div class="ph" id="ncV"></div>
-<div id="ncL" class="mu" style="margin-top:8px"></div>
+<div id="ncL" class="mu" style="margin-top:8px">Полоска сверху окна = смахнуть вниз (в демо — нажать на неё)</div>
 </div>
 <script>
 (function(){
 var V=document.getElementById('ncV'),L=document.getElementById('ncL'),S={who:'m',step:0};
 var OUT=[['Расходы компании','⌂'],['Зарплата','₼'],['На обмен','⇄'],['Для другого','☺'],['Себе в долг','☻'],['Вернуть долг компании','▣']];
-var TOP='<div class="grab"></div><div class="top"><span class="x" data-a="close">✕</span></div>';
+var TOP='<div class="grab" data-a="close" title="смахнуть вниз — закрыть всё" style="cursor:pointer;margin-bottom:12px"></div>';
 function back(){return '<span class="back" data-a="back"><span style="font-size:18px">←</span>Назад</span>'}
 function home(){
 if(S.who==='m')return '<div style="font-size:20px;font-weight:500">Мердан</div><div class="mu" style="margin-bottom:12px">Финансовый менеджер · Главная</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="tile"><span style="color:#4FBF7F">↙</span><div style="font-size:16px;margin-top:6px">В кассу</div><div class="mu">выручка, от CEO, возврат долга</div></div><div class="tile" data-a="go" style="border-color:#8AA8FF"><span style="color:#EF6B6B">↗</span><div style="font-size:16px;margin-top:6px">Из кассы</div><div class="mu">расходы, зарплата, на обмен</div></div></div><div class="mu" style="margin-top:10px">Нажмите «Из кассы»</div>';
@@ -49,7 +49,7 @@ document.getElementById('ncM').setAttribute('aria-pressed',S.who==='m');document
 function act(a){var n=steps().length;
 if(a==='go'&&S.step<n-1){S.step++;L.textContent='Шаг вперёд'}
 else if(a==='back'&&S.step>0){S.step--;L.textContent=S.step===0?'«← Назад» с первого шага: на главную':'«← Назад»: на один шаг'}
-else if(a==='close'){S.step=0;L.textContent='«✕» или смахнуть вниз: всё закрыто, вы на главной'}
+else if(a==='close'){S.step=0;L.textContent='Смахнули окно вниз: всё закрыто, вы на главной'}
 else if(a==='save'){S.step=0;L.textContent='Записано, вы на главной'}
 draw()}
 V.addEventListener('click',function(e){var t=e.target.closest('[data-a]');if(t)act(t.dataset.a)});
