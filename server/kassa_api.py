@@ -333,6 +333,8 @@ def fix_treasurer(c, me, did, b, old):
         nb = dict(old)
         if b.get('ack') and not old.get('ack') and old.get('who') == me and not old.get('fixedBy') and not old.get('rev'):
             nb['ack'] = True
+        if b.get('lentAck') and not old.get('lentAck') and old.get('lentBy') == me and not old.get('fixedBy') and not old.get('rev'):
+            nb['lentAck'] = True
         fb = b.get('fixedBy')
         if fb and not old.get('fixedBy'):
             ref = get_doc(c, 'op', fb)
@@ -362,7 +364,7 @@ def fix_treasurer(c, me, did, b, old):
         return None
     if key == 'rev':
         b.pop('fixOf', None)
-        b.update(type=orig.get('type'), who=orig.get('who'), via=orig.get('via'), ack=orig.get('ack', False), t=orig.get('t'), legacy=orig.get('legacy', False),
+        b.update(type=orig.get('type'), who=orig.get('who'), via=orig.get('via'), ack=orig.get('ack', False), t=orig.get('t'), legacy=orig.get('legacy', False), lentBy=orig.get('lentBy'), lentAck=orig.get('lentAck', False),
                  amt=[{'c': x['c'], 'a': -x['a']} for x in orig.get('amt') or []])
         for k in ('spent', 'pa'):
             if orig.get(k):
@@ -399,6 +401,37 @@ def clean_pcn(b, old):
     return {'id': b.get('id'), 't': int(b.get('t') or 0), 'm': out}
 
 
+def lent_ok(c, b, old, me):
+    """«Занял у коллеги»: только расход «взял», коллега — живой человек и не сам взявший; «да, я дал» ставит только коллега."""
+    lb = b.get('lentBy')
+    if lb is None:
+        b.pop('lentBy', None)
+        b.pop('lentAck', None)
+        return not (old or {}).get('lentBy') or bool(b.get('rev'))
+    if not isinstance(lb, str) or b.get('type') != 'take' or lb == b.get('who') or not get_doc(c, 'person', lb):
+        return False
+    if (old or {}).get('lentBy') not in (None, lb):
+        return False
+    if b.get('lentAck') and lb != me and not (old or {}).get('lentAck'):
+        b['lentAck'] = False
+    return True
+
+
+def safe_balance(c):
+    """Остаток сейфа по записям — как в приложении: все действующие записи, кроме старых долгов и «занял у коллеги»."""
+    bal = {}
+    for (body,) in c.execute("SELECT body FROM docs WHERE kind='op'"):
+        o = json.loads(body)
+        if o.get('st') in ('cancelled', 'fixwait') or o.get('legacy') or o.get('lentBy'):
+            continue
+        for x in o.get('amt') or []:
+            try:
+                bal[x['c']] = bal.get(x['c'], 0) + float(x['a'])
+            except (KeyError, TypeError, ValueError):
+                pass
+    return {k: round(v, 2) for k, v in bal.items()}
+
+
 def allow(c, u, kind, did, b):
     """Что этот пользователь может записать. Возвращает тело для записи или None."""
     role, me = u['role'], u['person']
@@ -430,7 +463,16 @@ def allow(c, u, kind, did, b):
             return None  # неоформленное подтвердить нельзя, только напомнить
         if kind == 'op' and b.get('ack') and b.get('who') != me and not (old or {}).get('ack'):
             b['ack'] = False  # «получил» ставит только получатель
+        if kind == 'op' and not lent_ok(c, b, old, me):
+            return None
         return b
+    if kind == 'op' and old and old.get('lentBy') == me and old.get('who') != me and old.get('via') != me:
+        # Коллега подтверждает «Да, я дал» (сейф был закрыт): меняется только отметка.
+        nb = dict(old)
+        if b.get('lentAck') and not old.get('lentAck') and not old.get('fixedBy') and not old.get('rev'):
+            nb['lentAck'] = True
+            nb['log'] = (old.get('log') or []) + [[now_ms(), f"{u.get('name') or me}: да, я дал"]]
+        return nb
     if kind == 'op':
         # Получатель подтверждает «получил» (взяли для него): меняется только отметка.
         if old and old.get('who') == me and old.get('via') not in (None, me):
@@ -447,6 +489,8 @@ def allow(c, u, kind, did, b):
             return None
         if b.get('ack') and b.get('who') != me:
             b['ack'] = (old or {}).get('ack', False)  # «получил» ставит только получатель
+        if not lent_ok(c, b, old, me):
+            return None
         if old and old.get('st') in ('ok', 'self'):
             # Подтверждённое меняет только финансовый менеджер; автор может попросить исправить.
             if b.get('fixReq') and not old.get('fixReq') and not old.get('fixedBy') and not old.get('rev') and old.get('type') != 'open':
@@ -485,6 +529,8 @@ def allow(c, u, kind, did, b):
             if old:
                 b['lim'] = old.get('lim')  # лимиты и оклад ставит только CEO
                 b['sal'] = old.get('sal')
+                if did != me or not isinstance(b.get('rulesAck'), (int, float)):
+                    b['rulesAck'] = old.get('rulesAck')  # «прочитал правила» ставит только сам человек
             else:
                 # Утверждение CEO — по настройке администратора (по умолчанию не нужно).
                 b['st'] = 'wait' if (get_doc(c, 'cfg', 'main') or {}).get('ceoApprove') else 'on'
@@ -504,6 +550,8 @@ def allow(c, u, kind, did, b):
         nb = dict(old)
         if did == me and 'cn' in b and int(b.get('cnT') or 0) >= int(old.get('cnT') or 0):
             nb['cn'], nb['cnT'] = clean_cn(b['cn']), int(b.get('cnT') or 0)  # свои контакты человек правит сам
+        if did == me and isinstance(b.get('rulesAck'), (int, float)) and int(b['rulesAck']) > int(old.get('rulesAck') or 0):
+            nb['rulesAck'] = min(int(b['rulesAck']), now_ms())  # «Правила кассы»: прочитал — отмечает только сам
         if role == 'ceo':
             if b.get('st') in ('on', 'off', 'rejected'):
                 nb['st'] = b['st']
@@ -521,7 +569,7 @@ def allow(c, u, kind, did, b):
                     nb['n'] = str(b['n']).strip()[:80]
                 nb['r'] = str(b.get('r') or '')[:80]
             return nb
-        return nb if did == me and 'cn' in b else None
+        return nb if did == me and ('cn' in b or 'rulesAck' in b) else None
     if kind == 'ticket':
         if role == 'admin':
             return b
@@ -578,7 +626,7 @@ def visible(u, kind, b):
     if kind == 'person':
         return True
     if kind == 'op':
-        return b.get('who') == me or b.get('via') == me
+        return b.get('who') == me or b.get('via') == me or b.get('lentBy') == me
     if kind == 'ticket':
         return b.get('who') == me
     return False
@@ -597,6 +645,8 @@ def api_sync(c, u, body):
         raise ApiError(400, 'Неверные данные')
     accepted, rejected = 0, []
     events = []
+    has_ops = any(isinstance(d, dict) and d.get('kind') == 'op' for d in docs)
+    bal0 = safe_balance(c) if has_ops else None
     for d in docs:
         kind, did, b = d.get('kind'), d.get('id'), d.get('body')
         if kind not in KINDS or not isinstance(did, str) or not did or not isinstance(b, dict):
@@ -621,6 +671,12 @@ def api_sync(c, u, body):
         audit(c, u['login'], 'sync', f'{accepted} приняты, {len(rejected)} отклонены')
     if events:
         queue_push(c, events)
+    bal = safe_balance(c)
+    if bal0 is not None:
+        went = {k: v for k, v in bal.items() if v < -0.004 and bal0.get(k, 0) >= -0.004}
+        if went:
+            audit(c, u['login'], 'minus', ', '.join(f'{k} {v:g}' for k, v in went.items()))
+            queue_admin_push(c, went)
     rows = c.execute('SELECT kind,id,body,seq FROM docs WHERE seq>? ORDER BY seq LIMIT 20000', (since,)).fetchall()
     out = [{'kind': r[0], 'id': r[1], 'body': json.loads(r[2]), 'seq': r[3]} for r in rows]
     have = {(d['kind'], d['id']) for d in out}
@@ -632,7 +688,7 @@ def api_sync(c, u, body):
     out = [d for d in out if visible(u, d['kind'], d['body'])]
     seq = int(c.execute("SELECT v FROM meta WHERE k='seq'").fetchone()[0])
     epoch = c.execute("SELECT v FROM meta WHERE k='epoch'").fetchone()[0]
-    return {'seq': seq, 'epoch': epoch, 'accepted': accepted, 'rejected': rejected, 'user': u, 'docs': out}
+    return {'seq': seq, 'epoch': epoch, 'accepted': accepted, 'rejected': rejected, 'user': u, 'docs': out, 'bal': bal}
 
 
 PHOTO_ID = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
@@ -754,8 +810,8 @@ def report_sheets(c, s, e):
         t = o.get('t', 0)
         if t > e:
             continue
-        if o.get('legacy'):
-            continue  # старый долг из прежнего учёта: сейф не менял
+        if o.get('legacy') or o.get('lentBy'):
+            continue  # старый долг из прежнего учёта / деньги дал коллега: сейф не менял
         for x in o.get('amt') or []:
             add(end, x['c'], x['a'])
             if t < s or o.get('type') == 'open':
@@ -794,6 +850,10 @@ def report_sheets(c, s, e):
             what += ' · ' + (ln.get('lender') or '') + ((' · займ от ' + dm(ln.get('t', 0))) if ln else '')
             if o.get('leq'):
                 what += f" · засчитано {round(abs(o['leq'].get('a', 0)), 2):g} {CURN.get(o['leq'].get('c'), o['leq'].get('c', ''))}"
+        if o.get('lentBy'):
+            what += ' · занял у ' + nm(o['lentBy']) + ', сейф был закрыт (сейф не менялся)'
+        if o.get('minusWhy'):
+            what += ' · больше остатка: ' + str(o['minusWhy'])[:120]
         if o.get('rev'):
             what = 'СТОРНО · ' + what
         if o.get('fixOf'):
@@ -813,7 +873,7 @@ def report_sheets(c, s, e):
         for i, x in enumerate(amts or [{'c': '', 'a': 0}]):
             rows.append([_fmt_t(o.get('t', 0)), nm(o.get('who', '')) if i == 0 else '', what if i == 0 else '', x.get('a', 0), CURN.get(x.get('c'), x.get('c', '')),
                          stt if i == 0 else '', note if i == 0 else ''])
-        if ty != 'exch':
+        if ty != 'exch' and not o.get('lentBy'):
             for x in o.get('amt') or []:
                 a = x.get('a', 0)
                 if not a:
@@ -862,21 +922,24 @@ def report_sheets(c, s, e):
         for k in sorted(tot):
             r.append(['Итого', '', '', round(tot[k], 2), CURN.get(k, k), '', ''])
     sheets = [('Сводка', summary), ('Операции', rows), ('В кассу', in_rows), ('Из кассы', out_rows), ('Люди', ppl)]
-    loans = loan_rows(ops, live, e)
+    loans = loan_rows(ops, live, e, nm)
     if len(loans) > 1:
         sheets.append(('Займы', loans))
     return sheets
 
 
-def loan_rows(ops, live, until):
+def loan_rows(ops, live, until, nm=lambda i: i):
     """Лист «Займы»: займы в кассу и возвраты отдельными строками, остаток на конец периода."""
     ok = lambda o: not o.get('rev') and not (o.get('fixedBy') and o['fixedBy'] in live) and o.get('t', 0) <= until
     rows = [['Дата', 'У кого заняли', 'Кто договорился', 'Займ / возврат', 'Сумма', 'Валюта', 'Срок', 'Осталось вернуть']]
-    for ln in sorted((o for o in ops if o.get('type') == 'loan' and ok(o)), key=lambda o: o.get('t', 0)):
+    for ln in sorted((o for o in ops if (o.get('type') == 'loan' or (o.get('type') == 'take' and o.get('lentBy'))) and ok(o)), key=lambda o: o.get('t', 0)):
         a = (ln.get('amt') or [{'c': '', 'a': 0}])[0]
         cur = CURN.get(a.get('c'), a.get('c', ''))
         due = datetime.fromtimestamp(ln['due'] / 1000, TZ).strftime('%d.%m.%Y') if ln.get('due') else 'без срока'
-        rows.append([_fmt_t(ln.get('t', 0)), ln.get('lender', ''), ln.get('agreed', ''), 'займ', abs(a.get('a', 0)), cur, due, ''])
+        if ln.get('lentBy'):
+            rows.append([_fmt_t(ln.get('t', 0)), nm(ln['lentBy']), nm(ln.get('who', '')), 'занял у коллеги, сейф был закрыт', abs(a.get('a', 0)), cur, due, ''])
+        else:
+            rows.append([_fmt_t(ln.get('t', 0)), ln.get('lender', ''), ln.get('agreed', ''), 'займ', abs(a.get('a', 0)), cur, due, ''])
         paid = 0.0
         for r in sorted((o for o in ops if o.get('type') == 'lret' and o.get('loanOf') == ln['id'] and ok(o)), key=lambda o: o.get('t', 0)):
             x = (r.get('amt') or [{'c': '', 'a': 0}])[0]
@@ -1170,7 +1233,26 @@ PUSH_TXT = {
     'new': {'ru': 'Новая заявка', 'en': 'New request', 'tk': 'Täze ýüztutma', 'uz': 'Yangi so‘rov'},
     'answer': {'ru': 'Ответ на ваш вопрос', 'en': 'Answer to your question', 'tk': 'Soragyňyza jogap', 'uz': 'Savolingizga javob'},
     'fix': {'ru': 'Просьба исправить', 'en': 'Correction request', 'tk': 'Düzetmek haýyşy', 'uz': 'Tuzatish so‘rovi'},
+    'minus': {'ru': 'Остаток ушёл в минус', 'en': 'Safe balance went negative', 'tk': 'Galyndy minusa geçdi', 'uz': 'Qoldiq minusga tushdi'},
 }
+CUR_WORD = {'TMT': {'ru': 'Манаты', 'en': 'Manats', 'tk': 'Manat', 'uz': 'Manat'}, 'USD': {'ru': 'Доллары', 'en': 'Dollars', 'tk': 'Dollar', 'uz': 'Dollar'}}
+
+
+def queue_admin_push(c, went):
+    """Остаток ушёл в минус — уведомление администраторам. На экране блокировки текст скрыт."""
+    if not os.path.exists(FCM_KEY):
+        return
+    adm = {r[0] for r in c.execute("SELECT person FROM users WHERE role='admin' AND active=1")}
+    sym = {'USD': '$', 'TMT': 'ман', 'RUB': '₽', 'EUR': '€'}
+    msgs = []
+    for tok, person, lang in c.execute('SELECT token, person, lang FROM push').fetchall():
+        if person not in adm:
+            continue
+        title = PUSH_TXT['minus'].get(lang) or PUSH_TXT['minus']['ru']
+        body = ' · '.join(f"{(CUR_WORD.get(k) or {}).get(lang) or (CUR_WORD.get(k) or {}).get('ru') or k}: −{abs(v):,.0f} {sym.get(k, k)}".replace(',', ' ') for k, v in sorted(went.items()))
+        msgs.append((tok, title, body, '', True))
+    if msgs:
+        threading.Thread(target=_push_send, args=(msgs,), daemon=True).start()
 
 
 def push_event(old, nb):
@@ -1251,10 +1333,14 @@ def _push_send(msgs):
         return
     url = f"https://fcm.googleapis.com/v1/projects/{key['project_id']}/messages:send"
     dead = []
-    for device, title, body, oid in msgs:
+    for m in msgs:
+        device, title, body, oid = m[:4]
+        an = {'channel_id': 'requests', 'tag': oid or None}
+        if len(m) > 4 and m[4]:
+            an['visibility'] = 'PRIVATE'  # на экране блокировки — без суммы
         msg = {'message': {'token': device, 'notification': {'title': title, 'body': body[:180]},
                            'data': {'op': oid},
-                           'android': {'priority': 'high', 'notification': {'channel_id': 'requests', 'tag': oid or None}}}}
+                           'android': {'priority': 'high', 'notification': an}}}
         req = urllib.request.Request(url, data=json.dumps(msg).encode(), method='POST',
                                      headers={'Authorization': f'Bearer {tok}', 'Content-Type': 'application/json'})
         try:

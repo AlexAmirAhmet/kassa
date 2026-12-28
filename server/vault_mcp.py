@@ -97,8 +97,8 @@ def t_summary(c, a):
     ops = docs(c, 'op')
     bal = {}
     for o in ops:
-        if not active(o) or o.get('legacy'):
-            continue
+        if not active(o) or o.get('legacy') or o.get('lentBy'):
+            continue  # старый долг и «занял у коллеги» сейф не меняют
         for x in o.get('amt') or []:
             bal[x.get('c')] = round(bal.get(x.get('c'), 0) + float(x.get('a') or 0), 2)
     cfg = (docs(c, 'cfg') or [{}])[0]
@@ -112,7 +112,8 @@ def t_summary(c, a):
         'не_оформлено': sum(1 for o in ops if o.get('st') == 'draft'),
         'просят_исправить': sum(1 for o in ops if o.get('fixReq') and not o.get('fixedBy')),
         'исправления_ждут_CEO': sum(1 for o in ops if o.get('st') == 'fixwait'),
-        'займы_открытые': sum(1 for o in ops if o.get('type') == 'loan' and active(o)),
+        'займы_открытые': sum(1 for o in ops if (o.get('type') == 'loan' or o.get('lentBy')) and active(o) and not o.get('rev')),
+        'заняли_у_коллег_ждут_подтверждения': sum(1 for o in ops if o.get('lentBy') and not o.get('lentAck') and active(o) and not o.get('rev')),
         'учётный_курс': cfg.get('acct'),
         'ручные_курсы': cfg.get('rates'),
         'замена_менеджера': None if not hand else {'передал': nm.get(hand.get('from')), 'замещает': nm.get(hand.get('to')), 'до': hand.get('until') or 'до отмены', 'с': when(hand.get('t0'))},
@@ -138,6 +139,8 @@ def t_journal(c, a):
             continue
         out.append({'id': o.get('id'), 'когда': when(o.get('t')), 'кто': n, 'записал': nm.get(o.get('by'), o.get('by')),
                     'вид': NAMES.get(o.get('type'), o.get('type')), 'цель': o.get('pur'), 'откуда': o.get('src'),
+                    'занял_у_коллеги': ({'у_кого': nm.get(o['lentBy'], o['lentBy']), 'коллега_подтвердил': bool(o.get('lentAck')), 'сейф_не_менялся': True} if o.get('lentBy') else None),
+                    'больше_остатка_причина': o.get('minusWhy'),
                     'сумма': amt_txt(o), 'статус': STATUS.get(o.get('st'), o.get('st')), 'комментарий': o.get('note') or None,
                     'вопрос': o.get('q'), 'просьба_исправить': o.get('fixReq'), 'замещал': nm.get(o.get('dep')) if o.get('dep') else None,
                     'контекст': o.get('items') or None, 'журнал': o.get('log')[-5:] if o.get('log') else None})

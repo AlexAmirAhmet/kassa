@@ -96,6 +96,73 @@ Future<String?> pickCheck(BuildContext context) async {
   }
 }
 
+/// Защита от минуса (сборка 38): из сейфа нельзя выдать больше, чем там есть.
+/// Сотруднику — запрет с подсказкой. Менеджеру — красное окно и обязательная причина (её видят CEO и администратор).
+/// true — можно записывать.
+Future<bool> minusGuard(BuildContext context, Op o) async {
+  final bal = store.safeNow();
+  final m = AppData.minusAfter(bal, o);
+  if (m.isEmpty) return true;
+  final c = m.keys.first;
+  final have = bal[c] ?? 0;
+  final after = m[c]!;
+  final tmtShort = c == 'TMT' && (bal['USD'] ?? 0) > 0.004;
+  final red = errC(context);
+  if (!store.isTreasurer) {
+    await showDialog<void>(
+      context: context,
+      builder: (dc) => AlertDialog(
+        title: Tx(txf('В сейфе только {0}', [money(have, c)]), style: TextStyle(color: red, fontSize: 20)),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Tx(txf('После записи было бы {0}. Так не бывает.', [money(after, c)])),
+          const SizedBox(height: 10),
+          const Tx('Денег не из сейфа? Выберите «Занял у коллеги».'),
+          if (tmtShort) const Padding(padding: EdgeInsets.only(top: 6), child: Tx('Если меняли доллары — попросите менеджера сначала записать обмен.')),
+        ]),
+        actions: [FilledButton(onPressed: () => Navigator.pop(dc), child: const Tx('Понятно'))],
+      ),
+    );
+    return false;
+  }
+  final why = TextEditingController();
+  String err = '';
+  final r = await showDialog<String>(
+    context: context,
+    builder: (dc) => StatefulBuilder(
+      builder: (dc, upd) => AlertDialog(
+        title: Tx(txf('В сейфе {0}, после записи будет {1}', [money(have, c), money(after, c)]), style: TextStyle(color: red, fontSize: 19)),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (tmtShort) ...[
+            const Tx('Манатов не хватает. Сначала запишите обмен.'),
+            Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => Navigator.pop(dc, '\u0000exch'), child: const Tx('Записать обмен'))),
+            const SizedBox(height: 4),
+          ],
+          const Tx('Укажите причину — её увидят CEO и администратор.'),
+          const SizedBox(height: 8),
+          TextField(controller: why, autofocus: true, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: tx('например: обмен запишу через час'))),
+          if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Tx(err, style: TextStyle(color: red, fontSize: 13))),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dc), child: const Tx('Отмена')),
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(foregroundColor: red, side: BorderSide(color: red)),
+            onPressed: () => why.text.trim().isEmpty ? upd(() => err = tx('Напишите причину')) : Navigator.pop(dc, why.text.trim()),
+            child: const Tx('Всё равно записать'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (r == '\u0000exch') {
+    if (context.mounted) await openOpForm(context, type: T.exch);
+    return false;
+  }
+  if (r == null) return false;
+  o.minusWhy = r.length > 200 ? r.substring(0, 200) : r;
+  o.log.add([now(), 'Больше остатка: ${o.minusWhy}']);
+  return true;
+}
+
 /// Отправить операцию сотрудника: на подтверждение (у менеджера — сразу подтверждена).
 Future<void> sendOp(Op o, {String? photo}) async {
   final tr = store.isTreasurer;
@@ -159,6 +226,7 @@ class _SelfFormState extends State<SelfForm> {
     } else {
       o.amt = [Amt(cur, n)];
     }
+    if (!await minusGuard(context, o)) return;
     setState(() => saving = true);
     try {
       await sendOp(o);
@@ -230,6 +298,7 @@ class _NotSelfFormState extends State<NotSelfForm> {
   String dir = 'take', cur = 'TMT', kind = 'work', chk = 'now', forWho = 'ceo', src = 'left', dirn = directions.first, err = '', nameErr = '';
   String? photo, left; // left — расход, по которому возвращаю остаток
   bool saving = false, retNow = false;
+  String from = 'safe', lentBy = ''; // откуда деньги: из сейфа / занял у коллеги (сейф был закрыт)
 
   @override
   void initState() {
@@ -262,6 +331,12 @@ class _NotSelfFormState extends State<NotSelfForm> {
         o.pur = 'Обмен';
       } else if (kind == 'work') {
         o.pur = chk == 'now' ? 'Расход компании' : 'Подотчёт';
+        if (from == 'col') {
+          if (lentBy.isEmpty) return setState(() => err = tx('Выберите, у кого заняли'));
+          o
+            ..lentBy = lentBy
+            ..lentAck = false;
+        }
         o.items = [
           for (final (nm, pr) in items)
             if (nm.text.trim().isNotEmpty || (parseNum(pr.text) ?? 0) > 0) Item(nm.text.trim(), parseNum(pr.text) ?? 0),
@@ -324,6 +399,7 @@ class _NotSelfFormState extends State<NotSelfForm> {
       o.src = src == 'rev' ? 'Выручка' : (src == 'left' ? 'Возврат' : 'Прочее');
       if (src == 'rev') o.dirn = dirn;
     }
+    if (!await minusGuard(context, o)) return;
     setState(() => saving = true);
     try {
       await sendOp(o, photo: photo);
@@ -338,6 +414,34 @@ class _NotSelfFormState extends State<NotSelfForm> {
       });
     }
     if (mounted) _done(context, o);
+  }
+
+  /// «Откуда деньги» (сборка 38): из сейфа или занял у коллеги, когда сейф был закрыт.
+  List<Widget> _from() {
+    final d = store.data, me = store.me;
+    final ppl = d.people.where((p) => p.id != me && p.st == 'on').toList();
+    if (lentBy.isNotEmpty && !ppl.any((p) => p.id == lentBy)) lentBy = '';
+    final n = parseNum(a.text) ?? 0;
+    final have = store.safeNow()[cur] ?? 0;
+    return [
+      const FieldLabel('Откуда деньги'),
+      Chips(opts: const ['safe', 'col'], value: from, label: (k) => k == 'safe' ? tx('Из сейфа') : tx('Занял у коллеги, сейф был закрыт'), onSel: (v) => setState(() => from = v)),
+      if (from == 'safe') Padding(padding: const EdgeInsets.only(top: 6), child: Muted(txf('В сейфе сейчас: {0}', [money(have, cur)]), size: 13)),
+      if (from == 'col') ...[
+        const FieldLabel('У кого заняли'),
+        if (ppl.isEmpty) const Muted('Нет других людей в списке', size: 13),
+        if (ppl.isNotEmpty) Chips(opts: [for (final p in ppl) p.id], value: lentBy, label: (k) => d.nm(k), onSel: (v) => setState(() => lentBy = v)),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Muted(
+            lentBy.isEmpty
+                ? 'Сейф не трогаем. Компания будет должна коллеге, он подтвердит, что дал.'
+                : txf('Сейф не трогаем. Компания должна: {0} — {1}. {0} получит запрос «Подтвердите: вы дали».', [d.nm(lentBy), money(n, cur)]),
+            size: 13,
+          ),
+        ),
+      ],
+    ];
   }
 
   List<Widget> _items() {
@@ -392,6 +496,7 @@ class _NotSelfFormState extends State<NotSelfForm> {
         f.addAll([
           Chips(opts: const ['now', 'later'], value: chk, label: (k) => k == 'now' ? tx('Чек сейчас') : tx('Чек потом'), onSel: (v) => setState(() => chk = v)),
           Padding(padding: const EdgeInsets.only(top: 6), child: Muted(chk == 'now' ? 'Сразу расход компании' : 'Висит на вас, пока не отчитаетесь чеком', size: 13)),
+          ..._from(),
           const FieldLabel('Контекст'),
           TextField(controller: note, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: tx('на что ушли деньги'))),
           ..._items(),

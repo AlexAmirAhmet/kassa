@@ -1,12 +1,16 @@
 import '../i18n.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:ota_update/ota_update.dart';
 
+import '../link.dart';
 import '../models.dart';
 import '../store.dart';
 import '../update.dart';
 import 'common.dart';
 import 'frame.dart';
+import 'rules.dart';
 import 'handover.dart';
 import 'help.dart';
 import 'lock.dart';
@@ -42,6 +46,11 @@ class MoreTab extends StatelessWidget {
       item('Вход в приложение', 'Отпечаток пальца, запасной PIN', const LockSettingsScreen()),
       item('Сервер', store.loggedIn ? 'Вход: ${store.sync.login}' : 'Вход и синхронизация', const ServerScreen()),
       item('Обновления', txf('Версия {0} · сборка {1}', [kVersionName, kBuild]), const UpdateScreen()),
+      LineRow(
+        onTap: () => Navigator.push(context, VRoute(builder: (_) => const RulesScreen())),
+        left: const TwoLine('Правила кассы', 'Что и как записывать'),
+        right: Icon(Icons.chevron_right, color: muted(context)),
+      ),
       LineRow(
         onTap: () => Navigator.push(context, VRoute(builder: (_) => const HelpScreen())),
         left: const TwoLine('Инструкция', 'Как работать в Vault'),
@@ -551,15 +560,31 @@ class UpdateScreen extends StatefulWidget {
   State<UpdateScreen> createState() => _UpdateScreenState();
 }
 
-class _UpdateScreenState extends State<UpdateScreen> {
+class _UpdateScreenState extends State<UpdateScreen> with WidgetsBindingObserver {
   UpdateInfo? _info;
   String _status = '';
   bool _busy = false;
   double? _progress;
+  // Окно установки Android не открылось (бывает на Xiaomi): через 5 секунд — «Установить через браузер».
+  bool _away = false, _browser = false;
+  Timer? _wait;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s != AppLifecycleState.resumed) _away = true;
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _wait?.cancel();
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _check();
   }
 
@@ -614,6 +639,11 @@ class _UpdateScreenState extends State<UpdateScreen> {
           _progress = 1;
           _status = 'Файл проверен. Подтвердите установку.';
           _busy = false;
+          _away = false;
+          _wait?.cancel();
+          _wait = Timer(const Duration(seconds: 5), () {
+            if (mounted && !_away) setState(() => _browser = true);
+          });
         } else if (s == 'CHECKSUM_ERROR') {
           _status = 'Файл повреждён при скачивании. Попробуйте ещё раз.';
           _busy = false;
@@ -652,6 +682,17 @@ class _UpdateScreenState extends State<UpdateScreen> {
           ],
           if (_progress != null && _busy) ...[LinearProgressIndicator(value: _progress), const SizedBox(height: 12)],
           if (_status.isNotEmpty) Muted(_status, size: 15),
+          if (_browser && i != null) ...[
+            const SizedBox(height: 14),
+            const Muted('Окно установки не открылось? Скачайте файл через браузер и откройте его — Vault обновится, данные и вход сохранятся.', size: 14),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              onPressed: () => openUrl(i.apkUrl(kUpdateUrl)),
+              icon: const Icon(Icons.open_in_browser),
+              label: const Tx('Установить через браузер'),
+            ),
+          ],
           const Spacer(),
           SizedBox(
             width: double.infinity,

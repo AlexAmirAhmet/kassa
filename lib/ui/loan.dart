@@ -52,7 +52,8 @@ class LoanScreen extends StatelessWidget {
                 LineRow(
                   onTap: () => Navigator.push(context, VRoute(builder: (_) => LoanCardScreen(l.id))),
                   left: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Tx(l.lender ?? '', style: const TextStyle(fontSize: 16)),
+                    Tx(d.lenderOf(l), style: const TextStyle(fontSize: 16)),
+                    if (l.lent) Muted(txf('занял {0} · сейф был закрыт', [d.nm(l.who)]), size: 13),
                     _dueLine(context, l, short: true),
                   ]),
                   right: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -63,7 +64,7 @@ class LoanScreen extends StatelessWidget {
               for (final l in closed)
                 LineRow(
                   onTap: () => Navigator.push(context, VRoute(builder: (_) => LoanCardScreen(l.id))),
-                  left: Muted(txf('{0} · закрыт', [l.lender ?? ''])),
+                  left: Muted(txf('{0} · закрыт', [d.lenderOf(l)])),
                   right: Muted(money(l.amt.first.a.abs(), l.amt.first.c)),
                 ),
             ]);
@@ -189,9 +190,11 @@ class _LoanCardScreenState extends State<LoanCardScreen> {
       if (x == null) return setState(() => err = tx('Нет курса дня: впишите курс на главной'));
       leq = Amt(lc, double.parse(x.toStringAsFixed(2)));
     }
+    final probe = Op(id: 'probe', t: now(), by: store.me, who: store.me, type: T.lret, amt: [Amt(c, -v)]);
+    if (!await minusGuard(context, probe)) return;
     setState(() => saving = true);
     try {
-      await store.payLoan(l, Amt(c, v), leq: leq);
+      await store.payLoan(l, Amt(c, v), leq: leq, minusWhy: probe.minusWhy);
     } catch (e) {
       return setState(() {
         saving = false;
@@ -217,7 +220,7 @@ class _LoanCardScreenState extends State<LoanCardScreen> {
           final lc = l.amt.first.c, rest = d.loanLeft(l);
           final c = pc ?? lc;
           final restIn = c == lc ? rest : (d.conv(rest, lc, c) ?? 0);
-          final info = [ddmm(l.t), if (l.agreed != null) txf('договорился {0}', [l.agreed]), if (l.note.isNotEmpty) l.note].join(' · ');
+          final info = [ddmm(l.t), if (l.lent) txf('занял {0} · сейф был закрыт', [d.nm(l.who)]), if (l.lent) (l.lentAck ? tx('коллега подтвердил: дал') : tx('коллега ещё не подтвердил')), if (l.agreed != null) txf('договорился {0}', [l.agreed]), if (l.note.isNotEmpty) l.note].join(' · ');
           Widget hist(Op o, bool taken) => LineRow(
                 onTap: () => showOpSheet(context, o),
                 left: Row(children: [
@@ -231,7 +234,7 @@ class _LoanCardScreenState extends State<LoanCardScreen> {
                 ]),
               );
           return Scaffold(
-            appBar: AppBar(title: Tx(txf('Займ · {0}', [l.lender ?? '']))),
+            appBar: AppBar(title: Tx(txf('Займ · {0}', [d.lenderOf(l)]))),
             body: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 40), children: [
               Muted(info),
               const SizedBox(height: 10),

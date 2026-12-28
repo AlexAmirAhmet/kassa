@@ -160,6 +160,9 @@ class Op {
   String? loanOf; // возврат займа: к займу с этим номером
   Amt? leq; // возврат займа в другой валюте: сколько это в валюте займа (по курсу дня)
   String? dep; // запись сделал замещающий менеджера: кого он замещал (ставит сервер)
+  String? lentBy; // сейф был закрыт, деньги дал коллега (номер человека): сейф не меняет, компания должна ему
+  bool lentAck; // коллега подтвердил «Да, я дал»
+  String? minusWhy; // менеджер записал больше остатка: причина
   List<List<dynamic>> log;
 
   Op({
@@ -205,6 +208,9 @@ class Op {
     this.retAny = false,
     this.loanOf,
     this.leq,
+    this.lentBy,
+    this.lentAck = false,
+    this.minusWhy,
     List<Item>? items,
     List<List<dynamic>>? log,
   })  : log = log ?? [],
@@ -219,6 +225,12 @@ class Op {
   String get owner => via != null && via != who && !ack ? via! : who;
 
   /// Ждёт, что получатель подтвердит «получил».
+  /// Занял у коллеги, сейф был закрыт: остаток сейфа эта запись не меняет.
+  bool get lent => lentBy != null;
+
+  /// Ждёт, что коллега подтвердит «Да, я дал».
+  bool get waitLent => lentBy != null && !lentAck && rev == null && fixedBy == null && active;
+
   bool get waitAck => via != null && via != who && !ack && type != T.ceo && rev == null && fixedBy == null && st != 'cancelled';
 
   Map<String, dynamic> toJson() => {
@@ -265,6 +277,9 @@ class Op {
         if (loanOf != null) 'loanOf': loanOf,
         if (leq != null) 'leq': leq!.toJson(),
         if (dep != null) 'dep': dep,
+        if (lentBy != null) 'lentBy': lentBy,
+        if (lentAck) 'lentAck': true,
+        if (minusWhy != null) 'minusWhy': minusWhy,
         if (items.isNotEmpty) 'items': items.map((e) => e.toJson()).toList(),
         'log': log,
       };
@@ -312,6 +327,9 @@ class Op {
         retAny: m['retAny'] == true,
         loanOf: m['loanOf'] as String?,
         leq: m['leq'] is Map ? Amt.fromJson(m['leq'] as Map) : null,
+        lentBy: m['lentBy'] as String?,
+        lentAck: m['lentAck'] == true,
+        minusWhy: m['minusWhy'] as String?,
         items: ((m['items'] as List?) ?? []).map((e) => Item.fromJson(e as Map)).toList(),
         log: ((m['log'] as List?) ?? []).map((e) => List<dynamic>.from(e as List)).toList(),
       )..dep = m['dep'] as String?;
@@ -337,7 +355,8 @@ class Person {
   Amt? sal; // оклад в месяц, задаёт CEO
   List<Contact> cn; // «Связь»: телефоны и мессенджеры
   int cnT; // когда контакты меняли: старая копия карточки их не затрёт
-  Person({required this.id, required this.n, this.r = '', this.st = 'on', this.lim, this.sal, String? rights, List<Contact>? cn, this.cnT = 0})
+  int? rulesAck; // когда прочитал «Правила кассы»
+  Person({required this.id, required this.n, this.r = '', this.st = 'on', this.lim, this.sal, String? rights, List<Contact>? cn, this.cnT = 0, this.rulesAck})
       : rights = rights ?? 'employee',
         cn = cn ?? [];
 
@@ -346,7 +365,7 @@ class Person {
 
   /// Лимит в долларах (старые лимиты по валютам: берём только доллары).
   double? get limUsd => lim?['USD'];
-  Map<String, dynamic> toJson() => {'id': id, 'n': n, 'r': r, 'st': st, 'rights': rights, if (lim != null) 'lim': lim, if (sal != null) 'sal': {'c': sal!.c, 'a': sal!.a}, 'cn': [for (final c in cn) c.toJson()], 'cnT': cnT};
+  Map<String, dynamic> toJson() => {'id': id, 'n': n, 'r': r, 'st': st, 'rights': rights, if (lim != null) 'lim': lim, if (sal != null) 'sal': {'c': sal!.c, 'a': sal!.a}, 'cn': [for (final c in cn) c.toJson()], 'cnT': cnT, if (rulesAck != null) 'rulesAck': rulesAck};
   static Person fromJson(Map m) => Person(
         id: m['id'] as String,
         n: m['n'] as String,
@@ -357,6 +376,7 @@ class Person {
         sal: m['sal'] is Map ? Amt((m['sal'] as Map)['c'] as String, ((m['sal'] as Map)['a'] as num).toDouble()) : null,
         cn: m['cn'] is List ? [for (final x in m['cn'] as List) if (x is Map) Contact.fromJson(x)] : null,
         cnT: (m['cnT'] as num?)?.toInt() ?? 0,
+        rulesAck: (m['rulesAck'] as num?)?.toInt(),
       );
 }
 
@@ -506,7 +526,10 @@ class AppData {
 
   /// Вход по отпечатку на этом телефоне: null — как раньше (включён), on, off, ask — спросить после входа.
   String? bio;
-  AppData({List<Person>? people, List<Op>? ops, List<Recount>? rc, List<Ticket>? tickets, List<Report>? reports, this.pin, Map<String, dynamic>? cfg, List<Xls>? xls, List<Arch>? arch, Map<String, List<String>>? clips, Map<String, List<Contact>>? pcn, this.pcnT = 0, this.hand, this.bio})
+
+  /// Остаток сейфа по данным сервера (сотрудник не видит чужие записи — считает сервер).
+  Map<String, double>? sbal;
+  AppData({List<Person>? people, List<Op>? ops, List<Recount>? rc, List<Ticket>? tickets, List<Report>? reports, this.pin, Map<String, dynamic>? cfg, List<Xls>? xls, List<Arch>? arch, Map<String, List<String>>? clips, Map<String, List<Contact>>? pcn, this.pcnT = 0, this.hand, this.bio, this.sbal})
       : people = people ?? defaultPeople(),
         ops = ops ?? [],
         rc = rc ?? [],
@@ -534,6 +557,7 @@ class AppData {
         'pcnT': pcnT,
         if (hand != null) 'hand': hand,
         if (bio != null) 'bio': bio,
+        if (sbal != null) 'sbal': sbal,
       };
 
   /// Действует ли передача должности (по последний день включительно).
@@ -574,6 +598,7 @@ class AppData {
         pcnT: (m['pcnT'] as num?)?.toInt() ?? 0,
         hand: m['hand'] is Map ? Map<String, dynamic>.from(m['hand'] as Map) : null,
         bio: m['bio'] as String?,
+        sbal: m['sbal'] is Map ? (m['sbal'] as Map).map((k, v) => MapEntry(k as String, (v as num).toDouble())) : null,
       );
 
   Iterable<Op> get act => ops.where((o) => o.active);
@@ -705,11 +730,43 @@ class AppData {
     for (final o in act) {
       if (until != null && o.t > until) continue;
       if (o.legacy) continue; // старый долг: деньги ушли до Vault, остаток уже их учитывает
+      if (o.lent) continue; // деньги дал коллега, сейф был закрыт: остаток не меняется
       for (final x in o.amt) {
         _add(b, x.c, x.a);
       }
     }
     return b;
+  }
+
+  /// Что станет с остатком после записи: валюты, которые уйдут в минус (валюта → остаток после).
+  static Map<String, double> minusAfter(Map<String, double> bal, Op o) {
+    final out = <String, double>{};
+    if (o.lent || o.legacy) return out;
+    final after = Map<String, double>.from(bal);
+    for (final x in o.amt) {
+      _add(after, x.c, x.a);
+    }
+    for (final x in o.amt) {
+      final v = after[x.c] ?? 0;
+      if (x.a < 0 && v < -0.004) out[x.c] = v;
+    }
+    return out;
+  }
+
+  /// Когда остаток по валюте ушёл в минус и после какой записи (для красной плашки CEO). null — минуса нет.
+  ({Op op, double before, double after})? minusSince(String cur) {
+    final list = act.where((o) => !o.legacy && !o.lent && o.amt.any((x) => x.c == cur)).toList()..sort((a, b) => a.t.compareTo(b.t));
+    var v = 0.0;
+    ({Op op, double before, double after})? hit;
+    for (final o in list) {
+      final was = v;
+      for (final x in o.amt) {
+        if (x.c == cur) v += x.a;
+      }
+      if (v < -0.004 && was >= -0.004) hit = (op: o, before: was, after: v);
+      if (v >= -0.004) hit = null;
+    }
+    return v < -0.004 ? hit : null;
   }
 
   PStat pstat(String id, {int? now}) {
@@ -776,7 +833,11 @@ class AppData {
 
   // ---------- займ в кассу ----------
   /// Все займы (новые сверху).
-  List<Op> loans() => sorted().where((o) => o.type == T.loan && o.active && o.rev == null && !voided(o)).toList();
+  /// Сюда же «Занял у коллеги»: компания должна коллеге, возврат — как по займу.
+  List<Op> loans() => sorted().where((o) => (o.type == T.loan || (o.type == T.take && o.lent)) && o.active && o.rev == null && !voided(o)).toList();
+
+  /// У кого заняли: для займа — как вписали, для коллеги — его имя.
+  String lenderOf(Op l) => l.lentBy != null ? nm(l.lentBy!) : (l.lender ?? '');
 
   /// Возвраты по займу (старые сверху).
   List<Op> loanPays(Op l) => act.where((o) => o.type == T.lret && o.loanOf == l.id && o.rev == null && !voided(o)).toList()..sort((a, b) => a.t.compareTo(b.t));

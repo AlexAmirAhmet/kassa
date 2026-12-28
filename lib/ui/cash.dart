@@ -160,7 +160,7 @@ class _CashFormState extends State<CashForm> {
     final d = store.data;
     final out = <(String, String, Op?, Amt)>[];
     for (final l in d.loansOpen()) {
-      out.add(('l:${l.id}', txf('Займ · {0} {1}', [l.lender ?? '', money(d.loanLeft(l), l.amt.first.c)]), l, Amt(l.amt.first.c, d.loanLeft(l))));
+      out.add(('l:${l.id}', txf('Займ · {0} {1}', [d.lenderOf(l), money(d.loanLeft(l), l.amt.first.c)]), l, Amt(l.amt.first.c, d.loanLeft(l))));
     }
     d.oweCeo().forEach((c, v) {
       if (v > 0.004) out.add(('c:$c', txf('CEO · компания должна {0}', [money(v, c)]), null, Amt(c, v)));
@@ -169,6 +169,7 @@ class _CashFormState extends State<CashForm> {
   }
 
   Future<void> _send(Op o, {String? photo}) async {
+    if (!await minusGuard(context, o)) return;
     setState(() => saving = true);
     try {
       await sendOp(o, photo: photo);
