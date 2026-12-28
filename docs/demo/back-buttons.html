@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Демо</title>
+<style>:root{color-scheme:light dark}body{margin:0;background:light-dark(#f4f5f7,#0d0f13);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button{font:inherit}</style></head><body style="background:#0d0f13">
+<h2 class="sr-only">Демо Vault: «← Назад» внизу на каждом шаге (на первом — на главную), «✕» сверху справа и смахивание вниз закрывают всё.</h2>
+<style>
+#nc{all:initial;display:block;font-family:Roboto,system-ui,sans-serif;color:#ECECEC;max-width:400px;padding:8px}
+#nc *{box-sizing:border-box;font-family:inherit}
+#nc .sw{display:flex;gap:8px;margin-bottom:10px}
+#nc .t{flex:1;text-align:center;padding:10px 0;border:1px solid #3A3C42;border-radius:10px;font-size:14px;color:#ECECEC;background:#0E0F12;cursor:pointer}
+#nc .t[aria-pressed="true"]{border-color:#8AA8FF;color:#8AA8FF}
+#nc .ph{background:#0E0F12;border:1px solid #3A3C42;border-radius:22px;padding:14px;min-height:620px;position:relative;overflow:hidden}
+#nc .mu{font-size:12px;color:#9A9AA0}
+#nc .tile{border:1px solid #3A3C42;border-radius:16px;padding:12px;cursor:pointer}
+#nc .sheet{position:absolute;left:0;right:0;bottom:0;background:#17181C;border-top:1px solid #3A3C42;border-radius:20px 20px 0 0;padding:8px 14px 16px}
+#nc .grab{width:36px;height:4px;border-radius:2px;background:#3A3C42;margin:0 auto 4px}
+#nc .top{display:flex;justify-content:flex-end;min-height:40px}
+#nc .x{width:40px;height:40px;border:1px solid #3A3C42;border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:18px;color:#CFCFD4;cursor:pointer}
+#nc .row{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid #3A3C42;border-radius:12px;margin-top:8px;cursor:pointer;font-size:15px}
+#nc .bot{display:flex;gap:8px;margin-top:14px}
+#nc .back{display:flex;align-items:center;gap:6px;padding:0 10px;min-height:52px;color:#8AA8FF;font-size:15px;cursor:pointer}
+#nc .save{flex:1;display:flex;align-items:center;justify-content:center;min-height:52px;border:1px solid #8AA8FF;border-radius:14px;font-size:15px;color:#8AA8FF;cursor:pointer}
+#nc .fake{all:unset;box-sizing:border-box;width:100%;border:1px solid #3A3C42;border-radius:10px;padding:10px 11px;font-size:15px;color:#ECECEC;display:block}
+#nc .lbl{font-size:12px;color:#9A9AA0;margin:10px 0 5px}
+#nc .ch{display:inline-block;padding:7px 11px;border:1px solid #3A3C42;border-radius:16px;font-size:13px;color:#CFCFD4;margin:0 6px 6px 0}
+#nc .ch.on{border-color:#8AA8FF;color:#8AA8FF}
+</style>
+<div id="nc">
+<div class="sw"><div class="t" id="ncM" aria-pressed="true">Менеджер</div><div class="t" id="ncE" aria-pressed="false">Сотрудник</div></div>
+<div class="ph" id="ncV"></div>
+<div id="ncL" class="mu" style="margin-top:8px"></div>
+</div>
+<script>
+(function(){
+var V=document.getElementById('ncV'),L=document.getElementById('ncL'),S={who:'m',step:0};
+var OUT=[['Расходы компании','⌂'],['Зарплата','₼'],['На обмен','⇄'],['Для другого','☺'],['Себе в долг','☻'],['Вернуть долг компании','▣']];
+var TOP='<div class="grab"></div><div class="top"><span class="x" data-a="close">✕</span></div>';
+function back(){return '<span class="back" data-a="back"><span style="font-size:18px">←</span>Назад</span>'}
+function home(){
+if(S.who==='m')return '<div style="font-size:20px;font-weight:500">Мердан</div><div class="mu" style="margin-bottom:12px">Финансовый менеджер · Главная</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="tile"><span style="color:#4FBF7F">↙</span><div style="font-size:16px;margin-top:6px">В кассу</div><div class="mu">выручка, от CEO, возврат долга</div></div><div class="tile" data-a="go" style="border-color:#8AA8FF"><span style="color:#EF6B6B">↗</span><div style="font-size:16px;margin-top:6px">Из кассы</div><div class="mu">расходы, зарплата, на обмен</div></div></div><div class="mu" style="margin-top:10px">Нажмите «Из кассы»</div>';
+return '<div style="font-size:20px;font-weight:500">Вепа</div><div class="mu" style="margin-bottom:12px">Сотрудник · Главная</div><div style="display:flex;gap:8px"><div class="tile" style="flex:1;text-align:center">● Диктофон</div><div class="tile" style="flex:1;text-align:center;border-color:#8AA8FF" data-a="go">+ Записать</div></div><div class="mu" style="margin-top:10px">Нажмите «Записать»</div>'}
+function steps(){return S.who==='m'?['home','list','form']:['home','choose','list','form']}
+function draw(){
+var st=steps()[S.step],h=home();
+if(st==='choose')h+='<div class="sheet">'+TOP+'<div style="font-size:22px;margin-bottom:12px">Записать</div><div style="display:flex;gap:8px"><div class="tile" style="flex:1;text-align:center"><span style="color:#4FBF7F">↙</span> В кассу</div><div class="tile" style="flex:1;text-align:center;border-color:#8AA8FF" data-a="go"><span style="color:#EF6B6B">↗</span> Из кассы</div></div><div class="bot">'+back()+'</div></div>';
+if(st==='list')h+='<div class="sheet">'+TOP+'<div style="font-size:22px">Из кассы</div><div class="mu">Зачем берёте</div>'+OUT.slice(0,S.who==='m'?6:5).map(function(o,i){return '<div class="row"'+(i===0?' data-a="go" style="border-color:#8AA8FF"':'')+'><span style="color:#8AA8FF;width:18px;text-align:center">'+o[1]+'</span>'+o[0]+'</div>'}).join('')+'<div class="bot">'+back()+'</div></div>';
+if(st==='form')h+='<div class="sheet">'+TOP+'<div style="font-size:22px">Расходы компании</div><div class="lbl">Сумма</div><div style="display:flex;gap:8px;align-items:center"><div style="flex:1"><span class="fake">200</span></div><span class="ch on">ман</span><span class="ch">$</span></div><div style="margin-top:8px"><span class="ch on">Чек сейчас</span><span class="ch">Чек потом</span></div><div class="lbl">Откуда деньги</div><span class="ch on">Из сейфа</span><span class="ch">Занял у коллеги</span><div class="lbl">Контекст</div><span class="fake" style="color:#6E6E74">на что ушли деньги</span><div class="bot">'+back()+'<span class="save" data-a="save">Записать</span></div></div>';
+V.innerHTML=h;
+document.getElementById('ncM').setAttribute('aria-pressed',S.who==='m');document.getElementById('ncE').setAttribute('aria-pressed',S.who==='e')}
+function act(a){var n=steps().length;
+if(a==='go'&&S.step<n-1){S.step++;L.textContent='Шаг вперёд'}
+else if(a==='back'&&S.step>0){S.step--;L.textContent=S.step===0?'«← Назад» с первого шага: на главную':'«← Назад»: на один шаг'}
+else if(a==='close'){S.step=0;L.textContent='«✕» или смахнуть вниз: всё закрыто, вы на главной'}
+else if(a==='save'){S.step=0;L.textContent='Записано, вы на главной'}
+draw()}
+V.addEventListener('click',function(e){var t=e.target.closest('[data-a]');if(t)act(t.dataset.a)});
+function sw(w){S.who=w;S.step=0;L.textContent='';draw()}
+document.getElementById('ncM').onclick=function(){sw('m')};document.getElementById('ncE').onclick=function(){sw('e')};
+draw();
+})();
+</script>
+</body></html>
