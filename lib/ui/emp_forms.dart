@@ -298,7 +298,6 @@ class _NotSelfFormState extends State<NotSelfForm> {
   String dir = 'take', cur = 'TMT', kind = 'work', chk = 'now', forWho = 'ceo', src = 'left', dirn = directions.first, err = '', nameErr = '';
   String? photo, left; // left — расход, по которому возвращаю остаток
   bool saving = false, retNow = false;
-  String from = 'safe', lentBy = ''; // откуда деньги: из сейфа / занял у коллеги (сейф был закрыт)
 
   @override
   void initState() {
@@ -331,12 +330,6 @@ class _NotSelfFormState extends State<NotSelfForm> {
         o.pur = 'Обмен';
       } else if (kind == 'work') {
         o.pur = chk == 'now' ? 'Расход компании' : 'Подотчёт';
-        if (from == 'col') {
-          if (lentBy.isEmpty) return setState(() => err = tx('Выберите, у кого заняли'));
-          o
-            ..lentBy = lentBy
-            ..lentAck = false;
-        }
         o.items = [
           for (final (nm, pr) in items)
             if (nm.text.trim().isNotEmpty || (parseNum(pr.text) ?? 0) > 0) Item(nm.text.trim(), parseNum(pr.text) ?? 0),
@@ -416,34 +409,6 @@ class _NotSelfFormState extends State<NotSelfForm> {
     if (mounted) _done(context, o);
   }
 
-  /// «Откуда деньги» (сборка 38): из сейфа или занял у коллеги, когда сейф был закрыт.
-  List<Widget> _from() {
-    final d = store.data, me = store.me;
-    final ppl = d.people.where((p) => p.id != me && p.st == 'on').toList();
-    if (lentBy.isNotEmpty && !ppl.any((p) => p.id == lentBy)) lentBy = '';
-    final n = parseNum(a.text) ?? 0;
-    final have = store.safeNow()[cur] ?? 0;
-    return [
-      const FieldLabel('Откуда деньги'),
-      Chips(opts: const ['safe', 'col'], value: from, label: (k) => k == 'safe' ? tx('Из сейфа') : tx('Занял у коллеги, сейф был закрыт'), onSel: (v) => setState(() => from = v)),
-      if (from == 'safe') Padding(padding: const EdgeInsets.only(top: 6), child: Muted(txf('В сейфе сейчас: {0}', [money(have, cur)]), size: 13)),
-      if (from == 'col') ...[
-        const FieldLabel('У кого заняли'),
-        if (ppl.isEmpty) const Muted('Нет других людей в списке', size: 13),
-        if (ppl.isNotEmpty) Chips(opts: [for (final p in ppl) p.id], value: lentBy, label: (k) => d.nm(k), onSel: (v) => setState(() => lentBy = v)),
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Muted(
-            lentBy.isEmpty
-                ? 'Сейф не трогаем. Компания будет должна коллеге, он подтвердит, что дал.'
-                : txf('Сейф не трогаем. Компания должна: {0} — {1}. {0} получит запрос «Подтвердите: вы дали».', [d.nm(lentBy), money(n, cur)]),
-            size: 13,
-          ),
-        ),
-      ],
-    ];
-  }
-
   List<Widget> _items() {
     var sum = 0.0;
     for (final (_, p) in items) {
@@ -496,7 +461,6 @@ class _NotSelfFormState extends State<NotSelfForm> {
         f.addAll([
           Chips(opts: const ['now', 'later'], value: chk, label: (k) => k == 'now' ? tx('Чек сейчас') : tx('Чек потом'), onSel: (v) => setState(() => chk = v)),
           Padding(padding: const EdgeInsets.only(top: 6), child: Muted(chk == 'now' ? 'Сразу расход компании' : 'Висит на вас, пока не отчитаетесь чеком', size: 13)),
-          ..._from(),
           const FieldLabel('Контекст'),
           TextField(controller: note, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: tx('на что ушли деньги'))),
           ..._items(),

@@ -124,6 +124,7 @@ class _CashFormState extends State<CashForm> {
   String? pid, photo, leftId, xId, debtKey;
   DateTime due = DateTime.now().add(const Duration(days: 7));
   bool saving = false, retNow = false;
+  String from = 'safe', lentBy = ''; // откуда деньги: из сейфа / занял у коллеги (сейф был закрыт)
 
   String get dir => widget.dir;
   String get opt => widget.opt;
@@ -141,6 +142,34 @@ class _CashFormState extends State<CashForm> {
   }
 
   String _title() => cashOpts(dir).firstWhere((o) => o.$1 == opt, orElse: () => (opt, opt, Icons.circle)).$2;
+
+  /// «Откуда деньги» (сборка 38): из сейфа или занял у коллеги, когда сейф был закрыт.
+  List<Widget> _from() {
+    final d = store.data;
+    final ppl = d.people.where((p) => p.id != who && p.st == 'on').toList();
+    if (lentBy.isNotEmpty && !ppl.any((p) => p.id == lentBy)) lentBy = '';
+    final n = parseNum(a.text) ?? 0;
+    final have = store.safeNow()[cur] ?? 0;
+    return [
+      const FieldLabel('Откуда деньги'),
+      Chips(opts: const ['safe', 'col'], value: from, label: (k) => k == 'safe' ? tx('Из сейфа') : tx('Занял у коллеги, сейф был закрыт'), onSel: (v) => setState(() => from = v)),
+      if (from == 'safe') Padding(padding: const EdgeInsets.only(top: 6), child: Muted(txf('В сейфе сейчас: {0}', [money(have, cur)]), size: 13)),
+      if (from == 'col') ...[
+        const FieldLabel('У кого заняли'),
+        if (ppl.isEmpty) const Muted('Нет других людей в списке', size: 13),
+        if (ppl.isNotEmpty) Chips(opts: [for (final p in ppl) p.id], value: lentBy, label: (k) => d.nm(k), onSel: (v) => setState(() => lentBy = v)),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Muted(
+            lentBy.isEmpty
+                ? 'Сейф не трогаем. Компания будет должна коллеге, он подтвердит, что дал.'
+                : txf('Сейф не трогаем. Компания должна: {0} — {1}. {0} получит запрос «Подтвердите: вы дали».', [d.nm(lentBy), money(n, cur)]),
+            size: 13,
+          ),
+        ),
+      ],
+    ];
+  }
 
   double _rest(Op o) => store.data.leftover(o) - store.data.returned(o);
   List<Op> get _leftOpen => store.data.leftoverOpen().where((o) => o.who == who).toList();
@@ -205,6 +234,12 @@ class _CashFormState extends State<CashForm> {
       switch (opt) {
         case 'work':
           o.pur = chk == 'now' ? 'Расход компании' : 'Подотчёт';
+          if (from == 'col') {
+            if (lentBy.isEmpty || lentBy == who) return fail('Выберите, у кого заняли');
+            o
+              ..lentBy = lentBy
+              ..lentAck = false;
+          }
           o.items = [
             for (final (nm, pr) in items)
               if (nm.text.trim().isNotEmpty || (parseNum(pr.text) ?? 0) > 0) Item(nm.text.trim(), parseNum(pr.text) ?? 0),
@@ -219,9 +254,11 @@ class _CashFormState extends State<CashForm> {
           final x = ds.firstWhere((e) => e.$1 == debtKey, orElse: () => ds.first);
           if (n > x.$4.a + 0.5) return setState(() => err = txf('Больше долга: {0}', [money(x.$4.a, x.$4.c)]));
           if (x.$3 != null) {
+            final probe = Op(id: 'probe', t: now(), by: me, who: me, type: T.lret, amt: [Amt(x.$4.c, -n)]);
+            if (!await minusGuard(context, probe)) return;
             setState(() => saving = true);
             try {
-              await store.payLoan(x.$3!, Amt(x.$4.c, n));
+              await store.payLoan(x.$3!, Amt(x.$4.c, n), minusWhy: probe.minusWhy);
             } catch (e) {
               return setState(() {
                 saving = false;
@@ -457,6 +494,7 @@ class _CashFormState extends State<CashForm> {
           _amount(),
           Chips(opts: const ['now', 'later'], value: chk, label: (k) => k == 'now' ? tx('Чек сейчас') : tx('Чек потом'), onSel: (v) => setState(() => chk = v)),
           Padding(padding: const EdgeInsets.only(top: 6), child: Muted(chk == 'now' ? 'Сразу расход компании' : 'Подотчёт: висит на вас, пока не отчитаетесь чеком', size: 13)),
+          ..._from(),
           _ctx('на что ушли деньги'),
           ..._items(),
           if (chk == 'now') ...[
