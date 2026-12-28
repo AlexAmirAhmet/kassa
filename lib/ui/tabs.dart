@@ -589,8 +589,8 @@ class _PeopleJournalTabState extends State<PeopleJournalTab> {
     'В кассу': (o) => o.active && ([T.put, T.xfer, T.ret, T.rep, T.open, T.loan].contains(o.type) || (o.type == T.ceo && o.dir == 'in')),
     'Обмен': (o) => o.active && o.type == T.exch,
     'CEO': (o) => o.active && (o.type == T.ceo || o.pay == 'ceo'),
-    'Отменённые': (o) => !o.active,
   };
+  bool hist = false; // «История изменений» открыта
 
   @override
   void dispose() {
@@ -719,7 +719,10 @@ class _PeopleJournalTabState extends State<PeopleJournalTab> {
   List<Widget> _journal() {
     final d = store.data;
     final ql = q.toLowerCase().trim();
-    final list = d.sorted().where(_f[ty]!).where((o) => ql.isEmpty || '${d.whoName(o)} ${d.title(o)} ${_purpose(o)} ${o.note}'.toLowerCase().contains(ql)).toList();
+    bool match(Op o) => ql.isEmpty || '${d.whoName(o)} ${d.title(o)} ${_purpose(o)} ${o.note}'.toLowerCase().contains(ql);
+    final list = d.sorted().where(d.inJournal).where(_f[ty] ?? _f['Все']!).where(match).toList();
+    final hl = d.sorted().where(d.inHistory).where(match).toList();
+    final nFix = hl.where((o) => o.rev == null && d.voided(o)).length, nCan = hl.where((o) => o.st == 'cancelled').length, nOther = hl.length - nFix - nCan - hl.where((o) => o.rev != null).length;
     return [
       const SizedBox(height: 10),
       TextField(
@@ -732,8 +735,30 @@ class _PeopleJournalTabState extends State<PeopleJournalTab> {
             open = null;
           })),
       ..._grouped(list),
+      if (hl.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: OutlinedButton(
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+            onPressed: () => setState(() => hist = !hist),
+            child: Tx(hist
+                ? 'Скрыть историю изменений'
+                : txf('Скрыто: {0} · Показать', [
+                    [
+                      if (nFix > 0) txf('исправлений: {0}', [nFix]),
+                      if (nCan > 0) txf('отменено: {0}', [nCan]),
+                      if (nOther > 0) txf('не меняют сейф: {0}', [nOther]),
+                    ].join(', ')
+                  ])),
+          ),
+        ),
+      if (hist && hl.isNotEmpty) ...[
+        const Padding(padding: EdgeInsets.only(top: 14), child: Tx('История изменений', style: TextStyle(fontSize: 17))),
+        const Muted('Не меняет сумму в сейфе. В Excel есть всё.', size: 13),
+        ..._grouped(hl),
+      ],
       const SizedBox(height: 16),
-      const Muted('Записи не удаляются. Отменённые остаются в журнале и не влияют на остаток.', size: 13),
+      const Muted('Записи не удаляются. Исправленные, отменённые и «занял у коллеги» — в «Истории изменений» внизу.', size: 13),
     ];
   }
 
@@ -763,7 +788,7 @@ class _PeopleJournalTabState extends State<PeopleJournalTab> {
       ];
     }
     final s = d.pstat(p.id);
-    final ops = d.sorted().where((o) => o.who == p.id).toList();
+    final ops = d.sorted().where((o) => o.who == p.id && (d.inJournal(o) || o.lent)).toList();
     return [
       const SizedBox(height: 6),
       Align(

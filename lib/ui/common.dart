@@ -932,3 +932,17 @@ class TileGrid extends StatelessWidget {
 
 /// Текст ошибки сохранения. Режим проверки — без текста: окно «Это не ваша территория» уже всё сказало.
 String saveErr(Object e) => e is Blocked ? '' : txf('Не удалось сохранить: {0}', [e]);
+
+/// «← Назад» внизу окна-шага (утверждено 28.12): на один шаг назад, с первого шага — на главную.
+/// Закрыть всё — смахнуть окно вниз, как раньше.
+class SheetBack extends StatelessWidget {
+  final VoidCallback onTap;
+  const SheetBack(this.onTap, {super.key});
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+        style: TextButton.styleFrom(minimumSize: const Size(0, 52), foregroundColor: sysBlue(context)),
+        onPressed: onTap,
+        icon: const Icon(Icons.arrow_back, size: 18),
+        label: const Tx('Назад'),
+      );
+}

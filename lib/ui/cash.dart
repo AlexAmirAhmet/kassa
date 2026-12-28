@@ -63,14 +63,16 @@ Future<void> openCash(BuildContext context) async {
         const SizedBox(width: 8),
         Expanded(child: ChoiceButton(Icons.north_east, 'Из кассы', () => Navigator.pop(c, 'out'), iconColor: kOutRed)),
       ]),
+      const SizedBox(height: 8),
+      Align(alignment: Alignment.centerLeft, child: SheetBack(() => Navigator.pop(c))),
     ]),
   );
   if (ch == null || !context.mounted) return;
-  await openCashDir(context, ch);
+  await openCashDir(context, ch, fromChoose: true);
 }
 
-/// Шаг 2: список пунктов.
-Future<void> openCashDir(BuildContext context, String dir) async {
+/// Шаг 2: список пунктов. fromChoose — пришли с шага «В кассу / Из кассы»: «Назад» вернёт туда, иначе — на главную.
+Future<void> openCashDir(BuildContext context, String dir, {bool fromChoose = false}) async {
   final opts = cashOpts(dir);
   final ch = await sheet<String>(
     context,
@@ -93,25 +95,33 @@ Future<void> openCashDir(BuildContext context, String dir) async {
             child: Row(children: [Icon(o.$3, size: 20, color: accent(c)), const SizedBox(width: 10), Tx(o.$2, style: const TextStyle(fontSize: 16))]),
           ),
         ),
+      const SizedBox(height: 8),
+      Align(alignment: Alignment.centerLeft, child: SheetBack(() => Navigator.pop(c, '\u0000back'))),
     ]),
   );
   if (ch == null || !context.mounted) return;
+  if (ch == '\u0000back') {
+    if (fromChoose) await openCash(context);
+    return;
+  }
+  void again() => openCashDir(context, dir, fromChoose: fromChoose);
   if (dir == 'out' && ch == 'sal') {
     // Зарплата — своя форма: оклад месяца, сверх оклада — личный долг.
-    await openOpForm(context, type: T.sal, who: store.me);
+    await openOpForm(context, type: T.sal, who: store.me, back: again);
     return;
   }
   if (dir == 'in' && ch == 'loan') {
     await Navigator.push(context, VRoute(builder: (_) => const NewLoanScreen()));
     return;
   }
-  await sheet(context, (c) => CashForm(dir: dir, opt: ch, root: context));
+  await sheet(context, (c) => CashForm(dir: dir, opt: ch, root: context, back: again));
 }
 
 class CashForm extends StatefulWidget {
   final String dir, opt;
   final BuildContext root;
-  const CashForm({super.key, required this.dir, required this.opt, required this.root});
+  final VoidCallback? back; // «← Назад»: снова список пунктов
+  const CashForm({super.key, required this.dir, required this.opt, required this.root, this.back});
   @override
   State<CashForm> createState() => _CashFormState();
 }
@@ -730,17 +740,12 @@ class _CashFormState extends State<CashForm> {
   Widget build(BuildContext context) {
     final f = dir == 'out' ? _out() : _in();
     final noSave = (dir == 'out' && opt == 'debt' && _debts().isEmpty) || (dir == 'in' && opt == 'exch' && _exchOpen.isEmpty);
-    // «← В кассу / ← Из кассы» внизу слева от «Записать», системным синим (утверждённое демо 27.12).
-    final back = TextButton.icon(
-      style: TextButton.styleFrom(minimumSize: const Size(0, 52), foregroundColor: sysBlue(context)),
-      onPressed: () {
-        final root = widget.root;
-        Navigator.pop(context);
-        if (root.mounted) openCashDir(root, dir);
-      },
-      icon: const Icon(Icons.arrow_back, size: 18),
-      label: Tx(dir == 'in' ? 'В кассу' : 'Из кассы'),
-    );
+    // «← Назад» внизу слева от «Записать» (утверждено 28.12): на шаг назад, к списку пунктов. Закрыть всё — свайп вниз.
+    final back = SheetBack(() {
+      final root = widget.root, again = widget.back;
+      Navigator.pop(context);
+      if (root.mounted) (again ?? () => openCashDir(root, dir))();
+    });
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Tx(_title(), style: const TextStyle(fontSize: 22)),
       ...f,

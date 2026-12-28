@@ -517,13 +517,19 @@ def main():
     ops_rows = [r[2] for r in sh['Операции']]
     check('отчёт: расход — по чеку, вернул остаток, остаток не вернули', any('по чеку' in x for x in ops_rows) and any('вернул остаток' in x for x in ops_rows) and any('остаток не вернули' in x for x in ops_rows))
     check('отчёт: возврат помечен ссылкой на расход', any('возврат остатка к расходу от' in x for x in ops_rows))
-    summ = [r for r in sh['Сводка'] if r[0] == 'ман'][0]
-    check('отчёт: возврат остатка не считается приходом; «занял у коллеги» сейф не менял, возврат коллеге — расход', summ[2] == 0 and summ[3] == -1650 - 3600 - 300)
+    sv = {r[0]: r for r in sh['Сводка']}
+    check('отчёт: «Сводка» — строки Было/Пришло/Ушло/Стало, колонки Манаты и Доллары', sh['Сводка'][0][1:3] == ['Манаты', 'Доллары'] and set(sv) >= {'Было', 'Пришло', 'Ушло', 'Стало'})
+    check('отчёт: возврат остатка не считается приходом; «занял у коллеги» сейф не менял, возврат коллеге — расход', sv['Пришло'][1] == 0 and sv['Ушло'][1] == -1650 - 3600 - 300)
+    check('отчёт: Было + Пришло + Ушло = Стало по каждой валюте', all(abs(sv['Было'][i] + sv['Пришло'][i] + sv['Ушло'][i] - sv['Стало'][i]) < 0.01 for i in (1, 2)))
+    oh = sh['Операции'][0]
+    check('отчёт: «Операции» — колонки «Манаты» и «Доллары» вместо «Сумма»/«Валюта»', oh[3:5] == ['Манаты', 'Доллары'] and 'Валюта' not in oh and 'Сумма' not in oh)
+    otot = sh['Операции'][-1]
+    check('отчёт: «Операции» — итог по каждой валюте', otot[0] == 'Итого' and isinstance(otot[3], (int, float)) and isinstance(otot[4], (int, float)))
     check('отчёт: «занял у коллеги» помечен', any('занял у fm, сейф был закрыт' in x for x in ops_rows))
     check('отчёт: займ и возврат строками в «Операции»', any('Займ в кассу · у Ахмет' in x for x in ops_rows) and any('Возврат займа · Ахмет' in x for x in ops_rows))
     ln = sh.get('Займы') or []
-    check('отчёт: лист «Займы» — займ, два возврата, осталось 1000 $', ln[1][1] == 'Ахмет' and ln[3][3] == 'возврат' and ln[3][7] == 1000)
-    check('отчёт: лист «Займы» — долг коллеге и возврат, осталось 0', any(r[3] == 'занял у коллеги, сейф был закрыт' for r in ln) and ln[-1][7] == 0)
+    check('отчёт: лист «Займы» — займ, два возврата, осталось 1000 $', ln[1][1] == 'Ахмет' and ln[3][3] == 'возврат' and ln[3][-1] == '1 000 $')
+    check('отчёт: лист «Займы» — долг коллеге и возврат, осталось 0', any(r[3] == 'занял у коллеги, сейф был закрыт' for r in ln) and ln[-1][-1] == '0 ман')
     check('«Из кассы»: «занял у коллеги» не попал, возврат коллеге попал', not any(r[3] == -300 and 'занял у' in r[2] for r in outs_all(sh)) and any(r[3] == -300 and 'Возврат займа' in r[2] for r in outs_all(sh)))
     names = names_all
     check('отчёт: листы «В кассу» и «Из кассы» после «Операций»', names[:4] == ['Сводка', 'Операции', 'В кассу', 'Из кассы'])
@@ -533,7 +539,14 @@ def main():
     check('«В кассу»: займ, не возврат остатка', any('Займ' in r[2] for r in ins) and not any('возврат остатка' in r[2] for r in ins))
     check('«Из кассы»: расход, возврат займа и возврат остатка', any(r[3] == -1800 for r in outs) and any('Возврат займа' in r[2] for r in outs) and any('возврат остатка' in r[2] for r in outs))
     tot_in = [r for r in sh2['В кассу'] if r and r[0] == 'Итого']
-    check('«В кассу»: итог по валюте', any(r[4] == '$' and r[3] == 2000 for r in tot_in))
+    check('«В кассу»: одна строка «Итого», доллары в своей колонке', len(tot_in) == 1 and tot_in[0][4] == 2000)
+    xb = ka.xlsx_bytes(list(sh.items()))
+    import zipfile as _z, io as _io
+    zz = _z.ZipFile(_io.BytesIO(xb))
+    sty = zz.read('xl/styles.xml').decode()
+    s1 = zz.read('xl/worksheets/sheet2.xml').decode()
+    check('Excel: все ячейки по центру и с переносом', sty.count('horizontal="center" vertical="center" wrapText="1"') == 7 and ' s="' in s1 and '<c r="A1" t="inlineStr" s="1">' in s1)
+    check('Excel: тысячи через разделитель', 'formatCode="#,##0"' in sty)
     shutil.rmtree(os.environ['KASSA_DATA'], ignore_errors=True)
     ev = ka.push_event
     check('событие: новая заявка', ev(None, {'st': 'pend'}) == 'new' and ev({'st': 'draft'}, {'st': 'pend'}) == 'new')

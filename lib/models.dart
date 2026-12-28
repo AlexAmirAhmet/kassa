@@ -656,6 +656,14 @@ class AppData {
   /// Операцию исправили, и исправление уже действует.
   bool voided(Op o) => o.fixedBy != null && (op(o.fixedBy)?.active ?? false);
 
+  /// Журнал (просьба ребят 28.12): только то, что меняет сумму в сейфе. Исправленная запись — последним вариантом.
+  bool inJournal(Op o) =>
+      o.active && (o.st == 'ok' || o.st == 'self') && o.rev == null && !voided(o) && !o.legacy && !o.lent && o.amt.isNotEmpty;
+
+  /// «История изменений»: ошибочные исходные записи и их сторно, отменённые, «занял у коллеги», старые долги.
+  /// Ждущие подтверждения и на уточнении — во вкладке «Заявки», сюда не попадают.
+  bool inHistory(Op o) => !inJournal(o) && !const ['pend', 'query', 'draft', 'fixwait'].contains(o.st);
+
   /// Запись уже попала в отчёт CEO или в утверждённый Excel — исправление только с «да» CEO.
   bool inReport(int t) => reports.any((r) => r.s <= t && t <= r.e) || xls.any((x) => x.st == 'ok' && x.kind != 'r' && x.s <= t && t <= x.e);
 
