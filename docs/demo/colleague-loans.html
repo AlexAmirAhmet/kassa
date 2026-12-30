@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Демо</title>
+<style>:root{color-scheme:light dark}body{margin:0;background:light-dark(#f4f5f7,#0d0f13);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button{font:inherit}</style><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css"><style>:root{--bg-neutral:#15181d}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}</style></head><body style="background:#0d0f13">
+<h2 class="sr-only">Демо Vault: займ у коллеги с ручным вводом имени, отдельный раздел «Займы у коллег».</h2>
+<style>
+#mw{background:var(--bg-neutral);border-radius:12px;padding:14px;display:flex;justify-content:center}
+#mp{position:relative;display:block;width:300px;height:620px;background:#0d0f13;border-radius:28px;overflow:hidden;border:6px solid #23262d;box-sizing:border-box;font-family:system-ui,-apple-system,Roboto,sans-serif;color:#e8e9ec}
+#mp button{all:unset;cursor:pointer}
+#mp .pad{padding:14px 16px}
+#mp .lb{color:#8b909a;font-size:12px;margin:11px 0 6px}
+#mp .ch{display:inline-block;border:1px solid #3a3f48;border-radius:20px;padding:6px 11px;font-size:13px;color:#c9ccd2;margin:0 5px 6px 0}
+#mp .ch[aria-pressed="true"]{border-color:#5b9cf0;color:#8fbcf6}
+#mp .fld{border:1px solid #2a2e36;border-radius:12px;padding:9px 12px;font-size:15px;background:#14171c;display:flex;justify-content:space-between;align-items:center}
+#mp input.in{all:unset;display:block;box-sizing:border-box;width:100%;border:1px solid #2a2e36;border-radius:12px;padding:10px 12px;font-size:15px;background:#14171c;color:#e8e9ec}
+#mp input.in:focus{border-color:#5b9cf0}
+#mp .bt{display:block;box-sizing:border-box;width:100%;text-align:left;border:1px solid #3a3f48;border-radius:14px;padding:10px 12px;font-size:14px;color:#e8e9ec;margin-top:7px}
+#mp .bt small{display:block;color:#8b909a;font-size:12px;margin-top:2px}
+#mp .pri{text-align:center;border-color:#e8e9ec}
+#mp .bk{color:#8fbcf6;font-size:14px}
+#mp .ov{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end}
+#mp .sh{background:#171a20;border-radius:20px 20px 0 0;padding:14px 16px 16px;width:100%;box-sizing:border-box;border-top:1px solid #2a2e36;max-height:94%;overflow:auto}
+#mp .grab{width:40px;height:4px;border-radius:2px;background:#3a3f48;margin:0 auto 10px}
+#mp .tile{flex:1;border:1px solid #2a2e36;border-radius:14px;padding:14px 8px;text-align:center;font-size:15px;color:#e8e9ec}
+#mp .nav{position:absolute;left:0;right:0;bottom:0;height:52px;border-top:1px solid #23262d;display:flex;justify-content:space-around;align-items:center;font-size:11px;color:#8b909a}
+#mp .card{border:1px solid #2a2e36;border-radius:14px;padding:12px;margin-top:10px}
+#mp .row{display:flex;justify-content:space-between;font-size:14px;gap:8px}
+#mp .mut{color:#8b909a;font-size:12px}
+#mp .seg{display:flex;border:1px solid #2a2e36;border-radius:20px;overflow:hidden;margin-top:10px}
+#mp .seg span{flex:1;text-align:center;padding:7px;font-size:13px;color:#8b909a}
+#mp .seg .on{border:1px solid #5b9cf0;border-radius:20px;color:#8fbcf6}
+#mp .err{color:#EF6B6B;font-size:12px;margin-top:4px;min-height:16px}
+</style>
+<div id="mw"><div id="mp"></div></div>
+<script>
+(function(){
+const P=document.getElementById('mp');
+const people=['Мердан','Азамат','Вепа','Ачил','Мекан','Азиз'];
+const OPTS=[['work','Расходы компании','ti-briefcase'],['exch','На обмен','ti-arrows-exchange'],['other','Для другого','ti-users'],['sal','Зарплата','ti-cash'],['self','Себе в долг','ti-user']];
+let S={step:'home',src:'safe',name:'',note:'',loan:null};
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const known=n=>people.find(p=>p.toLowerCase()===n.trim().toLowerCase());
+function home(){return `<div class="pad"><div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:20px">Сердар</span><span style="font-size:12px;border:1px solid #2f6b47;color:#6fc28f;border-radius:16px;padding:4px 10px">● онлайн</span></div>
+<div class="seg"><span>Администратор</span><span class="on">Сотрудник</span></div>
+<div style="font-size:26px;font-weight:300;margin:14px 0 10px">Мои заявки</div>
+<div style="display:flex;gap:8px"><button class="tile"><i class="ti ti-arrow-down-left" style="color:#4FBF7F"></i> В кассу</button><button class="tile" data-go="opts"><i class="ti ti-arrow-up-right" style="color:#EF6B6B"></i> Из кассы</button></div>
+${S.loan?`<div class="card"><div class="row"><span>Займы у коллег</span><span>1 000 ман</span></div><div class="mut" style="margin-top:4px">в кассу не входит · ${esc(S.loan.st)}</div><button class="bt pri" data-go="loans" style="margin-top:10px">Открыть «Займы у коллег»</button></div>`:`<div style="text-align:center;color:#8b909a;font-size:14px;margin-top:40px">Заявок пока нет</div>`}</div>
+<div class="nav"><span><i class="ti ti-home"></i> Главная</span><span style="color:#8fbcf6"><i class="ti ti-inbox"></i> Мои заявки</span><span><i class="ti ti-phone"></i> Связь</span><span><i class="ti ti-dots"></i> Ещё</span></div>`;}
+function opts(){return `<div class="ov"><div class="sh"><div class="grab"></div><div style="font-size:19px;margin-bottom:6px">Из кассы</div>
+${OPTS.map(o=>`<button class="bt" data-opt="${o[0]}"><i class="ti ${o[2]}" style="color:#8b909a;margin-right:8px"></i>${o[1]}</button>`).join('')}
+<div style="margin-top:12px"><button class="bk" data-go="home">← Назад</button></div></div></div>`;}
+function nameField(){return `<label class="lb" for="nm" style="display:block">У кого заняли</label>
+<input class="in" id="nm" placeholder="имя" value="${esc(S.name)}" autocomplete="off">
+<div id="sug" style="margin-top:6px"></div><div class="err" id="nm-e" aria-live="polite"></div>`;}
+function form(){return `<div class="ov"><div class="sh"><div class="grab"></div><div style="font-size:19px">Зарплата</div>
+<div class="lb">За месяц</div><div class="fld">Январь <i class="ti ti-chevron-down"></i></div>
+<div class="lb">Сумма</div><div class="fld"><span style="font-size:19px">1 000</span><span>ман</span></div>
+<div class="lb">Откуда деньги</div><button class="ch" data-src="safe" aria-pressed="${S.src==='safe'}">Из сейфа</button><button class="ch" data-src="lent" aria-pressed="${S.src==='lent'}">Занял у коллеги</button>
+${S.src==='lent'?nameField():''}
+<label class="lb" for="nt" style="display:block">Комментарий</label><input class="in" id="nt" placeholder="по желанию" value="${esc(S.note)}">
+<div style="display:flex;align-items:center;gap:12px;margin-top:14px"><button class="bk" data-go="opts">← Назад</button><button class="bt pri" id="go" style="margin:0;flex:1">Записать</button></div></div></div>`;}
+function short(){return `<div class="ov"><div class="sh"><div style="color:#EF6B6B;font-size:18px">В сейфе только 858 ман</div>
+<div style="font-size:14px;color:#c9ccd2;margin-top:4px">Не хватает 142 ман. Как было на самом деле?</div>
+<button class="bt" data-m="lent">Занял у коллеги<small>запишется в «Займы у коллег», в кассу не попадёт</small></button>
+<button class="bt" data-m="usd">Выдать в долларах<small>в сейфе 950 $ · 1 000 ман ≈ 56 $ по курсу 18</small></button>
+<button class="bt" data-m="ask">Спросить менеджера<small>вдруг не записан приход или обмен</small></button>
+<div style="margin-top:10px"><button class="bk" data-m="back">← Назад к форме</button></div></div></div>`;}
+function pick(){return `<div class="ov"><div class="sh"><div style="font-size:17px;margin-bottom:4px">Кто дал 1 000 ман?</div>${nameField()}
+<div style="display:flex;align-items:center;gap:12px;margin-top:10px"><button class="bk" data-m="shortback">← Назад</button><button class="bt pri" id="pk" style="margin:0;flex:1">Записать займ</button></div></div></div>`;}
+function loans(){const L=S.loan;const open=!/вернул/.test(L.st);return `<div class="pad"><button class="bk" data-go="home">← Назад</button>
+<div style="font-size:24px;font-weight:300;margin-top:8px">Займы у коллег</div>
+<div class="mut">Отдельно от кассы: сейф и журнал кассы их не видят.</div>
+<div style="border:1px solid #2a2e36;border-radius:12px;padding:10px;margin-top:12px"><div class="mut">Должны коллегам</div><div style="font-size:20px">${open?'1 000':'0'} ман</div></div>
+<div class="card"><div class="row"><span>${esc(L.who)} дал Сердару</span><span>1 000 ман</span></div>
+<div class="mut" style="margin-top:4px">30.12 · зарплата за январь${L.note?' · '+esc(L.note):''}</div>
+<div style="font-size:13px;margin-top:8px;color:${open?'#e6b54a':'#8b909a'}">${esc(L.st)}</div>
+${L.inSys&&L.st.indexOf('ждёт')===0?`<button class="bt" data-l="ack">Глазами ${esc(L.who)}: «Подтверждаю: дал»</button>`:''}
+${!L.inSys&&open?`<div class="mut" style="margin-top:6px">${esc(L.who)} нет в Vault — подтверждать некому, займ сразу в списке.</div>`:''}
+${open&&L.st.indexOf('ждёт')!==0?`<div class="mut" style="margin-top:10px">Когда отдали долг (кнопки у менеджера):</div>
+<button class="bt" data-l="safe">Вернул из сейфа<small>появится запись «Из кассы»: возврат займа −1 000 ман</small></button>
+<button class="bt" data-l="self">Вернул сам<small>займ закроется, касса не меняется</small></button>`:''}
+${L.res?`<div class="card">${L.res}</div>`:''}</div>`;}
+function render(){let h=S.step==='loans'?loans():home();
+if(S.step==='opts')h+=opts();if(S.step==='form')h+=form();if(S.step==='short')h+=short();if(S.step==='pick')h+=pick();
+P.innerHTML=h;bind();}
+function newLoan(){const k=known(S.name);const who=k||S.name.trim();S.loan={who,inSys:!!k,note:S.note.trim(),st:k?'ждёт «Дал» от '+who:'не вернули',res:''};S.step='home';}
+function sug(){const inp=P.querySelector('#nm'),box=P.querySelector('#sug');if(!inp||!box)return;const q=inp.value.trim().toLowerCase();
+const m=q?people.filter(p=>p.toLowerCase().startsWith(q)&&p.toLowerCase()!==q):[];
+box.innerHTML=m.map(p=>`<button class="ch" data-sg="${p}" aria-pressed="false">${p}</button>`).join('');
+box.querySelectorAll('[data-sg]').forEach(b=>b.onclick=()=>{S.name=b.dataset.sg;inp.value=S.name;box.innerHTML='';});}
+function needName(){if(!S.name.trim()){const e=P.querySelector('#nm-e');if(e)e.textContent='Напишите, у кого заняли';return false;}return true;}
+function bind(){
+P.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{S.step=b.dataset.go;render();});
+P.querySelectorAll('[data-opt]').forEach(b=>b.onclick=()=>{S.src='safe';S.name='';S.note='';S.step='form';render();});
+P.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{S.src=b.dataset.src;render();});
+const nm=P.querySelector('#nm');if(nm){nm.oninput=()=>{S.name=nm.value;const e=P.querySelector('#nm-e');if(e)e.textContent='';sug();};}
+const nt=P.querySelector('#nt');if(nt)nt.oninput=()=>{S.note=nt.value;};
+const go=P.querySelector('#go');if(go)go.onclick=()=>{if(S.src==='lent'){if(!needName())return;newLoan();return render();}S.step='short';render();};
+const pk=P.querySelector('#pk');if(pk)pk.onclick=()=>{if(!needName())return;newLoan();render();};
+P.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const m=b.dataset.m;if(m==='back')S.step='form';else if(m==='lent'){S.name='';S.step='pick';}else if(m==='shortback')S.step='short';else S.step='home';render();});
+P.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{const L=S.loan,l=b.dataset.l;
+if(l==='ack')L.st='не вернули';
+if(l==='safe'){L.st='вернули из сейфа';L.res=`<div class="row"><span>Из кассы · возврат займа ${esc(L.who)}</span><span>−1 000 ман</span></div><div class="mut" style="margin-top:4px">Единственная запись в кассе.</div>`;}
+if(l==='self'){L.st='вернул сам';L.res=`<div class="mut">Займ закрыт. В кассе ничего не появилось.</div>`;}
+render();});
+}
+render();
+})();
+</script>
+</body></html>
