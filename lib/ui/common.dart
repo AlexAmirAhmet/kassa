@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models.dart';
 import '../store.dart';
@@ -271,8 +272,8 @@ void showOpSheet(BuildContext context, Op o) {
         KV('Осталось', money(d.loanLeft(o), o.amt.first.c)),
       ],
       if (o.leq != null) KV('Засчитано', money(o.leq!.a.abs(), o.leq!.c)),
-      if (o.lent) KV('Откуда деньги', txf('занял у {0}, сейф был закрыт', [d.nm(o.lentBy!)])),
-      if (o.lent) KV('Коллега', o.lentAck ? tx('подтвердил: дал') : tx('ещё не подтвердил')),
+      if (o.lent) KV('Откуда деньги', txf('занял у {0} · в кассу не входит', [d.lenderOf(o)])),
+      if (o.lentBy != null) KV('Коллега', o.lentAck ? tx('подтвердил: дал') : tx('ещё не подтвердил')),
       if (o.minusWhy != null) KV('Больше остатка', o.minusWhy!),
       if (photo != null) ...[
         const SizedBox(height: 12),
@@ -842,7 +843,7 @@ class _MoneyFieldState extends State<MoneyField> {
                 controller: widget.ctl,
                 focusNode: _focus,
                 onChanged: widget.onChanged,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [GroupDigits()],
                 style: big,
                 decoration: InputDecoration.collapsed(hintText: '0', hintStyle: big.copyWith(color: muted(context))),
               ),
@@ -949,3 +950,55 @@ class SheetBack extends StatelessWidget {
 
 /// Баланс месячного лимита: «баланс +150 \$» или «долг 250 \$».
 String mlBalTxt(double b) => b < -0.004 ? txf('долг {0}', [money(-b, 'USD')]) : txf('баланс +{0}', [money(b, 'USD')]);
+
+/// Суммы с пробелами при вводе (пожелание Мердана 29.12): 1 000, 25 000, 1 250 000; копейки через запятую.
+/// Пробел только для глаз: parseNum его убирает — записывается то же число.
+class GroupDigits extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final raw = newValue.text;
+    final cur = newValue.selection.baseOffset < 0 ? raw.length : newValue.selection.baseOffset.clamp(0, raw.length);
+    var neg = false, sep = -1;
+    final buf = StringBuffer();
+    var keptBefore = 0; // сколько значимых символов (цифры, запятая, минус) стояло до курсора
+    for (var i = 0; i < raw.length; i++) {
+      final ch = raw[i];
+      final isDigit = ch.codeUnitAt(0) >= 48 && ch.codeUnitAt(0) <= 57;
+      var keep = false;
+      if (isDigit) {
+        keep = true;
+      } else if ((ch == ',' || ch == '.') && sep < 0) {
+        sep = buf.length;
+        keep = true;
+      } else if (ch == '-' && buf.isEmpty && !neg) {
+        neg = true;
+        if (i < cur) keptBefore++;
+        continue;
+      }
+      if (keep) {
+        buf.write(isDigit ? ch : ',');
+        if (i < cur) keptBefore++;
+      }
+    }
+    final s = buf.toString();
+    final ip = sep < 0 ? s : s.substring(0, sep);
+    final fp = sep < 0 ? '' : s.substring(sep);
+    final out = StringBuffer(neg ? '-' : '');
+    for (var i = 0; i < ip.length; i++) {
+      if (i > 0 && (ip.length - i) % 3 == 0) out.write(' ');
+      out.write(ip[i]);
+    }
+    out.write(fp);
+    final text = out.toString();
+    // Курсор: после того же числа значимых символов.
+    var pos = 0, seen = 0;
+    while (pos < text.length && seen < keptBefore) {
+      if (text[pos] != ' ') seen++;
+      pos++;
+    }
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: pos));
+  }
+}
+
+/// Число для поля ввода — сразу с пробелами: 1 000, 1 250,5.
+String numIn(double v) => GroupDigits().formatEditUpdate(TextEditingValue.empty, TextEditingValue(text: numTxt(v), selection: TextSelection.collapsed(offset: numTxt(v).length))).text;

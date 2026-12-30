@@ -477,6 +477,22 @@ def main():
         got = [x['body'] for x in r['docs'] if x['id'] == 'ln1']
         check('занял у коллеги: принято, «дал» сам себе не ставит', got and got[-1].get('lentBy') == 'fm' and not got[-1].get('lentAck'))
         check('занял у коллеги: остаток сейфа не изменился', (r.get('bal') or {}).get('TMT', 0) == b0.get('TMT', 0))
+        # Займ у коллеги с именем руками (сборка 42)
+        clm = {'id': 'cl1', 't': 1, 'by': 'emp', 'who': 'emp', 'type': 'sal', 'st': 'pend', 'cl': True, 'lender': '  Айлар  ', 'amt': [{'c': 'TMT', 'a': -1000}]}
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'cl1', 'body': clm}]}, tok['emp'])
+        bal0 = r.get('bal')
+        check('займ у коллеги: имя руками принято', st == 200 and not r.get('rejected'))
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'cl2', 'body': dict(clm, id='cl2', lender='')}]}, tok['emp'])
+        check('займ у коллеги: без имени — отклонено', st == 200 and r.get('rejected'))
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'cl3', 'body': dict(clm, id='cl3', type='put', amt=[{'c': 'TMT', 'a': 100}])}]}, tok['emp'])
+        check('займ у коллеги: в кассу — нельзя', st == 200 and r.get('rejected'))
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'cl1', 'body': dict(clm, clDone=5)}]}, tok['emp'])
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'cl4', 'body': {'id': 'cl4', 't': 2, 'by': 'fm', 'who': 'fm', 'type': 'take', 'pur': 'Расход компании', 'st': 'self', 'cl': True, 'lender': 'Айлар', 'amt': [{'c': 'TMT', 'a': -200}]}}]}, tok['fm'])
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'cl4', 'body': {'id': 'cl4', 't': 2, 'by': 'fm', 'who': 'fm', 'type': 'take', 'pur': 'Расход компании', 'st': 'self', 'cl': True, 'lender': 'Айлар', 'clDone': 77, 'amt': [{'c': 'TMT', 'a': -200}]}}]}, tok['fm'])
+        docs_all = {x['id']: x['body'] for x in r.get('docs', []) if x['kind'] == 'op'}
+        st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['emp'])
+        mine = {x['id']: x['body'] for x in r.get('docs', []) if x['kind'] == 'op'}
+        check('займ у коллеги: «Вернул сам» ставит финменеджер, сотрудник — нет', docs_all.get('cl4', {}).get('clDone') == 77 and not mine.get('cl1', {}).get('clDone'))
         bad = dict(lent, id='ln2', lentBy='emp')
         st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'op', 'id': 'ln2', 'body': bad}]}, tok['emp'])
         check('занял у коллеги: у самого себя нельзя', {'kind': 'op', 'id': 'ln2'} in r['rejected'])
@@ -545,6 +561,7 @@ def main():
             {'id': 'P1', 'type': 'lret', 'loanOf': 'L1', 't': t0 + 3000, 'st': 'self', 'who': 'fm', 'amt': [{'c': 'USD', 'a': -800}]},
             {'id': 'LC', 'type': 'take', 'pur': 'Расход компании', 't': t0 + 4500, 'st': 'ok', 'who': 'emp', 'lentBy': 'fm', 'amt': [{'c': 'TMT', 'a': -300}]},
             {'id': 'LP', 'type': 'lret', 'loanOf': 'LC', 't': t0 + 4600, 'st': 'self', 'who': 'fm', 'amt': [{'c': 'TMT', 'a': -300}]},
+            {'id': 'LM', 'type': 'sal', 't': t0 + 4700, 'st': 'ok', 'who': 'emp', 'cl': True, 'lender': 'Айлар', 'note': 'аванс', 'amt': [{'c': 'TMT', 'a': -1000}]},
             {'id': 'P2', 'type': 'lret', 'loanOf': 'L1', 't': t0 + 4000, 'st': 'self', 'who': 'fm', 'amt': [{'c': 'TMT', 'a': -3600}], 'leq': {'c': 'USD', 'a': 200}},
         ]
         for x in docs:
@@ -562,12 +579,24 @@ def main():
     check('отчёт: «Операции» — колонки «Манаты» и «Доллары» вместо «Сумма»/«Валюта»', oh[3:5] == ['Манаты', 'Доллары'] and 'Валюта' not in oh and 'Сумма' not in oh)
     otot = sh['Операции'][-1]
     check('отчёт: «Операции» — итог по каждой валюте', otot[0] == 'Итого' and isinstance(otot[3], (int, float)) and isinstance(otot[4], (int, float)))
-    check('отчёт: «занял у коллеги» помечен', any('занял у fm, сейф был закрыт' in x for x in ops_rows))
+    check('отчёт: займы у коллег не попали в «Операции» (отдельно от кассы)', not any('занял у' in x for x in ops_rows) and not any(r[0] and r[1] == 'emp' and r[3] == -1000 for r in sh['Операции'][1:-1]))
+    cr = sh.get('Займы у коллег') or []
+    check('отчёт: лист «Займы у коллег» — вернули из сейфа и вписанный руками «не вернули», итог «Должны коллегам»', len(cr) == 4 and cr[1][2] == 'fm' and cr[1][-2] == 'вернули из сейфа' and cr[2][2] == 'Айлар' and cr[2][3] == 'Зарплата' and cr[2][-2] == 'не вернули' and cr[3][0] == 'Должны коллегам' and cr[3][4] == 1000)
     check('отчёт: займ и возврат строками в «Операции»', any('Займ в кассу · у Ахмет' in x for x in ops_rows) and any('Возврат займа · Ахмет' in x for x in ops_rows))
     ln = sh.get('Займы') or []
     check('отчёт: лист «Займы» — займ, два возврата, осталось 1000 $', ln[1][1] == 'Ахмет' and ln[3][3] == 'возврат' and ln[3][-1] == '1 000 $')
-    check('отчёт: лист «Займы» — долг коллеге и возврат, осталось 0', any(r[3] == 'занял у коллеги, сейф был закрыт' for r in ln) and ln[-1][-1] == '0 ман')
+    check('отчёт: лист «Займы» — только займы в кассу, без коллег', not any('коллег' in str(r[3]) for r in ln))
     check('«Из кассы»: «занял у коллеги» не попал, возврат коллеге попал', not any(r[3] == -300 and 'занял у' in r[2] for r in outs_all(sh)) and any(r[3] == -300 and 'Возврат займа' in r[2] for r in outs_all(sh)))
+    import zipfile as _zf, io as _io
+    long_sheets = [('Из кассы', [['Дата', 'Кто', 'Комментарий'], ['01.01', 'emp', 'Сумку на паджеро 300 манат. Ремонт глушителя 20 манат. Заднее зерколо 55.'], ['01.01', 'emp', 'Бензин']])]
+    zw = _zf.ZipFile(_io.BytesIO(ka.xlsx_bytes(long_sheets, 'wrap')))
+    xw = zw.read('xl/worksheets/sheet1.xml').decode()
+    check('Excel «Текст в ячейке»: высота строки задана, колонка не шире 45', 'customHeight="1"' in xw and 'width="45"' in xw and len(zw.namelist()) and 'hyperlink' not in xw)
+    zl = _zf.ZipFile(_io.BytesIO(ka.xlsx_bytes(long_sheets, 'link')))
+    xl = zl.read('xl/worksheets/sheet1.xml').decode()
+    wb = zl.read('xl/workbook.xml').decode()
+    xc = zl.read('xl/worksheets/sheet2.xml').decode()
+    check('Excel «Гиперссылка»: «полностью» → лист «Комментарии», оттуда «← назад»', 'Комментарии' in wb and 'полностью' in xl and "location=\"'Комментарии'!D2\"" in xl and '← назад' in xc and "location=\"'Из кассы'!C2\"" in xc)
     names = names_all
     check('отчёт: листы «В кассу» и «Из кассы» после «Операций»', names[:4] == ['Сводка', 'Операции', 'В кассу', 'Из кассы'])
     sh2 = sh

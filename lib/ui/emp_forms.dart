@@ -10,6 +10,7 @@ import 'common.dart';
 import 'frame.dart';
 import 'cash.dart';
 import 'op_form.dart';
+import 'lent_pick.dart';
 
 // «Записать» у сотрудника: «Себе» (долг, возврат) и «Не себе» (на работу, для другого, положил).
 
@@ -97,8 +98,10 @@ Future<String?> pickCheck(BuildContext context) async {
 }
 
 /// Защита от минуса (сборка 38): из сейфа нельзя выдать больше, чем там есть.
-/// Сотруднику — запрет с подсказкой. Менеджеру — красное окно и обязательная причина (её видят CEO и администратор).
-/// true — можно записывать.
+/// Окно «В сейфе не хватает» (сборка 42, утверждено 30.12): всё решается прямо в окне, одним нажатием —
+/// «Занял у коллеги» (займ отдельно от кассы), «Выдать в долларах», у сотрудника «Спросить менеджера»,
+/// у менеджера «Записать обмен» и «Всё равно записать» с причиной (её видят CEO и администратор).
+/// true — можно записывать (запись могла измениться: займ у коллеги или доллары).
 Future<bool> minusGuard(BuildContext context, Op o) async {
   final bal = store.safeNow();
   final m = AppData.minusAfter(bal, o);
@@ -106,23 +109,106 @@ Future<bool> minusGuard(BuildContext context, Op o) async {
   final c = m.keys.first;
   final have = bal[c] ?? 0;
   final after = m[c]!;
-  final tmtShort = c == 'TMT' && (bal['USD'] ?? 0) > 0.004;
+  final need = o.amt.where((x) => x.c == c).fold<double>(0, (t, x) => t + x.a.abs());
+  final tr = store.isTreasurer;
+  final canCol = LentPick.fits(o) && !o.lent;
+  final rate = c == 'TMT' ? store.data.rates()['TMT']?.v : null;
+  final usd = rate != null && rate > 0 ? (need / rate).ceilToDouble() : 0.0;
+  final canUsd = canCol && o.amt.length == 1 && usd > 0 && (bal['USD'] ?? 0) >= usd - 0.004;
   final red = errC(context);
-  if (!store.isTreasurer) {
-    await showDialog<void>(
-      context: context,
-      builder: (dc) => AlertDialog(
-        title: Tx(txf('В сейфе только {0}', [money(have, c)]), style: TextStyle(color: red, fontSize: 20)),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Tx(txf('После записи было бы {0}. Так не бывает.', [money(after, c)])),
-          const SizedBox(height: 10),
-          const Tx('Денег не из сейфа? Выберите «Занял у коллеги».'),
-          if (tmtShort) const Padding(padding: EdgeInsets.only(top: 6), child: Tx('Если меняли доллары — попросите менеджера сначала записать обмен.')),
-        ]),
-        actions: [FilledButton(onPressed: () => Navigator.pop(dc), child: const Tx('Понятно'))],
-      ),
-    );
-    return false;
+  Widget opt(BuildContext c2, String k, String title, String sub) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: OutlinedButton(
+          style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft, padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+          onPressed: () => Navigator.pop(c2, k),
+          child: SizedBox(
+            width: double.infinity,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Tx(title, style: TextStyle(fontSize: 15, color: Theme.of(c2).colorScheme.onSurface)),
+              const SizedBox(height: 2),
+              Muted(sub, size: 12),
+            ]),
+          ),
+        ),
+      );
+  final ch = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (c2) => SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Tx(txf('В сейфе только {0}', [money(have, c)]), style: TextStyle(color: red, fontSize: 20)),
+        const SizedBox(height: 4),
+        Tx(txf('Не хватает {0}. Как было на самом деле?', [money(-after, c)]), style: const TextStyle(fontSize: 15)),
+        if (canCol) opt(c2, 'col', 'Занял у коллеги', 'запишется в «Займы у коллег», в кассу не попадёт'),
+        if (canUsd) opt(c2, 'usd', 'Выдать в долларах', txf('в сейфе {0} · {1} ≈ {2} по курсу {3}', [money(bal['USD'] ?? 0, 'USD'), money(need, c), money(usd, 'USD'), fmtNum(rate!)])),
+        if (!tr && LentPick.fits(o)) opt(c2, 'ask', 'Спросить менеджера', 'вдруг не записан приход или обмен — запись сохранится в «Не оформлено»'),
+        if (tr && c == 'TMT' && (bal['USD'] ?? 0) > 0.004) opt(c2, 'exch', 'Записать обмен', 'доллары поменяли на манаты — сначала запишите обмен'),
+        if (tr) opt(c2, 'why', 'Всё равно записать', 'с причиной — её увидят CEO и администратор'),
+        const SizedBox(height: 8),
+        Align(alignment: Alignment.centerLeft, child: SheetBack(() => Navigator.pop(c2))),
+      ]),
+    ),
+  );
+  if (!context.mounted || ch == null) return false;
+  switch (ch) {
+    case 'col':
+      final lp = LentPick()..col = true;
+      final who = o.type == T.ceo && o.via != null ? o.via! : o.who;
+      final ok = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (c2) => StatefulBuilder(
+          builder: (c2, set) => Padding(
+            padding: EdgeInsets.fromLTRB(20, 8, 20, 20 + MediaQuery.of(c2).viewInsets.bottom),
+            child: SingleChildScrollView(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+                Tx(txf('Кто дал {0}?', [money(need, c)]), style: const TextStyle(fontSize: 19)),
+                ...lp.nameField(c2, set, who: who),
+                const SizedBox(height: 12),
+                Row(children: [
+                  SheetBack(() => Navigator.pop(c2)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () {
+                        final e = LentPick.applyName(o, lp.name.text);
+                        if (e != null) return set(() => lp.err = tx(e));
+                        Navigator.pop(c2, true);
+                      },
+                      child: const Tx('Записать займ'),
+                    ),
+                  ),
+                ]),
+              ]),
+            ),
+          ),
+        ),
+      );
+      return ok == true;
+    case 'usd':
+      final was = money(need, c);
+      o.amt = [Amt('USD', -usd)];
+      o.log.add([now(), 'Выдано в долларах вместо $was (курс ${fmtNum(rate!)})']);
+      return minusGuard(context, o);
+    case 'ask':
+      o
+        ..st = 'draft'
+        ..log.add([now(), 'В сейфе не хватает — спросить менеджера']);
+      if (o.log.length == 1) o.log.insert(0, [now(), 'Записал: ${store.myName}']);
+      try {
+        await store.addOp(o);
+      } catch (_) {}
+      if (!context.mounted) return false;
+      final msg = ScaffoldMessenger.of(context);
+      Navigator.maybePop(context);
+      msg.showSnackBar(const SnackBar(content: Tx('Сохранено в «Не оформлено». Менеджер увидит'), behavior: SnackBarBehavior.floating));
+      return false;
+    case 'exch':
+      await openOpForm(context, type: T.exch);
+      return false;
   }
   final why = TextEditingController();
   String err = '';
@@ -132,11 +218,6 @@ Future<bool> minusGuard(BuildContext context, Op o) async {
       builder: (dc, upd) => AlertDialog(
         title: Tx(txf('В сейфе {0}, после записи будет {1}', [money(have, c), money(after, c)]), style: TextStyle(color: red, fontSize: 19)),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (tmtShort) ...[
-            const Tx('Манатов не хватает. Сначала запишите обмен.'),
-            Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => Navigator.pop(dc, '\u0000exch'), child: const Tx('Записать обмен'))),
-            const SizedBox(height: 4),
-          ],
           const Tx('Укажите причину — её увидят CEO и администратор.'),
           const SizedBox(height: 8),
           TextField(controller: why, autofocus: true, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: tx('например: обмен запишу через час'))),
@@ -153,10 +234,6 @@ Future<bool> minusGuard(BuildContext context, Op o) async {
       ),
     ),
   );
-  if (r == '\u0000exch') {
-    if (context.mounted) await openOpForm(context, type: T.exch);
-    return false;
-  }
   if (r == null) return false;
   o.minusWhy = r.length > 200 ? r.substring(0, 200) : r;
   o.log.add([now(), 'Больше остатка: ${o.minusWhy}']);
@@ -314,7 +391,7 @@ class _NotSelfFormState extends State<NotSelfForm> {
   void _setLeft(Op o) {
     left = o.id;
     cur = o.amt.first.c;
-    a.text = numTxt(double.parse(_rest(o).toStringAsFixed(2)));
+    a.text = numIn(double.parse(_rest(o).toStringAsFixed(2)));
   }
 
   void _pickLeft(Op o) => setState(() => _setLeft(o));
@@ -422,7 +499,7 @@ class _NotSelfFormState extends State<NotSelfForm> {
           child: Row(children: [
             Expanded(flex: 3, child: TextField(controller: items[i].$1, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: tx('пункт')))),
             const SizedBox(width: 8),
-            Expanded(flex: 2, child: TextField(controller: items[i].$2, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(hintText: tx('цена')), onChanged: (_) => setState(() {}))),
+            Expanded(flex: 2, child: TextField(controller: items[i].$2, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [GroupDigits()], decoration: InputDecoration(hintText: tx('цена')), onChanged: (_) => setState(() {}))),
             IconButton(onPressed: () => setState(() => items.removeAt(i)), icon: Icon(Icons.close, size: 18, color: muted(context)), tooltip: tx('Убрать')),
           ]),
         ),
@@ -571,7 +648,7 @@ class _NotSelfFormState extends State<NotSelfForm> {
         final p = k == null || ref == null || ref <= 0 ? null : (k - ref) / ref * 100;
         f.addAll([
           const FieldLabel('Сколько получили'),
-          TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: InputDecoration(hintText: '0', suffixText: cl(other))),
+          TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [GroupDigits()], style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: InputDecoration(hintText: '0', suffixText: cl(other))),
           if (k != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -622,7 +699,7 @@ class _NotSelfFormState extends State<NotSelfForm> {
       final x = src == 'left' && open.isNotEmpty ? open.firstWhere((o) => o.id == left, orElse: () => open.first) : null;
       if (x != null) {
         f.add(const FieldLabel('Сумма'));
-        f.add(TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: InputDecoration(hintText: '0', suffixText: cl(x.amt.first.c))));
+        f.add(TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [GroupDigits()], style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: InputDecoration(hintText: '0', suffixText: cl(x.amt.first.c))));
         final rest = _rest(x) - (parseNum(a.text) ?? 0);
         f.add(Padding(padding: const EdgeInsets.only(top: 6), child: Muted(rest.abs() <= 0.004 ? 'После записи · закрыто полностью' : (rest > 0 ? txf('После записи останется {0}', [fmtNum(rest)]) : 'Больше остатка'), size: 13)));
       } else if (src != 'exch') {

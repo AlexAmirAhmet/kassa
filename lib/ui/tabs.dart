@@ -6,6 +6,7 @@ import '../store.dart';
 import '../update.dart';
 import 'cash.dart';
 import 'common.dart';
+import 'col_loans.dart';
 import 'frame.dart';
 import 'loan.dart';
 import 'more.dart';
@@ -300,7 +301,7 @@ class _AcctRateScreenState extends State<AcctRateScreen> {
           Expanded(
             child: TextField(
               controller: ctl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [GroupDigits()],
               style: TextStyle(fontSize: 26, color: g),
               onChanged: (_) => setState(() => err = ''),
             ),
@@ -391,7 +392,7 @@ Future<void> showRateSheet(BuildContext context) async {
             child: TextField(
               controller: ctl,
               autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [GroupDigits()],
               style: TextStyle(fontSize: 26, color: g),
               onChanged: (_) => set(() {
                 asked = null;
@@ -443,6 +444,12 @@ List<Widget> summaryRows(BuildContext context, {VoidCallback? onWaiting}) {
   return [
     const H2('Сводка'),
     LineRow(onTap: onWaiting, left: const Tx('Ждут подтверждения'), right: Tx('$waiting')),
+    if (colOwedTxt(d) != null)
+      LineRow(
+        onTap: () => openColLoans(context),
+        left: const Tx('Должны коллегам'),
+        right: Row(mainAxisSize: MainAxisSize.min, children: [Tx(colOwedTxt(d)!), Icon(Icons.chevron_right, size: 18, color: muted(context))]),
+      ),
     LineRow(
       onTap: () => openLoans(context),
       left: const Tx('Займы: компания должна'),

@@ -337,6 +337,8 @@ def fix_treasurer(c, me, did, b, old):
             nb['ack'] = True
         if b.get('lentAck') and not old.get('lentAck') and old.get('lentBy') == me and not old.get('fixedBy') and not old.get('rev'):
             nb['lentAck'] = True
+        if b.get('clDone') and not old.get('clDone') and lent(old) and not old.get('fixedBy') and not old.get('rev'):
+            nb['clDone'] = int(b['clDone']) if isinstance(b['clDone'], (int, float)) else now_ms()  # «Вернул сам»: займ у коллеги закрыт без сейфа
         fb = b.get('fixedBy')
         if fb and not old.get('fixedBy'):
             ref = get_doc(c, 'op', fb)
@@ -366,7 +368,7 @@ def fix_treasurer(c, me, did, b, old):
         return None
     if key == 'rev':
         b.pop('fixOf', None)
-        b.update(type=orig.get('type'), who=orig.get('who'), via=orig.get('via'), ack=orig.get('ack', False), t=orig.get('t'), legacy=orig.get('legacy', False), lentBy=orig.get('lentBy'), lentAck=orig.get('lentAck', False),
+        b.update(type=orig.get('type'), who=orig.get('who'), via=orig.get('via'), ack=orig.get('ack', False), t=orig.get('t'), legacy=orig.get('legacy', False), lentBy=orig.get('lentBy'), lentAck=orig.get('lentAck', False), cl=orig.get('cl', False), lender=orig.get('lender'),
                  amt=[{'c': x['c'], 'a': -x['a']} for x in orig.get('amt') or []])
         for k in ('spent', 'pa'):
             if orig.get(k):
@@ -451,14 +453,38 @@ def ml_steps(ops, p, tmt_rate=None):
     return out, round(bal, 2)
 
 
+def lent(o):
+    """Займ у коллеги (сборка 42): деньги дал не сейф — сейф, журнал кассы и итоги отчётов его не видят."""
+    return bool(o.get('lentBy') or o.get('cl'))
+
+
+LENT_TYPES = ('take', 'sal', 'ceo')
+
+
 def lent_ok(c, b, old, me):
-    """«Занял у коллеги»: только расход «взял», коллега — живой человек и не сам взявший; «да, я дал» ставит только коллега."""
+    """«Занял у коллеги»: только деньги «из кассы»; коллега из Vault — живой человек и не сам взявший,
+    или имя вписано руками (cl + lender); «да, я дал» ставит только коллега."""
     lb = b.get('lentBy')
+    if b.get('cl'):
+        b['cl'] = True
+        if b.get('type') not in LENT_TYPES or not any(float(x.get('a') or 0) < 0 for x in b.get('amt') or [] if isinstance(x, dict)):
+            return False
+        if lb is None:
+            nmv = str(b.get('lender') or '').strip()[:60]
+            if not nmv:
+                return False
+            b['lender'] = nmv
+            b.pop('lentAck', None)
+            return not (old or {}).get('lentBy')
+    else:
+        b.pop('cl', None)
+        if (old or {}).get('cl') and not b.get('rev'):
+            return False
     if lb is None:
         b.pop('lentBy', None)
         b.pop('lentAck', None)
         return not (old or {}).get('lentBy') or bool(b.get('rev'))
-    if not isinstance(lb, str) or b.get('type') != 'take' or lb == b.get('who') or not get_doc(c, 'person', lb):
+    if not isinstance(lb, str) or b.get('type') not in LENT_TYPES or lb == b.get('who') or not get_doc(c, 'person', lb):
         return False
     if (old or {}).get('lentBy') not in (None, lb):
         return False
@@ -472,7 +498,7 @@ def safe_balance(c):
     bal = {}
     for (body,) in c.execute("SELECT body FROM docs WHERE kind='op'"):
         o = json.loads(body)
-        if o.get('st') in ('cancelled', 'fixwait') or o.get('legacy') or o.get('lentBy'):
+        if o.get('st') in ('cancelled', 'fixwait') or o.get('legacy') or lent(o):
             continue
         for x in o.get('amt') or []:
             try:
@@ -539,6 +565,10 @@ def allow(c, u, kind, did, b):
             return None
         if b.get('ack') and b.get('who') != me:
             b['ack'] = (old or {}).get('ack', False)  # «получил» ставит только получатель
+        if (old or {}).get('clDone'):
+            b['clDone'] = old['clDone']
+        else:
+            b.pop('clDone', None)  # «Вернул сам» отмечает только финменеджер
         if not lent_ok(c, b, old, me):
             return None
         if old and old.get('st') in ('ok', 'self'):
@@ -832,34 +862,86 @@ def _col(i):
     return s
 
 
+LONG = 40  # длинный текст (сборка 42): дальше переносим на строки или даём ссылку на лист «Комментарии»
+
+
+def _txtlen(v):
+    return len(f'{v:,.0f}') if isinstance(v, (int, float)) and not isinstance(v, bool) else len(v.get('short', '')) if isinstance(v, dict) else len(str(v))
+
+
 def _sheet_xml(rows):
+    """Лист Excel. Длинный текст (сборка 42, утверждено 29.12): колонка шире, но не бесконечная (до 45),
+    текст переносится на строки, высоту строки задаём сами — Excel на телефоне сам её не увеличивает.
+    Ячейка-словарь {'short', 'link'} — короткий текст со ссылкой на другой лист ({'text', 'link'} — просто ссылка)."""
     out = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
-           '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>']
+           '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><cols>']
+    widths = []
     for i in range(max((len(r) for r in rows), default=1)):
-        w = max((len(f'{r[i]:,.0f}' if isinstance(r[i], (int, float)) and not isinstance(r[i], bool) else str(r[i])) for r in rows if i < len(r)), default=8)
-        out.append(f'<col min="{i + 1}" max="{i + 1}" width="{min(40, max(10, w + 3))}" customWidth="1"/>')
+        lens = [_txtlen(r[i]) for r in rows if i < len(r)]
+        w = max(lens, default=8)
+        width = min(45, max(10, w + 3)) if w > LONG else min(40, max(10, w + 3))
+        widths.append(width)
+        out.append(f'<col min="{i + 1}" max="{i + 1}" width="{width}" customWidth="1"/>')
     out.append('</cols><sheetData>')
+    links = []
     for ri, r in enumerate(rows):
-        out.append(f'<row r="{ri + 1}">')
+        lines = 1
+        for ci, v in enumerate(r):
+            if isinstance(v, str) and v:
+                per = max(1, int(widths[ci] * 1.1) - 2)  # сколько букв влезает в строку при такой ширине
+                n = sum(max(1, -(-len(part) // per)) for part in v.split('\n'))
+                lines = max(lines, n)
+        ht = f' ht="{min(409, 15 * lines + 3)}" customHeight="1"' if lines > 1 else ''
+        out.append(f'<row r="{ri + 1}"{ht}>')
         for ci, v in enumerate(r):
             ref = f'{_col(ci)}{ri + 1}'
-            # Всё по центру по горизонтали и вертикали, перенос текста, рамки (просьба Сердара 28.12).
-            # 0 текст · 1 заголовок · 2 целое · 3 дробное · 4 итог текст · 5 итог целое · 6 итог дробное
-            tot = bool(r) and r[0] in ('Итого', 'Стало', 'Месячный лимит')
-            if isinstance(v, (int, float)) and not isinstance(v, bool):
+            # Всё по центру по горизонтали и вертикали, перенос текста, рамки (просьба Сердара 28.12); длинный текст — слева.
+            # 0 текст · 1 заголовок · 2 целое · 3 дробное · 4 итог текст · 5 итог целое · 6 итог дробное · 7 длинный текст · 8 ссылка
+            tot = bool(r) and r[0] in ('Итого', 'Стало', 'Месячный лимит', 'Должны коллегам')
+            if isinstance(v, dict):
+                links.append((ref, v['link']))
+                out.append(f'<c r="{ref}" t="inlineStr" s="8"><is><t xml:space="preserve">{xesc(v.get("short") or v.get("text") or "")}</t></is></c>')
+            elif isinstance(v, (int, float)) and not isinstance(v, bool):
                 dec = abs(round(v, 2) - round(v)) > 0.004
                 st = 1 if ri == 0 else (5 + dec if tot else 2 + dec)
                 out.append(f'<c r="{ref}" s="{st}"><v>{round(v, 2)}</v></c>')
             else:
-                st = 1 if ri == 0 else (4 if tot else 0)
+                st = 1 if ri == 0 else (4 if tot else (7 if len(str(v)) > LONG else 0))
                 out.append(f'<c r="{ref}" t="inlineStr" s="{st}"><is><t xml:space="preserve">{xesc(str(v))}</t></is></c>')
         out.append('</row>')
-    out.append('</sheetData></worksheet>')
+    out.append('</sheetData>')
+    if links:
+        out.append('<hyperlinks>' + ''.join(f'<hyperlink ref="{ref}" location="{xesc(loc)}"/>' for ref, loc in links) + '</hyperlinks>')
+    out.append('</worksheet>')
     return ''.join(out)
 
 
-def xlsx_bytes(sheets):
-    """Файл Excel без сторонних библиотек: [(имя листа, строки)]."""
+def long_links(sheets):
+    """Вариант «Гиперссылка» (утверждено 29.12): длинный текст — начало и «полностью» → лист «Комментарии»,
+    оттуда «← назад». Во всех листах, где бывает длинный текст."""
+    com = [['Лист', 'Дата', 'Кто', 'Полностью', '']]
+    out = []
+    for name, rows in sheets:
+        nr = []
+        for ri, r in enumerate(rows):
+            r = list(r)
+            if ri > 0:
+                for ci, v in enumerate(r):
+                    if isinstance(v, str) and len(v) > LONG:
+                        k = len(com) + 1
+                        com.append([name, r[0] if r else '', r[1] if len(r) > 1 and isinstance(r[1], str) else '', v, {'text': '← назад', 'link': f"'{name}'!{_col(ci)}{ri + 1}"}])
+                        r[ci] = {'short': v[:28].rstrip() + '… полностью', 'link': f"'Комментарии'!D{k}"}
+            nr.append(r)
+        out.append((name, nr))
+    if len(com) > 1:
+        out.append(('Комментарии', com))
+    return out
+
+
+def xlsx_bytes(sheets, long='wrap'):
+    """Файл Excel без сторонних библиотек: [(имя листа, строки)]. long: 'wrap' — текст в ячейке, 'link' — ссылкой."""
+    if long == 'link':
+        sheets = long_links(sheets)
     import io
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
@@ -871,7 +953,7 @@ def xlsx_bytes(sheets):
         z.writestr('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
                    + ''.join(f'<Relationship Id="rId{i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet{i + 1}.xml"/>' for i in range(len(sheets)))
                    + f'<Relationship Id="rId{len(sheets) + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')
-        z.writestr('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0"/><numFmt numFmtId="165" formatCode="#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF1F5"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFC9CDD3"/></left><right style="thin"><color rgb="FFC9CDD3"/></right><top style="thin"><color rgb="FFC9CDD3"/></top><bottom style="thin"><color rgb="FFC9CDD3"/></bottom></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="165" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="164" fontId="1" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="165" fontId="1" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf></cellXfs></styleSheet>')
+        z.writestr('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0"/><numFmt numFmtId="165" formatCode="#,##0.00"/></numFmts><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><u/><sz val="11"/><color rgb="FF1A5FB4"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEEF1F5"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFC9CDD3"/></left><right style="thin"><color rgb="FFC9CDD3"/></right><top style="thin"><color rgb="FFC9CDD3"/></top><bottom style="thin"><color rgb="FFC9CDD3"/></bottom></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="9"><xf numFmtId="0" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="165" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="164" fontId="1" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="165" fontId="1" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="1" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf></cellXfs></styleSheet>')
         for i, (_, rows) in enumerate(sheets):
             z.writestr(f'xl/worksheets/sheet{i + 1}.xml', _sheet_xml(rows))
     return buf.getvalue()
@@ -893,8 +975,8 @@ def report_sheets(c, s, e):
         t = o.get('t', 0)
         if t > e:
             continue
-        if o.get('legacy') or o.get('lentBy'):
-            continue  # старый долг из прежнего учёта / деньги дал коллега: сейф не менял
+        if o.get('legacy') or lent(o):
+            continue  # старый долг из прежнего учёта / займ у коллеги: сейф не менял
         for x in o.get('amt') or []:
             add(end, x['c'], x['a'])
             if t < s or o.get('type') == 'open':
@@ -904,7 +986,7 @@ def report_sheets(c, s, e):
                     add(out, x['c'], x['a'])  # возврат остатка расхода — не приход, а уменьшение расхода
                 else:
                     add(inn if x['a'] * (-1 if o.get('rev') else 1) > 0 else out, x['c'], x['a'])
-    lst = sorted((o for o in ops if s <= o.get('t', 0) <= e and o.get('type') != 'open'), key=lambda o: o.get('t', 0))
+    lst = sorted((o for o in ops if s <= o.get('t', 0) <= e and o.get('type') != 'open' and not lent(o)), key=lambda o: o.get('t', 0))  # займы у коллег — отдельный лист
     curs = _curs(lst + [{'amt': [{'c': k, 'a': 0} for k in end]}])
     cn = [CURW.get(k, k) for k in curs]
     summary = [[''] + cn] + [[name] + [round(m.get(k, 0), 2) for k in curs] for name, m in (('Было', st), ('Пришло', inn), ('Ушло', out), ('Стало', end))]
@@ -933,11 +1015,9 @@ def report_sheets(c, s, e):
             what += ' · у ' + (o.get('lender') or '') + ((' · договорился ' + o['agreed']) if o.get('agreed') else '')
         if ty == 'lret':
             ln = byid.get(o.get('loanOf') or '') or {}
-            what += ' · ' + (ln.get('lender') or '') + ((' · займ от ' + dm(ln.get('t', 0))) if ln else '')
+            what += ' · ' + (nm(ln['lentBy']) if ln.get('lentBy') else (ln.get('lender') or '')) + ((' · займ у коллеги от ' if lent(ln) else ' · займ от ') + dm(ln.get('t', 0)) if ln else '')
             if o.get('leq'):
                 what += f" · засчитано {round(abs(o['leq'].get('a', 0)), 2):g} {CURN.get(o['leq'].get('c'), o['leq'].get('c', ''))}"
-        if o.get('lentBy'):
-            what += ' · занял у ' + nm(o['lentBy']) + ', сейф был закрыт (сейф не менялся)'
         stp = (mls.get(o.get('via') if o.get('via') and o.get('via') != o.get('who') and not o.get('ack') else o.get('who')) or ({}, None))[0].get(o['id'])
         if stp and ty == 'take':
             took = stp[0] - stp[1]
@@ -962,10 +1042,10 @@ def report_sheets(c, s, e):
         note = ' · '.join(x for x in (o.get('note', ''), ('причина: ' + o['fixWhy']) if o.get('fixWhy') else '') if x)
         amts = o.get('amt') or ([o['spent']] if o.get('spent') else [o['pa']] if o.get('pa') else [])
         rows.append([_fmt_t(o.get('t', 0)), nm(o.get('who', '')), what] + _spread(curs, amts) + [stt, note])
-        if not o.get('legacy') and not o.get('lentBy'):
+        if not o.get('legacy') and not lent(o):
             for x in o.get('amt') or []:
                 add(op_tot, x.get('c'), x.get('a', 0))
-        if ty != 'exch' and not o.get('lentBy'):
+        if ty != 'exch' and not lent(o):
             for x in o.get('amt') or []:
                 a = x.get('a', 0)
                 if not a:
@@ -1027,7 +1107,42 @@ def report_sheets(c, s, e):
     loans = loan_rows(ops, live, e, nm, curs)
     if len(loans) > 1:
         sheets.append(('Займы', loans))
+    cols = col_rows(ops, live, s, e, nm, curs)
+    if len(cols) > 1:
+        sheets.append(('Займы у коллег', cols))
     return sheets
+
+
+def col_rows(ops, live, s, until, nm=lambda i: i, curs=('TMT', 'USD')):
+    """Лист «Займы у коллег» (сборка 42): отдельно от кассы. Открытые на конец периода и взятые за период."""
+    ok = lambda o: lent(o) and not o.get('rev') and o.get('st') not in ('cancelled', 'fixwait') and not (o.get('fixedBy') and o['fixedBy'] in live) and o.get('t', 0) <= until
+    rows = [['Дата', 'Кто взял', 'У кого', 'На что'] + [CURW.get(k, k) for k in curs] + ['Статус', 'Комментарий']]
+    tot = {}
+    for ln in sorted((o for o in ops if ok(o)), key=lambda o: o.get('t', 0)):
+        a = (ln.get('amt') or [{'c': '', 'a': 0}])[0]
+        paid = 0.0
+        for r in (o for o in ops if o.get('type') == 'lret' and o.get('loanOf') == ln['id'] and not o.get('rev') and o.get('st') not in ('cancelled', 'fixwait') and o.get('t', 0) <= until):
+            x = (r.get('amt') or [{'c': '', 'a': 0}])[0]
+            q = r.get('leq') if r.get('leq') and r['leq'].get('c') == a.get('c') else (x if x.get('c') == a.get('c') else {'a': 0})
+            paid += abs(float(q.get('a') or 0))
+        left = 0 if ln.get('clDone') and ln['clDone'] <= until else max(abs(float(a.get('a') or 0)) - paid, 0)
+        if left <= 0.004 and ln.get('t', 0) < s:
+            continue  # закрыт ещё до периода
+        if left <= 0.004:
+            stt = 'вернул сам' if ln.get('clDone') else 'вернули из сейфа'
+        elif ln.get('lentBy') and not ln.get('lentAck'):
+            stt = 'ждёт «Дал»'
+        else:
+            stt = 'не вернули' + (f" · осталось {left:,.2f}".rstrip('0').rstrip('.').replace(',', ' ') if paid > 0.004 else '')
+            tot[a.get('c')] = tot.get(a.get('c'), 0) + left
+        ty = ln.get('type')
+        what = PURN.get(ln.get('pur') or '', ln.get('pur') or '') if ty == 'take' else ('Зарплата' if ty == 'sal' else 'CEO' if ty == 'ceo' else TNAMES.get(ty, ty))
+        who = nm(ln.get('via') or ln.get('who', '')) if ty == 'ceo' and ln.get('via') else nm(ln.get('who', ''))
+        lender = nm(ln['lentBy']) if ln.get('lentBy') else (ln.get('lender') or '')
+        rows.append([_fmt_t(ln.get('t', 0)), who, lender, what] + _spread(curs, [{'c': a.get('c'), 'a': abs(float(a.get('a') or 0))}]) + [stt, ln.get('note', '')])
+    if len(rows) > 1:
+        rows.append(['Должны коллегам', '', '', ''] + [round(tot.get(k, 0), 2) for k in curs] + ['', ''])
+    return rows
 
 
 def loan_rows(ops, live, until, nm=lambda i: i, curs=('TMT', 'USD')):
@@ -1035,12 +1150,10 @@ def loan_rows(ops, live, until, nm=lambda i: i, curs=('TMT', 'USD')):
     ok = lambda o: not o.get('rev') and not (o.get('fixedBy') and o['fixedBy'] in live) and o.get('t', 0) <= until
     rows = [['Дата', 'У кого заняли', 'Кто договорился', 'Займ / возврат'] + [CURW.get(k, k) for k in curs] + ['Срок', 'Осталось вернуть']]
     k0 = 4 + len(curs) + 1  # колонка «Осталось вернуть»
-    for ln in sorted((o for o in ops if (o.get('type') == 'loan' or (o.get('type') == 'take' and o.get('lentBy'))) and ok(o)), key=lambda o: o.get('t', 0)):
+    for ln in sorted((o for o in ops if o.get('type') == 'loan' and ok(o)), key=lambda o: o.get('t', 0)):
         a = (ln.get('amt') or [{'c': '', 'a': 0}])[0]
         due = datetime.fromtimestamp(ln['due'] / 1000, TZ).strftime('%d.%m.%Y') if ln.get('due') else 'без срока'
-        if ln.get('lentBy'):
-            rows.append([_fmt_t(ln.get('t', 0)), nm(ln['lentBy']), nm(ln.get('who', '')), 'занял у коллеги, сейф был закрыт'] + _spread(curs, [{'c': a.get('c'), 'a': abs(a.get('a', 0))}]) + [due, ''])
-        else:
+        if True:
             rows.append([_fmt_t(ln.get('t', 0)), ln.get('lender', ''), ln.get('agreed', ''), 'займ'] + _spread(curs, [{'c': a.get('c'), 'a': abs(a.get('a', 0))}]) + [due, ''])
         paid = 0.0
         for r in sorted((o for o in ops if o.get('type') == 'lret' and o.get('loanOf') == ln['id'] and ok(o)), key=lambda o: o.get('t', 0)):
@@ -1159,9 +1272,12 @@ def api_xls_get(c, u, body):
     doc = get_doc(c, 'xls', did)
     if not doc or doc.get('st') != 'ok':
         raise ApiError(404, 'Отчёт ещё не утверждён')
+    name = f"Vault_{doc.get('label', did)}.xlsx".replace(' ', '_').replace('/', '-')
+    if body.get('long') == 'link':
+        return {'name': name, 'data': base64.b64encode(xlsx_bytes(report_sheets(c, doc['s'], doc['e']), 'link')).decode()}
     write_xlsx(c, doc)
     with open(xls_path(did), 'rb') as f:
-        return {'name': f"Vault_{doc.get('label', did)}.xlsx".replace(' ', '_').replace('/', '-'), 'data': base64.b64encode(f.read()).decode()}
+        return {'name': name, 'data': base64.b64encode(f.read()).decode()}
 
 
 def new_code():

@@ -22,6 +22,7 @@ import 'more.dart';
 import 'op_form.dart';
 import 'server.dart';
 import 'trainer.dart';
+import 'col_loans.dart';
 import 'voice.dart';
 import 'xls.dart';
 
@@ -117,7 +118,7 @@ List<Widget> lentLines(BuildContext context, Op o) {
     if (o.lent)
       Padding(
         padding: const EdgeInsets.only(top: 6),
-        child: Tx(txf('Занял у {0} · сейф был закрыт, остаток не меняется · {1}', [d.nm(o.lentBy!), o.lentAck ? tx('коллега подтвердил: дал') : tx('ждёт подтверждения коллеги')]), style: const TextStyle(fontSize: 13)),
+        child: Tx(o.lentBy == null ? txf('Займ у коллеги: {0} · в кассу не входит', [d.lenderOf(o)]) : txf('Займ у коллеги: {0} · в кассу не входит · {1}', [d.lenderOf(o), o.lentAck ? tx('коллега подтвердил: дал') : tx('ждёт подтверждения коллеги')]), style: const TextStyle(fontSize: 13)),
       ),
     if (o.minusWhy != null) Padding(padding: const EdgeInsets.only(top: 6), child: Tx(txf('Больше остатка: {0}', [o.minusWhy]), style: TextStyle(fontSize: 13, color: errC(context)))),
   ];
@@ -150,7 +151,7 @@ Future<void> fixSheet(BuildContext context, Op o) async {
       Muted(store.data.title(o)),
       if (o.q != null) Padding(padding: const EdgeInsets.only(top: 8), child: Tx(txf('Уточнение: {0}', [o.q]))),
       FieldLabel(txf('Сумма, {0}', [cl(x.c)])),
-      TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 24, fontWeight: kThin)),
+      TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [GroupDigits()], style: TextStyle(fontSize: 24, fontWeight: kThin)),
       const FieldLabel('Комментарий для финансового менеджера'),
       TextField(controller: n, decoration: InputDecoration(hintText: tx('Например: пересчитал, было 300'))),
       const SizedBox(height: 16),
@@ -258,6 +259,7 @@ class RoleMoreTab extends StatelessWidget {
             left: TwoLine(t, s),
             right: n > 0 ? Tx('$n', style: TextStyle(fontSize: 20, color: accent(context))) : Icon(Icons.chevron_right, color: muted(context)),
           ),
+        LineRow(onTap: () => openColLoans(context), left: TwoLine('Займы у коллег', colOwedTxt(store.data) == null ? tx('Отдельно от кассы') : txf('Должны коллегам: {0}', [colOwedTxt(store.data)!])), right: Icon(Icons.chevron_right, color: muted(context))),
         LineRow(onTap: () => push(context, const TrainerScreen()), left: const TwoLine('Тренажёр', 'Задания на настоящих экранах, в демо'), right: Icon(Icons.chevron_right, color: muted(context))),
         if (tickets) LineRow(onTap: () => push(context, const TicketsScreen()), left: const TwoLine('Обращение к администратору', 'Ошибка, вопрос, предложение'), right: Icon(Icons.chevron_right, color: muted(context))),
         LineRow(onTap: () => push(context, const LockSettingsScreen()), left: const TwoLine('Вход в приложение', 'Отпечаток пальца, запасной PIN'), right: Icon(Icons.chevron_right, color: muted(context))),
@@ -636,7 +638,7 @@ class MonthlyLimitsScreen extends StatelessWidget {
       (c) => StatefulBuilder(builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Tx(txf('Лимит · {0}', [p.n]), style: const TextStyle(fontSize: 22)),
         const FieldLabel('Сколько в месяц, \$'),
-        TextField(controller: a, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: InputDecoration(hintText: tx('пусто — без месячного лимита'))),
+        TextField(controller: a, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [GroupDigits()], style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: InputDecoration(hintText: tx('пусто — без месячного лимита'))),
         const FieldLabel('С какого месяца считать'),
         Chips(opts: [for (final x in {if (p.mlFrom != null) p.mlFrom!, cur, next}) '$x'], value: '$from', label: (k) => ymName(int.parse(k)), onSel: (v) => set(() => from = int.parse(v))),
         const FieldLabel('Стартовый баланс, \$'),
@@ -711,10 +713,10 @@ class CeoLimitsScreen extends StatelessWidget {
         Tx(txf('Лимит: {0}', [p.n]), style: const TextStyle(fontSize: 22)),
         const Muted('Один лимит в долларах. Любая валюта, которую человек берёт, пересчитывается в \$ по текущему курсу.'),
         const FieldLabel('Лимит, \$'),
-        TextField(controller: u, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: InputDecoration(hintText: tx('пусто — без лимита'))),
+        TextField(controller: u, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [GroupDigits()], style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: InputDecoration(hintText: tx('пусто — без лимита'))),
         const FieldLabel('Оклад в месяц'),
         Chips(opts: const ['TMT', 'USD'], value: sc, label: (k) => cl(k), onSel: (v) => set(() => sc = v)),
-        TextField(controller: sa, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: InputDecoration(hintText: tx('пусто — оклад не задан'))),
+        TextField(controller: sa, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [GroupDigits()], style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: InputDecoration(hintText: tx('пусто — оклад не задан'))),
         const Muted('ЗП из сейфа засчитывается в оклад месяца. Всё, что сверх оклада, становится личным долгом и входит в лимит.', size: 13),
         const SizedBox(height: 16),
         FilledButton(

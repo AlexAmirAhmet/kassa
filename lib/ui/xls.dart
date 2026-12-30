@@ -107,6 +107,12 @@ class _XlsScreenState extends State<XlsScreen> {
             return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 40), children: [
               if (!store.loggedIn) const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Отчёты собирает сервер. Войдите: Ещё → Сервер.', size: 15)),
               Muted(tr ? 'В конце каждого периода сервер сам собирает отчёт и присылает вам на утверждение. После утверждения он виден CEO.' : 'Отчёты, утверждённые финансовым менеджером.'),
+              const FieldLabel('Длинный текст в Excel'),
+              Chips(opts: const ['wrap', 'link'], value: store.xlsLong, label: (k) => k == 'wrap' ? tx('Текст в ячейке') : tx('Гиперссылка'), onSel: (v) => store.setXlsLong(v)),
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Muted(store.xlsLong == 'wrap' ? 'Длинный текст переносится на 2–3 строки прямо в ячейке' : 'В ячейке начало текста и «полностью» → лист «Комментарии»', size: 13),
+              ),
               if (tr) ...[
                 const H2('Ждут утверждения'),
                 if (wait.isEmpty) const Muted('Всё утверждено'),

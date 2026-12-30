@@ -192,6 +192,7 @@ class Store extends ChangeNotifier {
 
   Future<void> load() async {
     dir = await getApplicationDocumentsDirectory();
+    await loadXlsLong();
     if (await _file.exists()) {
       try {
         data = AppData.fromJson(jsonDecode(await _file.readAsString()) as Map);
@@ -316,6 +317,15 @@ class Store extends ChangeNotifier {
   }
 
   /// Коллега подтверждает «Да, я дал» (сейф был закрыт, заняли у него).
+  /// «Вернул сам» (сборка 42): займ у коллеги закрыт без сейфа — касса не меняется. Только финменеджер.
+  Future<void> closeColLoan(Op o) async {
+    if (!isTreasurer || !o.lent || o.clDone != null) return;
+    o.clDone = now();
+    o.log.add([now(), '$myName: долг коллеге вернули сами, касса не менялась']);
+    _mark('op', o.id);
+    await _commitW();
+  }
+
   Future<void> lentAckOp(Op o) async {
     o.lentAck = true;
     o.log.add([now(), '$myName: да, я дал']);
@@ -671,8 +681,25 @@ class Store extends ChangeNotifier {
   }
 
   /// Скачать файл отчёта во временную папку: (путь, имя файла).
+  /// Длинный текст в Excel (сборка 42): 'wrap' — в ячейке (по умолчанию), 'link' — ссылкой на лист «Комментарии».
+  String xlsLong = 'wrap';
+  File get _xlsLongFile => File('${dir.path}/xls_long.txt');
+  Future<void> setXlsLong(String v) async {
+    xlsLong = v == 'link' ? 'link' : 'wrap';
+    notifyListeners();
+    try {
+      await _xlsLongFile.writeAsString(xlsLong);
+    } catch (_) {}
+  }
+
+  Future<void> loadXlsLong() async {
+    try {
+      if (await _xlsLongFile.exists() && (await _xlsLongFile.readAsString()).trim() == 'link') xlsLong = 'link';
+    } catch (_) {}
+  }
+
   Future<(String, String)> fetchXls(String id) async {
-    final j = await apiPost('/api/xls/get', {'id': id}, token: sync.token, as: sync.as);
+    final j = await apiPost('/api/xls/get', {'id': id, 'long': xlsLong}, token: sync.token, as: sync.as);
     final name = (j['name'] as String?) ?? 'Vault.xlsx';
     final d = Directory('${dir.path}/xlsx');
     await d.create(recursive: true);

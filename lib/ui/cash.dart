@@ -8,6 +8,7 @@ import '../store.dart';
 import 'common.dart';
 import 'frame.dart';
 import 'emp_forms.dart';
+import 'lent_pick.dart';
 import 'loan.dart';
 import 'op_form.dart';
 
@@ -136,7 +137,7 @@ class _CashFormState extends State<CashForm> {
   String? pid, photo, leftId, xId, debtKey;
   DateTime due = DateTime.now().add(const Duration(days: 7));
   bool saving = false, retNow = false;
-  String from = 'safe', lentBy = ''; // откуда деньги: из сейфа / занял у коллеги (сейф был закрыт)
+  final lp = LentPick(); // «Откуда деньги»: из сейфа / занял у коллеги (сборка 42 — отдельно от кассы)
 
   String get dir => widget.dir;
   String get opt => widget.opt;
@@ -155,33 +156,8 @@ class _CashFormState extends State<CashForm> {
 
   String _title() => cashOpts(dir).firstWhere((o) => o.$1 == opt, orElse: () => (opt, opt, Icons.circle)).$2;
 
-  /// «Откуда деньги» (сборка 38): из сейфа или занял у коллеги, когда сейф был закрыт.
-  List<Widget> _from() {
-    final d = store.data;
-    final ppl = d.people.where((p) => p.id != who && p.st == 'on').toList();
-    if (lentBy.isNotEmpty && !ppl.any((p) => p.id == lentBy)) lentBy = '';
-    final n = parseNum(a.text) ?? 0;
-    final have = store.safeNow()[cur] ?? 0;
-    return [
-      const FieldLabel('Откуда деньги'),
-      Chips(opts: const ['safe', 'col'], value: from, label: (k) => k == 'safe' ? tx('Из сейфа') : tx('Занял у коллеги, сейф был закрыт'), onSel: (v) => setState(() => from = v)),
-      if (from == 'safe') Padding(padding: const EdgeInsets.only(top: 6), child: Muted(txf('В сейфе сейчас: {0}', [money(have, cur)]), size: 13)),
-      if (from == 'col') ...[
-        const FieldLabel('У кого заняли'),
-        if (ppl.isEmpty) const Muted('Нет других людей в списке', size: 13),
-        if (ppl.isNotEmpty) Chips(opts: [for (final p in ppl) p.id], value: lentBy, label: (k) => d.nm(k), onSel: (v) => setState(() => lentBy = v)),
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Muted(
-            lentBy.isEmpty
-                ? 'Сейф не трогаем. Компания будет должна коллеге, он подтвердит, что дал.'
-                : txf('Сейф не трогаем. Компания должна: {0} — {1}. {0} получит запрос «Подтвердите: вы дали».', [d.nm(lentBy), money(n, cur)]),
-            size: 13,
-          ),
-        ),
-      ],
-    ];
-  }
+  /// «Откуда деньги» (сборка 42): во всех формах «Из кассы», кроме «На обмен» и «Вернуть долг компании».
+  List<Widget> _from() => lp.build(context, setState, who: who, cur: cur);
 
   double _rest(Op o) => store.data.leftover(o) - store.data.returned(o);
   List<Op> get _leftOpen => store.data.leftoverOpen().where((o) => o.who == who).toList();
@@ -193,7 +169,7 @@ class _CashFormState extends State<CashForm> {
     final x = l.firstWhere((o) => o.id == leftId, orElse: () => l.first);
     leftId = x.id;
     cur = x.amt.first.c;
-    a.text = numTxt(double.parse(_rest(x).toStringAsFixed(2)));
+    a.text = numIn(double.parse(_rest(x).toStringAsFixed(2)));
   }
 
   /// Долги компании, которые можно вернуть: займы и CEO (по валютам).
@@ -246,12 +222,7 @@ class _CashFormState extends State<CashForm> {
       switch (opt) {
         case 'work':
           o.pur = chk == 'now' ? 'Расход компании' : 'Подотчёт';
-          if (from == 'col') {
-            if (lentBy.isEmpty || lentBy == who) return fail('Выберите, у кого заняли');
-            o
-              ..lentBy = lentBy
-              ..lentAck = false;
-          }
+          if (lp.apply(o, setState) != null) return;
           o.items = [
             for (final (nm, pr) in items)
               if (nm.text.trim().isNotEmpty || (parseNum(pr.text) ?? 0) > 0) Item(nm.text.trim(), parseNum(pr.text) ?? 0),
@@ -307,6 +278,7 @@ class _CashFormState extends State<CashForm> {
           } else {
             return fail('Выберите, для кого, или впишите имя и нажмите галочку');
           }
+          if (lp.apply(o, setState) != null) return;
           return _send(o);
         case 'self':
           if (cashRole() == 'ceo') {
@@ -320,6 +292,7 @@ class _CashFormState extends State<CashForm> {
               ..pur = 'Личное'
               ..due = store.data.hasMl(o.who) ? null : DateTime(due.year, due.month, due.day, 23, 59).millisecondsSinceEpoch;
           }
+          if (lp.apply(o, setState) != null) return;
           return _send(o);
       }
       return;
@@ -462,7 +435,7 @@ class _CashFormState extends State<CashForm> {
           child: Row(children: [
             Expanded(flex: 3, child: TextField(controller: items[i].$1, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: tx('пункт')))),
             const SizedBox(width: 8),
-            Expanded(flex: 2, child: TextField(controller: items[i].$2, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(hintText: tx('цена')), onChanged: (_) => setState(() {}))),
+            Expanded(flex: 2, child: TextField(controller: items[i].$2, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [GroupDigits()], decoration: InputDecoration(hintText: tx('цена')), onChanged: (_) => setState(() {}))),
             IconButton(onPressed: () => setState(() => items.removeAt(i)), icon: Icon(Icons.close, size: 18, color: muted(context)), tooltip: tx('Убрать')),
           ]),
         ),
@@ -548,7 +521,7 @@ class _CashFormState extends State<CashForm> {
             alignment: Alignment.centerLeft,
             child: Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: OutlinedButton(onPressed: () => setState(() => a.text = numTxt(double.parse(x.$4.a.toStringAsFixed(2)))), child: Tx(txf('Вернуть всё · {0}', [money(x.$4.a, x.$4.c)]))),
+              child: OutlinedButton(onPressed: () => setState(() => a.text = numIn(double.parse(x.$4.a.toStringAsFixed(2)))), child: Tx(txf('Вернуть всё · {0}', [money(x.$4.a, x.$4.c)]))),
             ),
           ),
           _ctx(),
@@ -607,10 +580,11 @@ class _CashFormState extends State<CashForm> {
               padding: const EdgeInsets.only(top: 6),
               child: Muted(forWho == 'ceo' ? 'Без возврата · долга нет' : txf('{0} не из списка: деньги висят на вас, пока не отчитаетесь', [forWho]), size: 13),
             ),
+          ..._from(),
           _ctx(),
         ];
       case 'self':
-        if (cashRole() == 'ceo') return [_amount(), const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Без возврата · долга нет', size: 13)), _ctx()];
+        if (cashRole() == 'ceo') return [_amount(), const Padding(padding: EdgeInsets.only(top: 6), child: Muted('Без возврата · долга нет', size: 13)), ..._from(), _ctx()];
         if (d.hasMl(who)) {
           // Месячный лимит: карточка «лимит · баланс», под суммой — что будет после записи; предупреждение — только самому человеку.
           final p = d.person(who)!, bal = d.mlBal(who) ?? 0;
@@ -637,6 +611,7 @@ class _CashFormState extends State<CashForm> {
                 decoration: BoxDecoration(border: Border.all(color: warnC(context)), borderRadius: BorderRadius.circular(12)),
                 child: Tx(txf('Вы в зоне превышения лимита: {0} станет долгом. Его покроет лимит следующего месяца или верните раньше: «В кассу» → «Возвращаю свой долг».', [money(-after - (bal < 0 ? -bal : 0), 'USD')]), style: TextStyle(fontSize: 13, color: warnC(context))),
               ),
+            ..._from(),
             _ctx(),
           ];
         }
@@ -655,6 +630,7 @@ class _CashFormState extends State<CashForm> {
           ),
           Padding(padding: const EdgeInsets.only(top: 8), child: Muted(txf(who == me ? 'Мой долг сейчас: {0}' : 'Долг сейчас: {0}', [debt.isEmpty ? tx('нет') : debt]), size: 13)),
           if (lh != null) Tx(lh.$1, style: TextStyle(fontSize: 13, color: lh.$2 ? warnC(context) : muted(context))),
+          ..._from(),
           _ctx(),
         ];
     }
@@ -742,7 +718,7 @@ class _CashFormState extends State<CashForm> {
                 child: OutlinedButton(
                   onPressed: () => setState(() {
                     cur = e.key;
-                    a.text = numTxt(double.parse(e.value.toStringAsFixed(2)));
+                    a.text = numIn(double.parse(e.value.toStringAsFixed(2)));
                   }),
                   child: Tx(txf('Вернуть всё · {0}', [money(e.value, e.key)])),
                 ),
