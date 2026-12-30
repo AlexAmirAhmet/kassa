@@ -18,6 +18,7 @@ import 'roles.dart';
 import 'server.dart';
 import 'tabs.dart';
 import 'trainer.dart';
+import 'col_loans.dart';
 import 'xls.dart';
 
 class MoreTab extends StatelessWidget {
@@ -43,6 +44,7 @@ class MoreTab extends StatelessWidget {
       item('Пользователи', 'Добавить, пригласить, отключить',
           store.loggedIn ? Scaffold(appBar: AppBar(), body: const AdminUsersTab(manager: true)) : const UsersScreen()),
       item('Лимиты', 'Сколько можно держать без согласия, в \$', const LimitsScreen()),
+      item('Займы у коллег', colOwedTxt(store.data) == null ? 'Отдельно от кассы' : txf('Должны коллегам: {0}', [colOwedTxt(store.data)!]), const ColLoansScreen()),
       item('Тренажёр', 'Задания на настоящих экранах, в демо', const TrainerScreen()),
       item('Обращение к администратору', 'Ошибка, вопрос, предложение', const TicketsScreen()),
       item('Вход в приложение', 'Отпечаток пальца, запасной PIN', const LockSettingsScreen()),
@@ -287,7 +289,7 @@ class _RecountScreenState extends State<RecountScreen> {
         FieldLabel(widget.start ? cl(k) : txf('{0} · по расчёту {1}', [cl(k), fmtNum(b[k] ?? 0)])),
         TextField(
           controller: _c(k),
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [GroupDigits()],
           style: TextStyle(fontSize: 26, fontWeight: kThin),
           decoration: InputDecoration(hintText: widget.start ? '0' : fmtNum(b[k] ?? 0)),
         ),
@@ -304,7 +306,7 @@ class _RecountScreenState extends State<RecountScreen> {
       Row(children: [
         SizedBox(width: 110, child: TextField(controller: otherCode, textCapitalization: TextCapitalization.characters, decoration: const InputDecoration(hintText: 'EUR'))),
         const SizedBox(width: 10),
-        Expanded(child: TextField(controller: otherAmt, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(hintText: tx('Сумма')))),
+        Expanded(child: TextField(controller: otherAmt, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [GroupDigits()], decoration: InputDecoration(hintText: tx('Сумма')))),
       ]),
       const SizedBox(height: 20),
       FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)), onPressed: _save, child: Tx(widget.start ? 'Начать учёт' : 'Сохранить пересчёт')),
@@ -464,7 +466,7 @@ class _OldDebtsScreenState extends State<OldDebtsScreen> {
           const FieldLabel('Кто должен'),
           Chips(opts: [for (final p in ps) p.id], value: who ?? '', label: d.nm, onSel: (v) => setState(() => who = v)),
           const FieldLabel('Сумма долга'),
-          TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: const InputDecoration(hintText: '0')),
+          TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [GroupDigits()], style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: const InputDecoration(hintText: '0')),
           Chips(opts: const ['TMT', 'USD'], value: cur, label: cl, onSel: (v) => setState(() => cur = v)),
           const FieldLabel('Когда взял'),
           OutlinedButton(
@@ -496,7 +498,7 @@ class RatesScreen extends StatelessWidget {
         Tx(txf('Курс: {0}', [cl(c)]), style: const TextStyle(fontSize: 22)),
         const Muted('Сколько этой валюты за 1 \$. Ручной курс нужен, только если обменов этой валюты ещё не было: курс из обмена важнее.'),
         FieldLabel('1 \$ = … ${cl(c)}'),
-        TextField(controller: ctl, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 26, fontWeight: kThin)),
+        TextField(controller: ctl, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [GroupDigits()], style: TextStyle(fontSize: 26, fontWeight: kThin)),
         const SizedBox(height: 16),
         FilledButton(
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),

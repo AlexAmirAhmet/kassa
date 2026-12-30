@@ -8,6 +8,7 @@ import '../models.dart';
 import '../store.dart';
 import 'common.dart';
 import 'emp_forms.dart';
+import 'lent_pick.dart';
 import 'frame.dart';
 
 const _curs = kCurs; // ман, $, ₽, € — листаются в поле суммы; другая валюта — только у старых записей
@@ -75,6 +76,8 @@ class _OpFormState extends State<OpForm> {
   String pur = 'Личное', src = 'Выручка', dirn = 'Мойка', dir = 'Дал', kind = '', pay = 'Сейф';
   String month = months[DateTime.now().month - 1];
   bool ceoDebt = false;
+  final lp = LentPick(); // «Откуда деньги» (сборка 42)
+  bool get _canLent => widget.fix == null && (widget.type == T.take || (widget.type == T.sal && pay == 'Сейф') || (widget.type == T.ceo && dir == 'Забрал'));
   DateTime due = DateTime.now().add(const Duration(days: 7));
   DateTime at = DateTime.now();
   bool atEdited = false;
@@ -91,7 +94,7 @@ class _OpFormState extends State<OpForm> {
     });
     final d = widget.draft;
     for (final it in d?.items ?? <Item>[]) {
-      items.add((TextEditingController(text: it.n), TextEditingController(text: numTxt(it.a))));
+      items.add((TextEditingController(text: it.n), TextEditingController(text: numIn(it.a))));
     }
     if (d != null && d.amt.isNotEmpty) {
       a.text = fmtNum(d.amt[0].a.abs()).replaceAll('\u00A0', '');
@@ -116,7 +119,7 @@ class _OpFormState extends State<OpForm> {
       return 'Другая';
     }
 
-    String txt(double v) => numTxt(v.abs());
+    String txt(double v) => numIn(v.abs());
     final main = f.type == T.rep ? f.spent : (f.type == T.sal && f.pay == 'ceo' ? f.pa : (f.amt.isNotEmpty ? f.amt.first : null));
     if (main != null) {
       a.text = txt(main.a);
@@ -152,7 +155,7 @@ class _OpFormState extends State<OpForm> {
     }
     items
       ..clear()
-      ..addAll([for (final it in f.items) (TextEditingController(text: it.n), TextEditingController(text: numTxt(it.a)))]);
+      ..addAll([for (final it in f.items) (TextEditingController(text: it.n), TextEditingController(text: numIn(it.a)))]);
     at = DateTime.fromMillisecondsSinceEpoch(f.t);
     atEdited = true;
   }
@@ -362,6 +365,7 @@ class _OpFormState extends State<OpForm> {
       for (final (n, a) in items)
         if (n.text.trim().isNotEmpty || (parseNum(a.text) ?? 0) > 0) Item(n.text.trim(), parseNum(a.text) ?? 0),
     ];
+    if (_canLent && lp.apply(o, setState) != null) return;
     if (fx == null && widget.draft == null && context.mounted && !await minusGuard(context, o)) return;
     setState(() => saving = true);
     try {
@@ -388,6 +392,12 @@ class _OpFormState extends State<OpForm> {
             salOf: part > 0.004 ? o.id : null,
             log: [...o.log, [ts, 'Сверх оклада — личный долг']],
           );
+          if (o.lent) {
+            debt
+              ..cl = o.cl
+              ..lentBy = o.lentBy
+              ..lender = o.lender; // займ у коллеги: и часть сверх оклада тоже не из сейфа
+          }
           if (part > 0.004) {
             o.amt = [Amt(cc0, -part)];
             await store.addOp(o, photoTmp: photo);
@@ -492,7 +502,7 @@ class _OpFormState extends State<OpForm> {
           child: Row(children: [
             Expanded(flex: 3, child: TextField(controller: items[i].$1, textCapitalization: TextCapitalization.sentences, decoration: InputDecoration(hintText: txf('Пункт {0}', [i + 1])), onChanged: (_) => setState(() {}))),
             const SizedBox(width: 8),
-            Expanded(flex: 2, child: TextField(controller: items[i].$2, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(hintText: tx('цена'), suffixText: cl(cur)), onChanged: (_) => setState(() {}))),
+            Expanded(flex: 2, child: TextField(controller: items[i].$2, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [GroupDigits()], decoration: InputDecoration(hintText: tx('цена'), suffixText: cl(cur)), onChanged: (_) => setState(() {}))),
             IconButton(onPressed: () => setState(() => items.removeAt(i)), icon: const Icon(Icons.close), tooltip: tx('Убрать')),
           ]),
         ),
@@ -556,6 +566,7 @@ class _OpFormState extends State<OpForm> {
             OutlinedButton(onPressed: _pickDue, child: Tx('${due.day}.${two(due.month)}.${due.year}')),
           ],
           if (pur == 'Подотчёт') const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Потом нужен отчёт: сколько потратил по чеку и сколько вернул.')),
+          if (_canLent) ...lp.build(context, setState, who: who, cur: c),
         ]);
         break;
       case T.put:
@@ -580,7 +591,7 @@ class _OpFormState extends State<OpForm> {
           _amount(a, c, (v) => c = v, 'Потратил по чеку'),
           ..._items(parseNum(a.text) ?? 0, cur(c)),
           const FieldLabel('Вернул остаток в сейф, в той же валюте'),
-          TextField(controller: r, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: const InputDecoration(hintText: '0')),
+          TextField(controller: r, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [GroupDigits()], style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: const InputDecoration(hintText: '0')),
           const Padding(padding: EdgeInsets.only(top: 8), child: Muted('Без фото чека отчёт не сохранится.')),
           _note(),
         ]);
@@ -621,6 +632,7 @@ class _OpFormState extends State<OpForm> {
           const FieldLabel('Вид'),
           Chips(opts: dir == 'Дал' ? const ['Вклад', 'Инвестиция', 'Долг'] : const ['Без возврата', 'Возврат долга'], value: kind, onSel: (v) => setState(() => kind = v)),
           _amount(a, c, (v) => c = v, 'Сумма'),
+          if (_canLent) ...lp.build(context, setState, who: who, cur: c),
           _note(),
         ]);
         break;
@@ -651,6 +663,7 @@ class _OpFormState extends State<OpForm> {
           ],
           _amount(a, c, (v) => c = v, 'Сумма'),
           ..._salHint(),
+          if (_canLent) ...lp.build(context, setState, who: who, cur: c),
           _note(),
         ]);
         break;

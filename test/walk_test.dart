@@ -54,8 +54,7 @@ void main() {
     'c4': (d) => store.approvePerson(d.person('tr_c4')!, true),
     'c5': (d) => store.setMonthly(d.person('p2')!, 750, 202702, 0),
     'c6': (d) => store.setAcctRate(18),
-    'c7': (d) => store.makeXls(0, DateTime.now().millisecondsSinceEpoch),
-    'a1': (d) => store.addPerson('Тренажёр Тест', ''),
+    'a1': (d) => store.editPerson(d.person('p2')!, pos: 'Водитель'),
     'a2': (d) => apiPost('/api/invite', {'person': 'p2'}),
     'a3': (d) => store.setTicket(d.tickets.firstWhere((t) => t.id == 'tr_a3'), 'Решено', 'кнопка внизу'),
   };

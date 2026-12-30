@@ -153,7 +153,7 @@ class _VoiceSheetState extends State<VoiceSheet> {
       if (!add) ...[
         Chips(opts: const [T.take, T.put], value: type, label: (k) => k == T.take ? tx('Из кассы') : tx('В кассу'), onSel: (v) => setState(() => type = v)),
         const FieldLabel('Сумма'),
-        TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: const InputDecoration(hintText: '0')),
+        TextField(controller: a, keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: [GroupDigits()], style: TextStyle(fontSize: 26, fontWeight: kThin), decoration: const InputDecoration(hintText: '0')),
         Chips(opts: const ['TMT', 'USD'], value: cur, label: cl, onSel: (v) => setState(() => cur = v)),
       ],
       if (err.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Tx(err, style: TextStyle(color: errC(context)))),

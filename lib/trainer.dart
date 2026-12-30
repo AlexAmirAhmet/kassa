@@ -109,6 +109,9 @@ Op _mk(String id, String who, String type, List<Amt> a, {String? pur, String st 
       [DateTime.now().millisecondsSinceEpoch - ago, 'Подготовлено тренажёром']
     ]);
 
+/// Карточка человека одной строкой: заметить любую правку.
+String _pk(Person p) => [p.id, p.n, p.r, p.rights, p.st, p.ml, p.mlFrom].join('|');
+
 String _other(AppData d, String me) => d.people.where((p) => p.id != me && p.st == 'on').map((p) => p.id).firstOrNull ?? me;
 
 List<TrainTask> trainTasks(String role, AppData d, String me) {
@@ -128,7 +131,7 @@ List<TrainTask> trainTasks(String role, AppData d, String me) {
         }),
         TrainTask('e4', role, 'Чек принесу потом', 'Взяли из сейфа 300 ман на запчасти, чек принесёте завтра. Запишите.', '«Из кассы» → «Расходы компании» → «Чек потом»: сумма висит на вас, пока не отчитаетесь чеком.',
             check: _take('Подотчёт', 'TMT', -300, note: true)),
-        TrainTask('e5', role, 'Сейф закрыт, занял у коллеги', 'Сейф был закрыт. Коллега (любой из списка) дал вам 150 ман на мойку машины компании, чек есть. Запишите.', 'Из сейфа не брали: «Расходы компании» → «Откуда деньги» → «Занял у коллеги» → выберите, у кого.',
+        TrainTask('e5', role, 'Сейф закрыт, занял у коллеги', 'Сейф был закрыт. Коллега (любой из списка) дал вам 150 ман на мойку машины компании, чек есть. Запишите.', 'Из сейфа не брали: «Расходы компании» → «Откуда деньги» → «Занял у коллеги» → впишите, у кого.',
             check: _take('Расход компании', 'TMT', -150, lent: true, note: true)),
         TrainTask('e6', role, 'Вернул остаток', 'Вчера взяли 300 ман на запчасти, по чеку потратили 260. Остаток 40 ман положили в сейф. Запишите.', '«Записать» → «В кассу» → «Остаток с работы» → выберите вчерашний расход.',
             setup: (d, me) => d.ops.add(_mk('tr_e6', me, T.take, [const Amt('TMT', -300)], pur: 'Расход компании', note: 'запчасти', ago: 26 * 3600 * 1000)..items = [Item('запчасти', 260)]),
@@ -177,10 +180,10 @@ List<TrainTask> trainTasks(String role, AppData d, String me) {
               e.addAll(_sum(c, o, 'TMT', -100));
               return e;
             }),
-        TrainTask('e13', role, 'Ответ на «На уточнение»', 'Менеджер вернул вашу запись «На уточнение»: «На что 300 ман?». Ответьте: 300 ман на шины для Паджеро.', 'Главная или «Мои заявки» → запись «на уточнении» → ответить и отправить снова.',
+        TrainTask('e13', role, 'Ответ на «На уточнение»', 'Менеджер вернул вашу запись «На уточнение»: «На что 300 ман?». Ответьте: 300 ман на шины для Паджеро.', '«Мои заявки» → запись «на уточнении» → «Исправить» → комментарий → отправить.',
             setup: (d, me) => d.ops.add(_mk('tr_e13', me, T.take, [const Amt('TMT', -300)], pur: 'Расход компании', st: 'query')..q = 'На что 300 ман?'),
             check: (c) => c.changed('tr_e13') && c.op('tr_e13')!.st != 'query' ? (c.op('tr_e13')!.st == 'pend' ? [] : ['Ответ отправляется кнопкой — запись снова уходит на подтверждение']) : null),
-        TrainTask('e14', role, '«Просьба исправить»', 'Вчера вы записали «себе в долг 200 ман», а брали 20. Попросите менеджера исправить.', 'Откройте запись → «Просьба исправить» → напишите, что не так.',
+        TrainTask('e14', role, '«Просьба исправить»', 'Вчера вы записали «себе в долг 200 ман», а брали 20. Попросите менеджера исправить.', 'Откройте запись → «Исправить ошибку» → напишите, что не так → «Отправить».',
             setup: (d, me) => d.ops.add(_mk('tr_e14', me, T.take, [const Amt('TMT', -200)], pur: 'Личное', ago: 26 * 3600 * 1000)),
             check: (c) => c.changed('tr_e14') ? ((c.op('tr_e14')!.fixReq ?? '').trim().isNotEmpty ? [] : ['Напишите, что не так: «брал 20, а не 200»']) : null),
         TrainTask('e15', role, 'Обращение к администратору', 'В приложении что-то непонятно. Напишите администратору обращение.', '«Ещё» → «Обращение к администратору».',
@@ -223,7 +226,7 @@ List<TrainTask> trainTasks(String role, AppData d, String me) {
           if (o.type != T.exch) return ['Выбрано ${_what(o)} — здесь нужно «Обмен»'];
           return [..._sum(c, o, 'USD', -100), ..._sum(c, o, 'TMT', 1800)];
         }),
-        TrainTask('m8', role, 'Курс дня', 'Сегодня у доллариста 18,5. Поставьте курс дня.', 'Главная → поле «курс дня» → карандаш.', check: (c) {
+        TrainTask('m8', role, 'Курс дня', 'Сегодня у доллариста 18,5. Поставьте курс дня.', 'Главная → «курс дня» → новый курс.', check: (c) {
           if (jsonEncode(c.d.cfg) == c.baseCfg) return null;
           final v = ((c.d.cfg['rates'] as Map?)?['TMT'] as Map?)?['v'];
           return v is num && (v - 18.5).abs() < 0.001 ? [] : ['Курс в задании: 18,5'];
@@ -234,14 +237,14 @@ List<TrainTask> trainTasks(String role, AppData d, String me) {
           if (o.type != T.loan) return ['Выбрано ${_what(o)} — здесь нужно «Займ в кассу»'];
           return _sum(c, o, 'USD', 1000);
         }),
-        TrainTask('m10', role, 'Возврат займа', 'Верните Ахмету 500 \$ по его займу.', '«Займ в кассу» → займ Ахмета → «Вернуть».',
+        TrainTask('m10', role, 'Возврат займа', 'Верните Ахмету 500 \$ по его займу.', 'Главная → «Займ в кассу» → займ Ахмета → «Вернуть часть».',
             setup: (d, me) => d.ops.add(_mk('tr_m10', me, T.loan, [const Amt('USD', 1000)], st: 'self')..lender = 'Ахмет'), check: (c) {
           final o = _pick(c, (o) => o.loanOf == 'tr_m10');
           if (o == null) return null;
           if (o.loanOf != 'tr_m10') return ['Нужно «Займ в кассу» → займ Ахмета → «Вернуть»'];
           return _sum(c, o, 'USD', -500);
         }),
-        TrainTask('m11', role, 'Подтвердить заявку', 'Сотрудник взял 150 ман на мойку и ждёт подтверждения. Вы выдали эти деньги — подтвердите.', '«Заявки» → заявка → «Да, выдал».',
+        TrainTask('m11', role, 'Подтвердить заявку', 'Сотрудник взял 150 ман на мойку и ждёт подтверждения. Вы выдали эти деньги — подтвердите.', '«Заявки» → заявка → «Подтвердить».',
             setup: (d, me) => d.ops.add(_mk('tr_m11', _other(d, me), T.take, [const Amt('TMT', -150)], pur: 'Расход компании', st: 'pend', note: 'мойка')),
             check: (c) => c.changed('tr_m11') ? (c.op('tr_m11')!.st == 'ok' ? [] : ['Деньги выдали вы — нужно подтвердить, а не отправлять на уточнение']) : null),
         TrainTask('m12', role, 'На уточнение', 'Сотрудник записал 300 ман без объяснения. Спросите, на что.', '«Заявки» → заявка → «На уточнение» → вопрос.',
@@ -268,7 +271,7 @@ List<TrainTask> trainTasks(String role, AppData d, String me) {
             }),
         TrainTask('m16', role, 'Пересчёт сейфа', 'Вечер. Пересчитайте сейф и запишите, сколько в нём на самом деле.', '«Ещё» → «Пересчёт сейфа».',
             check: (c) => c.d.rc.length > c.baseRc ? [] : null),
-        TrainTask('m17', role, 'Excel', 'Сделайте Excel за эту неделю.', '«Ещё» → «Excel» → период → «Сделать».', check: (c) => c.d.xls.length > c.baseXls ? [] : null),
+        TrainTask('m17', role, 'Excel', 'Сделайте Excel за эту неделю.', '«Ещё» → «Отчёты Excel» → даты → «Собрать Excel».', check: (c) => c.d.xls.length > c.baseXls ? [] : null),
         TrainTask('m18', role, 'Передать должность', 'Вы уходите в отпуск. Передайте должность финансового менеджера на время.', '«Ещё» → «Передать должность».',
             check: (c) => jsonEncode(c.d.hand) != c.baseHand ? [] : null),
       ];
@@ -293,7 +296,7 @@ List<TrainTask> trainTasks(String role, AppData d, String me) {
             setup: (d, me) => d.people.add(Person(id: 'tr_c4', n: 'Тренажёр Новый', st: 'wait')),
             check: (c) => c.d.person('tr_c4')?.st == 'wait' ? null : (c.d.person('tr_c4')?.st == 'on' ? [] : ['Нужно «Утвердить», а не «Отклонить»'])),
         TrainTask('c5', 'ceo', 'Месячный лимит', 'Поставьте любому сотруднику месячный лимит 750 \$ со следующего месяца.', '«Ещё» → «Месячные лимиты» → человек → сумма, месяц → «Сохранить».', check: (c) {
-          final p = c.d.people.where((p) => p.ml != null && !c.basePeople.contains('${p.id}:${p.ml}:${p.mlFrom}')).firstOrNull;
+          final p = c.d.people.where((p) => p.ml != null && !c.basePeople.contains(_pk(p))).firstOrNull;
           if (p == null) return null;
           return (p.ml! - 750).abs() < 0.01 ? [] : ['Сумма в задании: 750 \$'];
         }),
@@ -301,18 +304,23 @@ List<TrainTask> trainTasks(String role, AppData d, String me) {
           if (jsonEncode(c.d.cfg) == c.baseCfg) return null;
           return (c.d.acctRate()?.v ?? 0) == 18 ? [] : ['Курс в задании: 18'];
         }),
-        TrainTask('c7', 'ceo', 'Отчёт Excel', 'Сделайте отчёт Excel за этот месяц.', '«Отчёты» → «Excel».', check: (c) => c.d.xls.length > c.baseXls ? [] : null),
+        const TrainTask('c7', 'ceo', 'Отчёты Excel', '', '', question: 'Где CEO смотрит отчёты Excel?', options: [
+          '«Отчёты» → «Архив Excel»: готовые и утверждённые менеджером',
+          'CEO сам собирает Excel за любые даты',
+          'Excel приходит только на почту',
+        ], explain: 'Excel собирает и утверждает финансовый менеджер (и автоотчёты), CEO открывает готовые: «Отчёты» → «Архив Excel».'),
         const TrainTask('c8', 'ceo', 'Исправления, ждущие CEO', '', '', question: 'Менеджер исправляет запись, которая уже вошла в утверждённый отчёт. Что будет?', options: [
           'Исправление ждёт вашего «да» и до этого не меняет учёт',
           'Исправление сразу меняет учёт',
           'Исправить такую запись нельзя',
-        ], explain: 'Записи из утверждённых отчётов исправляются только с «да» CEO: до этого исправление висит в «Ждут CEO».'),
+        ], explain: 'Записи из утверждённых отчётов исправляются только с «да» CEO: до этого на главной CEO висит плашка «Исправление после отчёта · ждёт вашего «да»».'),
       ];
     default: // admin
       return [
-        TrainTask('a1', 'admin', 'Добавить человека', 'Добавьте нового человека «Тренажёр Тест».', '«Люди» → «Добавить».', check: (c) => c.d.people.any((p) => !c.basePeople.any((b) => b.startsWith('${p.id}:'))) ? [] : null),
-        TrainTask('a2', 'admin', 'Пригласить по ссылке', 'Пригласите сотрудника по ссылке.', '«Люди» → человек → «Пригласить по ссылке».', check: (c) => c.events.contains('/api/invite') ? [] : null),
-        TrainTask('a3', 'admin', 'Ответить на обращение', 'Сотрудник прислал обращение «Не вижу кнопку обмена». Ответьте.', '«Обращения» → обращение → ответ.',
+        TrainTask('a1', 'admin', 'Права и должность', 'Людей добавляет финансовый менеджер, а права и должности — вы. Поменяйте должность любого сотрудника, например на «Водитель».', '«Ещё» → «Права доступа» → человек → «Должность» → «Сохранить».',
+            check: (c) => c.d.people.any((p) => !p.id.startsWith('tr_') && !c.basePeople.contains(_pk(p))) ? [] : null),
+        TrainTask('a2', 'admin', 'Пригласить по ссылке', 'Пригласите любого сотрудника по ссылке.', '«Ещё» → «Права доступа» → человек → «Пригласить по ссылке».', check: (c) => c.events.contains('/api/invite') ? [] : null),
+        TrainTask('a3', 'admin', 'Ответить на обращение', 'Сотрудник прислал обращение «Не вижу кнопку обмена». Ответьте.', '«Обращения» → обращение → ответ → «В работу» или «Решено».',
             setup: (d, me) => d.tickets.add(Ticket(id: 'tr_a3', t: DateTime.now().millisecondsSinceEpoch - 3600000, who: _other(d, me), topic: 'Вопрос', text: 'Не вижу кнопку обмена')),
             check: (c) {
               final t = c.d.tickets.where((t) => t.id == 'tr_a3').firstOrNull;
@@ -361,7 +369,7 @@ class Trainer extends ChangeNotifier {
       me,
       {for (final o in d.ops) o.id: jsonEncode(o.toJson())},
       {for (final x in d.tickets) x.id},
-      {for (final p in d.people) '${p.id}:${p.ml}:${p.mlFrom}'},
+      {for (final p in d.people) _pk(p)},
       d.rc.length,
       d.xls.length,
       jsonEncode(d.cfg),

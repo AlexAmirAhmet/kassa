@@ -162,6 +162,8 @@ class Op {
   String? dep; // запись сделал замещающий менеджера: кого он замещал (ставит сервер)
   String? lentBy; // сейф был закрыт, деньги дал коллега (номер человека): сейф не меняет, компания должна ему
   bool lentAck; // коллега подтвердил «Да, я дал»
+  bool cl; // займ у коллеги (сборка 42): деньги дал не сейф; имя — lentBy (из Vault) или lender (вписали руками)
+  int? clDone; // «Вернул сам»: займ закрыт без сейфа
   String? minusWhy; // менеджер записал больше остатка: причина
   List<List<dynamic>> log;
 
@@ -210,6 +212,8 @@ class Op {
     this.leq,
     this.lentBy,
     this.lentAck = false,
+    this.cl = false,
+    this.clDone,
     this.minusWhy,
     List<Item>? items,
     List<List<dynamic>>? log,
@@ -226,7 +230,7 @@ class Op {
 
   /// Ждёт, что получатель подтвердит «получил».
   /// Занял у коллеги, сейф был закрыт: остаток сейфа эта запись не меняет.
-  bool get lent => lentBy != null;
+  bool get lent => lentBy != null || cl;
 
   /// Ждёт, что коллега подтвердит «Да, я дал».
   bool get waitLent => lentBy != null && !lentAck && rev == null && fixedBy == null && active;
@@ -279,6 +283,8 @@ class Op {
         if (dep != null) 'dep': dep,
         if (lentBy != null) 'lentBy': lentBy,
         if (lentAck) 'lentAck': true,
+        if (cl) 'cl': true,
+        if (clDone != null) 'clDone': clDone,
         if (minusWhy != null) 'minusWhy': minusWhy,
         if (items.isNotEmpty) 'items': items.map((e) => e.toJson()).toList(),
         'log': log,
@@ -329,6 +335,8 @@ class Op {
         leq: m['leq'] is Map ? Amt.fromJson(m['leq'] as Map) : null,
         lentBy: m['lentBy'] as String?,
         lentAck: m['lentAck'] == true,
+        cl: m['cl'] == true,
+        clDone: (m['clDone'] as num?)?.toInt(),
         minusWhy: m['minusWhy'] as String?,
         items: ((m['items'] as List?) ?? []).map((e) => Item.fromJson(e as Map)).toList(),
         log: ((m['log'] as List?) ?? []).map((e) => List<dynamic>.from(e as List)).toList(),
@@ -633,7 +641,10 @@ class AppData {
   String whoName(Op o) {
     if (o.type == T.xfer) return kOtherSafeName;
     if (o.type == T.loan) return o.lender ?? '';
-    if (o.type == T.lret) return op(o.loanOf)?.lender ?? '';
+    if (o.type == T.lret) {
+      final l = op(o.loanOf);
+      return l == null ? '' : lenderOf(l);
+    }
     return nm(o.who);
   }
 
@@ -936,7 +947,22 @@ class AppData {
   // ---------- займ в кассу ----------
   /// Все займы (новые сверху).
   /// Сюда же «Занял у коллеги»: компания должна коллеге, возврат — как по займу.
-  List<Op> loans() => sorted().where((o) => (o.type == T.loan || (o.type == T.take && o.lent)) && o.active && o.rev == null && !voided(o)).toList();
+  List<Op> loans() => sorted().where((o) => o.type == T.loan && o.active && o.rev == null && !voided(o)).toList();
+
+  /// Займы у коллег (сборка 42): отдельно от кассы — сейф и журнал кассы их не видят.
+  List<Op> colLoans() => sorted().where((o) => o.lent && o.active && o.rev == null && !voided(o) && o.fixedBy == null).toList();
+
+  /// Займ у коллеги ещё не отдали.
+  bool colOpen(Op l) => l.clDone == null && loanLeft(l) > 0;
+
+  /// Сколько компания должна коллегам, по валютам.
+  Map<String, double> colOwed() {
+    final w = <String, double>{};
+    for (final l in colLoans().where(colOpen)) {
+      _add(w, l.amt.first.c, loanLeft(l));
+    }
+    return w;
+  }
 
   /// У кого заняли: для займа — как вписали, для коллеги — его имя.
   String lenderOf(Op l) => l.lentBy != null ? nm(l.lentBy!) : (l.lender ?? '');
@@ -949,7 +975,7 @@ class AppData {
 
   /// Сколько осталось вернуть (0 — займ закрыт).
   double loanLeft(Op l) {
-    if (l.amt.isEmpty) return 0;
+    if (l.amt.isEmpty || l.clDone != null) return 0;
     final left = l.amt.first.a.abs() - loanPaid(l);
     return left > 0.004 ? left : 0;
   }
@@ -1155,7 +1181,8 @@ class AppData {
       case T.loan:
         return txf('Займ в кассу · {0}', [o.lender ?? '']);
       case T.lret:
-        return txf('Возврат займа · {0}', [op(o.loanOf)?.lender ?? '']);
+        final ln = op(o.loanOf);
+        return txf(ln != null && ln.lent ? 'Возврат займа коллеге · {0}' : 'Возврат займа · {0}', [ln == null ? '' : lenderOf(ln)]);
     }
     return o.type;
   }

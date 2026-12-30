@@ -318,8 +318,10 @@ void main() {
       Op(id: 'l1', t: 2000, by: 'az', who: 'az', type: T.take, pur: 'Расход компании', lentBy: 'md', amt: [const Amt('TMT', -850)], st: 'ok'),
     ]);
     expect(d.balance()['TMT'], 468);
-    expect(d.loansOpen().map((l) => l.id), ['l1']);
-    expect(d.loansOwed()['TMT'], 850);
+    // сборка 42: займы у коллег — отдельный раздел, не «Займ в кассу»
+    expect(d.loansOpen(), isEmpty);
+    expect(d.colLoans().where(d.colOpen).map((l) => l.id), ['l1']);
+    expect(d.colOwed()['TMT'], 850);
     expect(d.lenderOf(d.op('l1')!), 'md');
     d.ops.add(Op(id: 'p1', t: 3000, by: 'md', who: 'md', type: T.lret, loanOf: 'l1', amt: [const Amt('TMT', -400)], st: 'self'));
     expect(d.balance()['TMT'], 68);
@@ -328,7 +330,7 @@ void main() {
     d.ops.add(Op(id: 'l1s', t: 2000, by: 'md', who: 'az', type: T.take, lentBy: 'md', rev: 'l1', amt: [const Amt('TMT', 850)], st: 'ok'));
     d.op('l1')!.fixedBy = 'l1s';
     expect(d.balance()['TMT'], 68);
-    expect(d.loansOpen(), isEmpty);
+    expect(d.colLoans(), isEmpty);
   });
 
   test('защита от минуса: что уйдёт в минус и после какой записи', () {
