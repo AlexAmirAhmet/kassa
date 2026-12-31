@@ -360,6 +360,15 @@ List<TrainTask> trainTasks(String role, AppData d, String me) {
               final t = c.d.tickets.where((t) => t.id == 'tr_a3').firstOrNull;
               return t == null || t.st == 'Отправлено' ? null : [];
             }),
+        TrainTask('a7', 'admin', 'Зимняя тема', 'Включите снег у всех и сделайте его чуть медленнее, чем сейчас.', '«Ещё» → «Зимняя тема» → выключатель → ползунок «Скорость» влево.', check: (c) {
+          final o = c.d.cfg['snow'] is Map ? c.d.cfg['snow'] as Map : const {};
+          if (jsonEncode(c.d.cfg) == c.baseCfg) return null;
+          final before = (jsonDecode(c.baseCfg) as Map)['snow'] as Map? ?? const {};
+          final e = <String>[];
+          if (o['on'] != true) e.add('Снег не включён: выключатель «Снег идёт у всех»');
+          if (((o['sp'] as num?) ?? 70) >= ((before['sp'] as num?) ?? 70)) e.add('Скорость не уменьшилась: ползунок «Скорость» влево');
+          return e;
+        }),
         const TrainTask('a4', 'admin', 'Режим проверки', '', '', question: 'Вы открыли аккаунт сотрудника кнопкой «↩ Имя». Что будет, если нажать «Записать»?', options: [
           'Появится «Это не ваша территория», ничего не уйдёт',
           'Запись уйдёт от имени сотрудника',

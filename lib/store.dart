@@ -779,6 +779,26 @@ class Store extends ChangeNotifier {
     await commit();
   }
 
+  /// Зимняя тема (сборка 43, демо «Тишина и иней» утверждено 31.12): включает администратор, видят все.
+  Map<String, dynamic> get snow => data.cfg['snow'] is Map ? Map<String, dynamic>.from(data.cfg['snow'] as Map) : const {};
+  Future<void> setSnow({bool? on, int? sp, int? n, int? br, bool save = true}) async {
+    final o = snow;
+    data.cfg['snow'] = {
+      'on': on ?? (o['on'] == true),
+      'sp': (sp ?? (o['sp'] as num?)?.toInt() ?? 70).clamp(20, 250),
+      'n': (n ?? (o['n'] as num?)?.toInt() ?? 40).clamp(10, 200),
+      'br': (br ?? (o['br'] as num?)?.toInt() ?? 100).clamp(10, 100),
+      'by': myName,
+      't': now(),
+    };
+    if (!save) {
+      notifyListeners();
+      return;
+    }
+    _mark('cfg', 'main');
+    await _commitW();
+  }
+
   /// Частота обновлений (администратор): через сколько дней остальным приходит новая сборка; «сейчас» — всем сразу.
   Future<void> setUpdFreq(int days, {bool? now}) async {
     final old = data.cfg['upd'] is Map ? Map<String, dynamic>.from(data.cfg['upd'] as Map) : <String, dynamic>{};
@@ -1340,6 +1360,13 @@ class Store extends ChangeNotifier {
               data.reports.removeWhere((x) => x.id == id);
             case 'recount':
               data.rc.removeWhere((x) => x.id == id);
+          }
+        }
+        if (j.containsKey('snow')) {
+          if (j['snow'] is Map) {
+            data.cfg['snow'] = Map<String, dynamic>.from(j['snow'] as Map);
+          } else {
+            data.cfg.remove('snow');
           }
         }
         if (j.containsKey('upd')) {

@@ -447,6 +447,10 @@ def main():
         st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'cfg', 'id': 'main', 'body': {'id': 'main', 'upd': {'d': 0}}}]}, tok['fm'])
         st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['emp'])
         check('частота обновлений: ставит только администратор, видят все (и сотрудник)', st == 200 and (r.get('upd') or {}).get('d') == 3)
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'cfg', 'id': 'main', 'body': {'id': 'main', 'upd': {'d': 3}, 'snow': {'on': True, 'sp': 70, 'n': 40, 'br': 100}}}]}, tok['adm'])
+        st, r = call('/api/sync', {'since': 0, 'docs': [{'kind': 'cfg', 'id': 'main', 'body': {'id': 'main', 'snow': {'on': False}}}]}, tok['fm'])
+        st, r = call('/api/sync', {'since': 0, 'docs': []}, tok['emp'])
+        check('зимняя тема: включает только администратор, видят все', st == 200 and (r.get('snow') or {}).get('on') is True and r['snow'].get('n') == 40)
         # Тренажёр (сборка 41): итог задания принимается даже из демо, в учёт не попадает; список — только администратору.
         def demo_call(path, body, t):
             rq = urllib.request.Request(f'https://localhost:{PORT}{path}', data=json.dumps(body).encode(), method='POST')

@@ -59,6 +59,7 @@ void main() {
     'c4': (d) => store.approvePerson(d.person('tr_c4')!, true),
     'c5': (d) => store.setMonthly(d.person('p2')!, 750, 202702, 0),
     'c6': (d) => store.setAcctRate(18),
+    'a7': (d) => store.setSnow(on: true, sp: 50),
     'a1': (d) => store.editPerson(d.person('p2')!, pos: 'Водитель'),
     'a2': (d) => apiPost('/api/invite', {'person': 'p2'}),
     'a3': (d) => store.setTicket(d.tickets.firstWhere((t) => t.id == 'tr_a3'), 'Решено', 'кнопка внизу'),
@@ -85,6 +86,7 @@ void main() {
     'm14': (d) => store.fixDone(d.op('tr_m14')!, null, 'сумма'),
     'm15': (d) => store.fixDone(d.op('tr_m15')!, op(T.take, [const Amt('TMT', -20)], pur: 'Расход компании'), 'дубль'),
     'c4': (d) => store.approvePerson(d.person('tr_c4')!, false),
+    'a7': (d) => store.setSnow(on: true, sp: 90),
     'c5': (d) => store.setMonthly(d.person('p2')!, 700, 202702, 0),
     'c6': (d) => store.setAcctRate(17),
   };
