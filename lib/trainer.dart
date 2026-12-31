@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'i18n.dart';
 import 'models.dart';
 import 'store.dart';
 import 'sync.dart';
@@ -56,7 +57,7 @@ List<String> _sum(TrainCtx c, Op o, String cur, double want) {
   final have = c.amt(o, cur);
   if ((have - want).abs() > 0.01) {
     final other = o.amt.where((x) => x.c != cur).isNotEmpty;
-    e.add(other && have == 0 ? 'Валюта: в задании ${c.cur(cur)}' : 'Сумма: в задании ${fmtNum(want.abs())} ${c.cur(cur)}');
+    e.add(other && have == 0 ? txf('Валюта: в задании {0}', [tx(c.cur(cur))]) : txf('Сумма: в задании {0} {1}', [fmtNum(want.abs()), tx(c.cur(cur))]));
   }
   return e;
 }
@@ -90,11 +91,11 @@ TrainCheck _take(String pur, String cur, double a, {bool? lent, bool note = fals
       final o = _pick(c, (o) => o.type == T.take && o.pur == pur);
       if (o == null) return null;
       final e = <String>[];
-      if (o.type != T.take) return [o.amt.any((x) => x.a > 0) ? 'Деньги ушли из сейфа — нужен раздел «Из кассы»' : 'Выбрано ${_what(o)}, а здесь подходит ${_need(pur)}'];
+      if (o.type != T.take) return [o.amt.any((x) => x.a > 0) ? 'Деньги ушли из сейфа — нужен раздел «Из кассы»' : txf('Выбрано {0}, а здесь подходит {1}', [tx(_what(o)), tx(_need(pur))])];
       if (o.pur != pur) {
         if (pur == 'Расход компании' && o.pur == 'Подотчёт') return ['Чек есть — нужно «Чек сейчас»'];
         if (pur == 'Подотчёт' && o.pur == 'Расход компании') return ['Чека ещё нет — нужно «Чек потом»'];
-        return ['Выбрано ${_what(o)}, а здесь подходит ${_need(pur)}'];
+        return [txf('Выбрано {0}, а здесь подходит {1}', [tx(_what(o)), tx(_need(pur))])];
       }
       e.addAll(_sum(c, o, cur, a));
       if (lent == true && !o.lent) e.add('Из сейфа не брали: «Откуда деньги» → «Занял у коллеги»');
@@ -126,7 +127,7 @@ List<TrainTask> trainTasks(String role, AppData d, String me) {
         TrainTask('e3', role, 'Вернул свой долг', 'Вы брали в долг 50 \$ и сегодня положили их в сейф. Запишите.', 'Деньги пришли в сейф: «Записать» → «В кассу» → «Возвращаю свой долг».', check: (c) {
           final o = _pick(c, (o) => o.type == T.ret);
           if (o == null) return null;
-          if (o.type != T.ret) return [o.amt.any((x) => x.a < 0) ? 'Деньги пришли в сейф — нужен раздел «В кассу»' : 'Выбрано ${_what(o)}, а здесь подходит «Возвращаю свой долг»'];
+          if (o.type != T.ret) return [o.amt.any((x) => x.a < 0) ? 'Деньги пришли в сейф — нужен раздел «В кассу»' : txf('Выбрано {0}, а здесь подходит {1}', [tx(_what(o)), tx('«Возвращаю свой долг»')])];
           return _sum(c, o, 'USD', 50);
         }),
         TrainTask('e4', role, 'Чек принесу потом', 'Взяли из сейфа 300 ман на запчасти, чек принесёте завтра. Запишите.', '«Из кассы» → «Расходы компании» → «Чек потом»: сумма висит на вас, пока не отчитаетесь чеком.',
@@ -145,7 +146,7 @@ List<TrainTask> trainTasks(String role, AppData d, String me) {
             ml ? '«Из кассы» → «Себе»: вверху виден лимит и баланс, под суммой — что будет после записи.' : '«Записать» → «Из кассы» → «Зарплата».', check: (c) {
           final o = _pick(c, (o) => ml ? (o.type == T.take && o.pur == 'Личное') : o.type == T.sal);
           if (o == null) return null;
-          if (ml ? !(o.type == T.take && o.pur == 'Личное') : o.type != T.sal) return ['Выбрано ${_what(o)} — здесь нужно ${ml ? '«Из кассы» → «Себе»' : '«Из кассы» → «Зарплата»'}'];
+          if (ml ? !(o.type == T.take && o.pur == 'Личное') : o.type != T.sal) return [txf('Выбрано {0} — здесь нужно {1}', [tx(_what(o)), tx(ml ? '«Из кассы» → «Себе»' : '«Из кассы» → «Зарплата»')])];
           return _sum(c, o, 'TMT', -1000);
         }),
         TrainTask('e8', role, 'Взял на обмен', 'Вы берёте из сейфа 100 \$, чтобы поменять на манаты у доллариста. Запишите.', '«Из кассы» → «На обмен».', check: _take('Обмен', 'USD', -100)),
@@ -159,7 +160,7 @@ List<TrainTask> trainTasks(String role, AppData d, String me) {
         TrainTask('e10', role, 'Для другого', 'CEO попросил взять из сейфа 200 ман для него, без возврата. Запишите.', '«Из кассы» → «Для другого» → CEO.', check: (c) {
           final o = _pick(c, (o) => o.type == T.ceo || (o.via != null && o.via != o.who));
           if (o == null) return null;
-          if (!(o.type == T.ceo || (o.via != null && o.via != o.who))) return ['Выбрано ${_what(o)} — здесь нужно «Из кассы» → «Для другого»'];
+          if (!(o.type == T.ceo || (o.via != null && o.via != o.who))) return [txf('Выбрано {0} — здесь нужно {1}', [tx(_what(o)), tx('«Из кассы» → «Для другого»')])];
           return _sum(c, o, 'TMT', -200);
         }),
         TrainTask('e11', role, '«Подтверждаю: получил»', 'Коллега взял из сейфа 100 ман для вас. На главной появилась карточка — подтвердите, что деньги у вас.', 'Главная → карточка «… взял для вас» → «Подтверждаю: получил».',
@@ -188,25 +189,38 @@ List<TrainTask> trainTasks(String role, AppData d, String me) {
             check: (c) => c.changed('tr_e14') ? ((c.op('tr_e14')!.fixReq ?? '').trim().isNotEmpty ? [] : ['Напишите, что не так: «брал 20, а не 200»']) : null),
         TrainTask('e15', role, 'Обращение к администратору', 'В приложении что-то непонятно. Напишите администратору обращение.', '«Ещё» → «Обращение к администратору».',
             check: (c) => c.d.tickets.any((t) => !c.baseTickets.contains(t.id)) ? [] : null),
+        TrainTask('e16', role, 'Займ у коллеги: имя руками', 'Сейф был закрыт. Знакомая по имени Айлар (её нет в Vault) дала вам 1 000 ман на зарплату. Запишите.', '«Из кассы» → «Зарплата» → «Откуда деньги» → «Занял у коллеги» → впишите имя.', check: (c) {
+          final o = _pick(c, (o) => o.lent);
+          if (o == null) return null;
+          if (!o.lent) return ['Деньги дала не касса: «Откуда деньги» → «Занял у коллеги»'];
+          final e = _sum(c, o, 'TMT', -1000);
+          if (!const {'айлар', 'aylar', 'aýlar'}.contains(c.d.lenderOf(o).trim().toLowerCase())) e.add('Впишите имя того, кто дал: Айлар');
+          return e;
+        }),
+        const TrainTask('e17', 'employee', 'Займ у коллеги и касса', '', '', question: 'Вы заняли у коллеги, потому что сейф был закрыт. Что будет в кассе?', options: [
+          'Ничего: займ попадёт в «Займы у коллег», сейф не меняется',
+          'Сейф сразу уменьшится на эту сумму',
+          'Сумма станет вашим личным долгом сейфу',
+        ], explain: 'Займ у коллеги идёт отдельно от кассы — в раздел «Займы у коллег». Касса изменится, только когда менеджер отдаст долг из сейфа: «Вернул из сейфа».'),
       ];
     case 'treasurer':
       return [
         TrainTask('m1', role, 'Выручка', 'Принесли выручку мойки 1 200 ман. Запишите.', 'Главная → «В кассу» → «Выручка».', check: (c) {
           final o = _pick(c, (o) => o.type == T.put && o.src == 'Выручка');
           if (o == null) return null;
-          if (!(o.type == T.put && o.src == 'Выручка')) return ['Выбрано ${_what(o)} — здесь нужно «В кассу» → «Выручка»'];
+          if (!(o.type == T.put && o.src == 'Выручка')) return [txf('Выбрано {0} — здесь нужно {1}', [tx(_what(o)), tx('«В кассу» → «Выручка»')])];
           return _sum(c, o, 'TMT', 1200);
         }),
         TrainTask('m2', role, 'От CEO', 'CEO положил в сейф 5 000 ман. Запишите.', '«В кассу» → «От CEO».', check: (c) {
           final o = _pick(c, (o) => o.type == T.ceo && o.dir == 'in');
           if (o == null) return null;
-          if (!(o.type == T.ceo && o.dir == 'in')) return ['Выбрано ${_what(o)} — здесь нужно «В кассу» → «От CEO»'];
+          if (!(o.type == T.ceo && o.dir == 'in')) return [txf('Выбрано {0} — здесь нужно {1}', [tx(_what(o)), tx('«В кассу» → «От CEO»')])];
           return _sum(c, o, 'TMT', 5000);
         }),
         TrainTask('m3', role, 'Возврат долга сотрудника', 'Сотрудник вернул свой долг 50 \$. Запишите за него.', '«В кассу» → «Возврат долга» → выберите человека.', check: (c) {
           final o = _pick(c, (o) => o.type == T.ret);
           if (o == null) return null;
-          if (o.type != T.ret) return ['Выбрано ${_what(o)} — здесь нужно «В кассу» → «Возврат долга»'];
+          if (o.type != T.ret) return [txf('Выбрано {0} — здесь нужно {1}', [tx(_what(o)), tx('«В кассу» → «Возврат долга»')])];
           final e = _sum(c, o, 'USD', 50);
           if (o.who == c.me) e.add('Это долг сотрудника: выберите его, а не себя');
           return e;
@@ -215,7 +229,7 @@ List<TrainTask> trainTasks(String role, AppData d, String me) {
         TrainTask('m5', role, 'Зарплата', 'Выдайте сотруднику зарплату за этот месяц: 2 000 ман.', '«Из кассы» → «Зарплата» → выберите человека.', check: (c) {
           final o = _pick(c, (o) => o.type == T.sal);
           if (o == null) return null;
-          if (o.type != T.sal) return ['Выбрано ${_what(o)} — здесь нужно «Из кассы» → «Зарплата»'];
+          if (o.type != T.sal) return [txf('Выбрано {0} — здесь нужно {1}', [tx(_what(o)), tx('«Из кассы» → «Зарплата»')])];
           return _sum(c, o, 'TMT', -2000);
         }),
         TrainTask('m6', role, 'Записываю за другого', 'Сотрудник взял 150 ман на бензин для машины компании, но у него нет телефона. Запишите за него.', '«Из кассы» → «Расходы компании» → вверху «Записываю за» → «Другого человека».',
@@ -223,7 +237,7 @@ List<TrainTask> trainTasks(String role, AppData d, String me) {
         TrainTask('m7', role, 'Обмен у доллариста', 'Поменяли 100 \$ у доллариста по 18 — получили 1 800 ман. Запишите.', 'Главная → «Обмен».', check: (c) {
           final o = _pick(c, (o) => o.type == T.exch);
           if (o == null) return null;
-          if (o.type != T.exch) return ['Выбрано ${_what(o)} — здесь нужно «Обмен»'];
+          if (o.type != T.exch) return [txf('Выбрано {0} — здесь нужно {1}', [tx(_what(o)), tx('«Обмен»')])];
           return [..._sum(c, o, 'USD', -100), ..._sum(c, o, 'TMT', 1800)];
         }),
         TrainTask('m8', role, 'Курс дня', 'Сегодня у доллариста 18,5. Поставьте курс дня.', 'Главная → «курс дня» → новый курс.', check: (c) {
@@ -234,7 +248,7 @@ List<TrainTask> trainTasks(String role, AppData d, String me) {
         TrainTask('m9', role, 'Займ в кассу', 'Ахмет дал в долг сейфу 1 000 \$. Запишите займ.', 'Главная → «Займ в кассу» → «Новый займ».', check: (c) {
           final o = _pick(c, (o) => o.type == T.loan);
           if (o == null) return null;
-          if (o.type != T.loan) return ['Выбрано ${_what(o)} — здесь нужно «Займ в кассу»'];
+          if (o.type != T.loan) return [txf('Выбрано {0} — здесь нужно {1}', [tx(_what(o)), tx('«Займ в кассу»')])];
           return _sum(c, o, 'USD', 1000);
         }),
         TrainTask('m10', role, 'Возврат займа', 'Верните Ахмету 500 \$ по его займу.', 'Главная → «Займ в кассу» → займ Ахмета → «Вернуть часть».',
@@ -274,6 +288,26 @@ List<TrainTask> trainTasks(String role, AppData d, String me) {
         TrainTask('m17', role, 'Excel', 'Сделайте Excel за эту неделю.', '«Ещё» → «Отчёты Excel» → даты → «Собрать Excel».', check: (c) => c.d.xls.length > c.baseXls ? [] : null),
         TrainTask('m18', role, 'Передать должность', 'Вы уходите в отпуск. Передайте должность финансового менеджера на время.', '«Ещё» → «Передать должность».',
             check: (c) => jsonEncode(c.d.hand) != c.baseHand ? [] : null),
+        TrainTask('m19', role, 'Займ у коллеги: вернул из сейфа', 'Сотрудник занимал 300 ман у Айлар. Вы отдали ей долг из сейфа. Запишите.', '«Ещё» → «Займы у коллег» → займ → «Вернул из сейфа».',
+            setup: (d, me) => d.ops.add(_mk('tr_m19', _other(d, me), T.take, [const Amt('TMT', -300)], pur: 'Расход компании', note: 'мойка')
+              ..cl = true
+              ..lender = 'Айлар'),
+            check: (c) {
+              final l = c.op('tr_m19')!;
+              if (l.clDone != null) return ['Деньги отдали из сейфа: «Вернул из сейфа», а не «Вернул сам»'];
+              final r = _pick(c, (o) => o.loanOf == 'tr_m19');
+              if (r == null) return null;
+              if (r.loanOf != 'tr_m19') return ['Нужно «Займы у коллег» → займ → «Вернул из сейфа»'];
+              return _sum(c, r, 'TMT', -300);
+            }),
+        TrainTask('m20', role, 'Займ у коллеги: вернул сам', 'Сотрудник занимал 200 ман у Айлар и сам отдал ей долг, не из сейфа. Закройте займ.', '«Ещё» → «Займы у коллег» → займ → «Вернул сам».',
+            setup: (d, me) => d.ops.add(_mk('tr_m20', _other(d, me), T.take, [const Amt('TMT', -200)], pur: 'Расход компании', note: 'бензин')
+              ..cl = true
+              ..lender = 'Айлар'),
+            check: (c) {
+              if (c.fresh.any((o) => o.loanOf == 'tr_m20')) return ['Из сейфа ничего не брали — нужно «Вернул сам», касса не меняется'];
+              return c.op('tr_m20')!.clDone != null ? [] : null;
+            }),
       ];
     case 'ceo':
       return [
@@ -298,7 +332,7 @@ List<TrainTask> trainTasks(String role, AppData d, String me) {
         TrainTask('c5', 'ceo', 'Месячный лимит', 'Поставьте любому сотруднику месячный лимит 750 \$ со следующего месяца.', '«Ещё» → «Месячные лимиты» → человек → сумма, месяц → «Сохранить».', check: (c) {
           final p = c.d.people.where((p) => p.ml != null && !c.basePeople.contains(_pk(p))).firstOrNull;
           if (p == null) return null;
-          return (p.ml! - 750).abs() < 0.01 ? [] : ['Сумма в задании: 750 \$'];
+          return (p.ml! - 750).abs() < 0.01 ? [] : [txf('Сумма в задании: {0}', ['750 \$'])];
         }),
         TrainTask('c6', 'ceo', 'Учётный курс', 'Поставьте учётный курс 18.', '«Ещё» → «Учётный курс».', check: (c) {
           if (jsonEncode(c.d.cfg) == c.baseCfg) return null;
@@ -326,6 +360,15 @@ List<TrainTask> trainTasks(String role, AppData d, String me) {
               final t = c.d.tickets.where((t) => t.id == 'tr_a3').firstOrNull;
               return t == null || t.st == 'Отправлено' ? null : [];
             }),
+        TrainTask('a7', 'admin', 'Зимняя тема', 'Включите снег у всех и сделайте его чуть медленнее, чем сейчас.', '«Ещё» → «Зимняя тема» → выключатель → ползунок «Скорость» влево.', check: (c) {
+          final o = c.d.cfg['snow'] is Map ? c.d.cfg['snow'] as Map : const {};
+          if (jsonEncode(c.d.cfg) == c.baseCfg) return null;
+          final before = (jsonDecode(c.baseCfg) as Map)['snow'] as Map? ?? const {};
+          final e = <String>[];
+          if (o['on'] != true) e.add('Снег не включён: выключатель «Снег идёт у всех»');
+          if (((o['sp'] as num?) ?? 70) >= ((before['sp'] as num?) ?? 70)) e.add('Скорость не уменьшилась: ползунок «Скорость» влево');
+          return e;
+        }),
         const TrainTask('a4', 'admin', 'Режим проверки', '', '', question: 'Вы открыли аккаунт сотрудника кнопкой «↩ Имя». Что будет, если нажать «Записать»?', options: [
           'Появится «Это не ваша территория», ничего не уйдёт',
           'Запись уйдёт от имени сотрудника',

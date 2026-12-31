@@ -62,7 +62,7 @@ class TrainerScreen extends StatelessWidget {
                           Navigator.of(c).popUntil((r) => r.isFirst);
                         }
                       },
-                left: TwoLine('${i + 1}. ${t.title}', t.quiz ? tx('Вопрос') : tx('Задание')),
+                left: TwoLine('${i + 1}. ${tx(t.title)}', t.quiz ? tx('Вопрос') : tx('Задание')),
                 right: trainer.res[t.id] == true
                     ? const Icon(Icons.check, color: kInGreen)
                     : trainer.res[t.id] == false
@@ -98,9 +98,9 @@ Future<void> showQuiz(BuildContext context, TrainTask t) async {
         return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Muted(t.title, size: 13),
+            Muted(tx(t.title), size: 13),
             const SizedBox(height: 6),
-            Text(t.question!, style: const TextStyle(fontSize: 18)),
+            Text(tx(t.question!), style: const TextStyle(fontSize: 18)),
             const SizedBox(height: 14),
             for (final (i, o) in t.options.indexed)
               Padding(
@@ -118,7 +118,7 @@ Future<void> showQuiz(BuildContext context, TrainTask t) async {
                           trainer.answer(t, i);
                           set(() => pick = i);
                         },
-                  child: Text(o, style: const TextStyle(fontSize: 15)),
+                  child: Text(tx(o), style: const TextStyle(fontSize: 15)),
                 ),
               ),
             if (done) ...[
@@ -129,7 +129,7 @@ Future<void> showQuiz(BuildContext context, TrainTask t) async {
                 Tx(ok ? 'Верно' : 'Не совсем так', style: const TextStyle(fontSize: 17)),
               ]),
               const SizedBox(height: 6),
-              Text(t.explain, style: const TextStyle(fontSize: 15)),
+              Text(tx(t.explain), style: const TextStyle(fontSize: 15)),
               const SizedBox(height: 14),
               Row(children: [
                 SheetBack(() => Navigator.pop(c)),
@@ -208,8 +208,8 @@ class _TrainerBarState extends State<TrainerBar> {
                     Muted(txf('Тренажёр · задание {0}', [n]), size: 12),
                     const SizedBox(height: 2),
                     if (v == null) ...[
-                      Text(t.text, style: const TextStyle(fontSize: 15)),
-                      if (hint) Padding(padding: const EdgeInsets.only(top: 6), child: Muted(txf('Подсказка: {0}', [t.hint]), size: 13)),
+                      Text(tx(t.text), style: const TextStyle(fontSize: 15)),
+                      if (hint) Padding(padding: const EdgeInsets.only(top: 6), child: Muted(txf('Подсказка: {0}', [tx(t.hint)]), size: 13)),
                       Row(children: [
                         TextButton(onPressed: () => setState(() => hint = !hint), child: const Tx('Подсказка')),
                         const Spacer(),
@@ -221,9 +221,9 @@ class _TrainerBarState extends State<TrainerBar> {
                         const SizedBox(width: 6),
                         Tx(v.isEmpty ? 'Верно' : 'Не совсем так', style: const TextStyle(fontSize: 16)),
                       ]),
-                      if (v.isEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(t.title, style: const TextStyle(fontSize: 14))),
-                      for (final e in v) Padding(padding: const EdgeInsets.only(top: 4), child: Text('• $e', style: const TextStyle(fontSize: 14))),
-                      if (v.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Muted(txf('Подсказка: {0}', [t.hint]), size: 13)),
+                      if (v.isEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(tx(t.title), style: const TextStyle(fontSize: 14))),
+                      for (final e in v) Padding(padding: const EdgeInsets.only(top: 4), child: Text('• ${tx(e)}', style: const TextStyle(fontSize: 14))),
+                      if (v.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Muted(txf('Подсказка: {0}', [tx(t.hint)]), size: 13)),
                       Wrap(alignment: WrapAlignment.end, children: [
                         TextButton(onPressed: _toList, child: const Tx('К заданиям')),
                         if (v.isNotEmpty)
