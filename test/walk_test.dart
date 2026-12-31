@@ -33,6 +33,11 @@ void main() {
     'e13': (d) => store.fixOp(d.op('tr_e13')!, 300, 'шины для Паджеро'),
     'e14': (d) => store.askFix(d.op('tr_e14')!, 'брал 20, а не 200'),
     'e15': (d) => store.addTicket('Вопрос', 'Обычно', 'непонятно'),
+    'e16': (d) => store.addOp(op(T.sal, [const Amt('TMT', -1000)])
+      ..cl = true
+      ..lender = 'Айлар'),
+    'm19': (d) => store.payLoan(d.op('tr_m19')!, const Amt('TMT', 300)),
+    'm20': (d) => store.closeColLoan(d.op('tr_m20')!),
     'm1': (d) => store.addOp(op(T.put, [const Amt('TMT', 1200)], src: 'Выручка')),
     'm2': (d) => store.addOp(op(T.ceo, [const Amt('TMT', 5000)], who: 'ceo', dir: 'in')),
     'm3': (d) => store.addOp(op(T.ret, [const Amt('USD', 50)], who: 'p2')),
@@ -69,6 +74,9 @@ void main() {
     'e8': (d) => store.addOp(op(T.take, [const Amt('TMT', -100)], pur: 'Обмен')),
     'e9': (d) => store.addOp(op(T.put, [const Amt('TMT', 1700)], src: 'Обмен')..xOf = 'tr_e9'),
     'e12': (d) => store.completeDraft(d.op('tr_e12')!, op(T.take, [const Amt('TMT', -100)], pur: 'Личное')),
+    'e16': (d) => store.addOp(op(T.sal, [const Amt('TMT', -1000)])),
+    'm19': (d) => store.closeColLoan(d.op('tr_m19')!),
+    'm20': (d) => store.payLoan(d.op('tr_m20')!, const Amt('TMT', 200)),
     'm3': (d) => store.addOp(op(T.ret, [const Amt('USD', 50)])),
     'm6': (d) => store.addOp(op(T.take, [const Amt('TMT', -150)], pur: 'Расход компании', note: 'бензин')),
     'm7': (d) => store.addOp(op(T.exch, [const Amt('USD', -100), const Amt('TMT', 1700)])),
